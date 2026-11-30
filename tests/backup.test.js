@@ -40,11 +40,33 @@ test('merge keeps local collisions, adds new records and is idempotent', () => {
 test('malformed records, unsupported formats and duplicate identifiers reject the whole file', () => {
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 3 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 4 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
   assert.throws(() => parseBackup(JSON.stringify(source)), /positive amount/);
   source.ledger.entries[1] = source.ledger.entries[0];
   assert.throws(() => parseBackup(JSON.stringify(source)), /duplicate/);
   source.ledger.entries[1] = { ...source.ledger.entries[0], seriesId: 'missing', occurrenceOn: '2026-04-01' };
   assert.throws(() => parseBackup(JSON.stringify(source)), /invalid records/);
+});
+
+test('version 3 backups preserve installment cutoff dates and version 2 schedules remain open-ended', () => {
+  const today = '2026-04-01';
+  const source = changeSchedule(emptyLedger(), {
+    id: 'laptop', expectedVersion: null, kind: 'expense', amount: 1900, description: 'Laptop',
+    category: 'Installments (EMI)', anchor: today, frequency: 'monthly', endsOn: '2026-06-01'
+  }, today);
+  const restored = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
+  assert.equal(restored.schedules[0].endsOn, '2026-06-01');
+  assert.equal(findEntry(restored, 'r:laptop:2026-07-01'), null);
+
+  const json = JSON.parse(exportBackup(source));
+  const [schedule] = json.ledger.schedules;
+  delete schedule.endsOn;
+  delete schedule.periods[0].endsOn;
+  assert.throws(() => parseBackup(JSON.stringify(json)), /invalid records/);
+  json.version = 2;
+  schedule.category = schedule.periods[0].category = 'Shopping';
+  const legacy = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json)));
+  assert.equal(legacy.schedules[0].endsOn, null);
+  assert.equal(findEntry(legacy, 'r:laptop:2026-07-01').status, 'pending');
 });

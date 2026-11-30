@@ -69,3 +69,32 @@ test('skipping a far-future occurrence exposes the next one', () => {
   const afterSkip = skipEntry(ledger, { id: first.id, expectedVersion: first.version });
   assert.deepEqual(deriveLedger(afterSkip, today).pending.map(entry => entry.date), ['2028-02-29']);
 });
+
+test('an installment reserves through its inclusive end date and a subscription keeps repeating', () => {
+  const today = '2024-01-10';
+  const installment = { ...details, category: 'Installments (EMI)', endsOn: '2024-03-31' };
+  let ledger = change(emptyLedger(), installment, today);
+  ledger = change(ledger, { ...details, id: 'membership', category: 'Subscriptions' }, today);
+  assert.deepEqual(scheduledEntries(ledger, '2024-04-30')
+    .filter(entry => entry.seriesId === installment.id).map(entry => entry.date),
+  ['2024-01-31', '2024-02-29', '2024-03-31']);
+  assert.equal(findEntry(ledger, 'r:rent:2024-03-31').category, 'Installments (EMI)');
+  assert.equal(findEntry(ledger, 'r:rent:2024-04-30'), null);
+  assert.equal(findEntry(ledger, 'r:membership:2024-04-30').category, 'Subscriptions');
+  assert.equal(deriveLedger(ledger, '2024-04-15').reserved, 700n);
+  assert.throws(() => change(ledger, { ...installment, endsOn: '2024-01-01' }, today), /on or after the first date/);
+});
+
+test('shortening an installment preserves a posted payment and keeps older unpaid dates', () => {
+  const installment = { ...details, category: 'Installments (EMI)', endsOn: '2024-05-31' };
+  let ledger = change(emptyLedger(), installment, '2024-01-10');
+  const first = findEntry(ledger, 'r:rent:2024-01-31');
+  ledger = { ...settleEntry(ledger, {
+    id: first.id, expectedVersion: first.version, amount: 90, date: '2024-01-31'
+  }, '2024-01-31'), revision: 2 };
+  ledger = change(ledger, { ...installment, endsOn: '2024-03-31' }, '2024-03-12');
+  assert.equal(findEntry(ledger, first.id).status, 'posted');
+  assert.equal(findEntry(ledger, 'r:rent:2024-02-29').status, 'pending');
+  assert.equal(findEntry(ledger, 'r:rent:2024-03-31').status, 'pending');
+  assert.equal(findEntry(ledger, 'r:rent:2024-04-30'), null);
+});

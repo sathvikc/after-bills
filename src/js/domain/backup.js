@@ -2,7 +2,7 @@ import { isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 2;
+const VERSION = 3;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -12,8 +12,8 @@ function omitVersion(record) {
 
 export function exportBackup(ledger) {
   const schedules = ledger.schedules.map(({ periods, ...schedule }) => ({
-    ...omitVersion(schedule),
-    periods: periods.map(omitVersion)
+    ...omitVersion(schedule), endsOn: schedule.endsOn ?? null,
+    periods: periods.map(period => ({ ...omitVersion(period), endsOn: period.endsOn ?? null }))
   }));
   return JSON.stringify({
     format: FORMAT,
@@ -22,11 +22,17 @@ export function exportBackup(ledger) {
   }, null, 2);
 }
 
-function backupSchedule(value) {
-  requireValid(value && validId(value.id) && typeof value.paused === 'boolean' && Array.isArray(value.periods), invalid);
+function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
+  requireValid(version < 3 || value.endsOn !== undefined, invalid);
+  return details;
+}
+
+function backupSchedule(value, version) {
+  requireValid(value && validId(value.id) && typeof value.paused === 'boolean' && Array.isArray(value.periods), invalid);
+  const details = backupScheduleDetails(value, version);
   const periods = value.periods.map((period, index) => {
-    const fields = scheduleDetails(period);
+    const fields = backupScheduleDetails(period, version);
     const previous = value.periods[index - 1];
     requireValid(isDate(period.from) && period.from >= fields.anchor &&
       (period.until === null || (isDate(period.until) && period.until > period.from)) &&
@@ -66,12 +72,12 @@ export function parseBackup(text) {
   } catch {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
-  requireValid(backup?.format === FORMAT && [1, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   const ledger = backup.ledger;
   requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
   const settings = settingsDetails(ledger.settings);
   requireValid(backup.version === 1 ? settings.paydayCadence === 'once' : ledger.settings.paydayCadence !== undefined, invalid);
-  const schedules = ledger.schedules.map(backupSchedule);
+  const schedules = ledger.schedules.map(schedule => backupSchedule(schedule, backup.version));
   const scheduleIds = uniqueIds(schedules);
   const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds));
   uniqueIds(entries);

@@ -98,7 +98,8 @@ export function createHomeView(editor) {
 
 function scheduleRow(schedule, currency, today, editor, notify) {
   const income = schedule.kind === 'income';
-  const status = schedule.paused ? 'Paused' : 'Active';
+  const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
+  const status = ended ? 'Ended' : schedule.paused ? 'Paused' : 'Active';
   const pause = button(schedule.paused ? 'Resume' : 'Pause', async () => {
     pause.disabled = true;
     try {
@@ -116,14 +117,17 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   edit.setAttribute('aria-label', `Edit schedule for ${entryName(schedule)}`);
   pause.setAttribute('aria-label', `${pause.textContent} schedule for ${entryName(schedule)}`);
   const frequency = schedule.frequency === 'weekly' ? 'Weekly' : 'Monthly';
+  const dates = schedule.endsOn
+    ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
+  const detail = [frequency, schedule.category, dates].filter(Boolean).join(' · ');
   return node('li', { className: 'item-row schedule-row' },
     node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
     node('div', { className: 'item-label' },
       node('strong', { text: entryName(schedule) }),
-      node('p', { className: 'muted item-detail', text: `${frequency} · From ${dateLabel(schedule.anchor, today)}` }),
-      node('span', { className: `badge${schedule.paused ? '' : ' active'}`, text: status })),
+      node('p', { className: 'muted item-detail', text: detail }),
+      node('span', { className: `badge${status === 'Active' ? ' active' : ''}`, text: status })),
     node('strong', { className: 'item-amount', text: formatMoney(schedule.amount, currency) }),
-    node('div', { className: 'row-actions' }, pause, edit));
+    node('div', { className: 'row-actions' }, ended ? null : pause, edit));
 }
 
 function ledgerResults(ledger, view, context, filter, search, kind) {

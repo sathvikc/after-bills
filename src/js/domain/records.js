@@ -2,7 +2,7 @@ import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 import { paydayCadences } from './payday.js';
 
-export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Subscriptions', 'Other'];
+export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Installments (EMI)', 'Subscriptions', 'Other'];
 export const themes = ['system', 'light', 'dark'];
 export const kinds = ['expense', 'income'];
 export const frequencies = ['weekly', 'monthly'];
@@ -15,7 +15,7 @@ export function requireValid(condition, message) {
 /** @typedef {{currency: string, openingBalance: number, payday: string|null, paydayCadence: string, theme: string}} Settings */
 /** @typedef {{kind: string, amount: number, description: string, category: string}} EntryDetails */
 /** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
-/** @typedef {EntryDetails & {anchor: string, frequency: string}} ScheduleDetails */
+/** @typedef {EntryDetails & {anchor: string, frequency: string, endsOn: string|null}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
 /** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[]}} Ledger */
@@ -54,7 +54,9 @@ export function scheduleDetails(value) {
   const details = entryDetails(value);
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
   requireValid(frequencies.includes(value.frequency), 'Choose weekly or monthly.');
-  return { ...details, anchor: value.anchor, frequency: value.frequency };
+  const { anchor, frequency, endsOn = null } = value;
+  requireValid(endsOn === null || (isDate(endsOn) && endsOn >= anchor), 'Choose an end date on or after the first date.');
+  return { ...details, anchor, frequency, endsOn };
 }
 
 export function occurrenceId(seriesId, date) {

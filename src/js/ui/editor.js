@@ -11,10 +11,22 @@ function amountField(currency, value) {
   }));
 }
 
-function dateField(name, label, value, latest) {
+function dateField(name, label, value, { latest, required = true } = {}) {
   return field(label, node('input', {
-    name, type: 'date', value, required: true, min: '0001-01-01', max: latest ?? '9999-12-31'
+    name, type: 'date', value, required, min: '0001-01-01', max: latest ?? '9999-12-31'
   }));
+}
+
+function scheduleEndField(anchorField, value = '') {
+  const anchor = anchorField.querySelector('input');
+  const end = dateField('endsOn', 'Repeat through (optional)', value, { required: false });
+  const input = end.querySelector('input');
+  function updateMinimum() {
+    input.min = anchor.value || anchor.min;
+  }
+  anchor.addEventListener('change', updateMinimum);
+  updateMinimum();
+  return end;
 }
 
 function detailFields(record, amount, date, kind, changeKind = false) {
@@ -102,20 +114,28 @@ export function createEditor(notify) {
     const kind = entry?.kind ?? 'expense';
     const recorded = entry?.status === 'posted';
     const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
-    const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, recorded ? today : null);
+    const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
     const repeat = entry ? null : selection('repeat', [['', 'One time'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount), timing, kind, !entry);
-    repeat?.addEventListener('change', () => {
-      dateControl.firstElementChild.textContent = repeat.value ? 'First date' : 'Date';
-      save.textContent = repeat.value ? 'Save schedule' : 'Save entry';
-    });
+    if (repeat) {
+      const end = scheduleEndField(dateControl);
+      const endDate = end.querySelector('input');
+      end.hidden = endDate.disabled = true;
+      content.splice(3, 0, end);
+      repeat.addEventListener('change', () => {
+        const repeating = Boolean(repeat.value);
+        end.hidden = endDate.disabled = !repeating;
+        dateControl.firstElementChild.textContent = repeating ? 'First date' : 'Date';
+        save.textContent = repeating ? 'Save schedule' : 'Save entry';
+      });
+    }
     show(entry ? `Edit ${kind}` : 'Add entry', content, 'Save entry', async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
       const frequency = values.get('repeat');
       const date = values.get('date');
       if (frequency) {
-        await actions.changeSchedule({ ...input, anchor: date, frequency });
+        await actions.changeSchedule({ ...input, anchor: date, frequency, endsOn: values.get('endsOn') || null });
         return 'Recurring schedule added.';
       }
       const ledger = await actions.saveEntry({ ...input, date });
@@ -134,7 +154,7 @@ export function createEditor(notify) {
     show(label, [
       node('p', { className: 'muted', text: entryName(entry) }),
       amountField(currency, entry.amount),
-      dateField('date', expense ? 'Payment date' : 'Receipt date', today, today)
+      dateField('date', expense ? 'Payment date' : 'Receipt date', today, { latest: today })
     ], label, async values => {
       await actions.settleEntry({
         id: entry.id, expectedVersion: entry.version, currency,
@@ -147,7 +167,7 @@ export function createEditor(notify) {
   function skip(entry) {
     cancel.setAttribute('autofocus', '');
     show('Skip this occurrence?', [
-      node('p', { text: `Skip ${entryName(entry)} on this date. Later occurrences will still appear.` })
+      node('p', { text: `Skip ${entryName(entry)} on this date. Only this occurrence will be skipped.` })
     ], 'Skip occurrence', async () => {
       await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
       return 'Occurrence skipped.';
@@ -155,21 +175,21 @@ export function createEditor(notify) {
     cancel.removeAttribute('autofocus');
   }
 
-  function editSchedule(schedule = null) {
+  function editSchedule(schedule) {
     const currency = data.ledger.settings.currency;
-    const id = schedule?.id ?? crypto.randomUUID();
-    const kind = schedule?.kind ?? 'expense';
-    const frequency = selection('frequency', [['weekly', 'Weekly'], ['monthly', 'Monthly']], schedule?.frequency ?? 'monthly');
-    const content = detailFields(schedule, amountField(currency, schedule?.amount),
-      dateField('anchor', 'First date', schedule?.anchor ?? localToday()), kind, true);
-    content.push(field('Repeats', frequency));
-    if (schedule) content.push(node('p', {
+    const anchor = dateField('anchor', 'First date', schedule.anchor);
+    const frequency = selection('frequency', [['weekly', 'Weekly'], ['monthly', 'Monthly']], schedule.frequency);
+    const timing = node('div', { className: 'timing-grid' }, anchor, field('Repeat', frequency));
+    const content = detailFields(schedule, amountField(currency, schedule.amount), timing, schedule.kind, true);
+    content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''));
+    content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
     }));
-    show(schedule ? 'Edit schedule' : 'Add schedule', content, 'Save schedule', async values => {
+    show('Edit schedule', content, 'Save schedule', async values => {
       await actions.changeSchedule({
-        ...details(values, currency), id, expectedVersion: schedule?.version ?? null,
-        anchor: values.get('anchor'), frequency: values.get('frequency'), paused: schedule?.paused ?? false
+        ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
+        anchor: values.get('anchor'), frequency: values.get('frequency'),
+        endsOn: values.get('endsOn') || null, paused: schedule.paused
       });
       return 'Schedule saved.';
     });

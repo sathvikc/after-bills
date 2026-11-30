@@ -13,14 +13,14 @@ function firstPossibleIndex(anchor, frequency, from) {
     : Math.max(0, monthsBetween(anchor, from));
 }
 
-/** Intervals end just before until. The original anchor supplies the monthly day. */
+/** Period changes use an exclusive until date. A payment schedule can also have an inclusive end date. */
 export function* occurrenceDates(period, through = null) {
-  const { anchor, frequency, from, until } = period;
+  const { anchor, frequency, from, until, endsOn } = period;
   for (let index = firstPossibleIndex(anchor, frequency, from); ; index += 1) {
     const date = slotAt(anchor, frequency, index);
     if (!date || (until && date >= until)) return;
     if (date < from) continue;
-    if (through && date > through) return;
+    if ((through && date > through) || (endsOn && date > endsOn)) return;
     yield date;
   }
 }
