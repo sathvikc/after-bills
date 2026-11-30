@@ -14,18 +14,23 @@ function balanceMetric(label, amount, currency) {
     node('dt', { text: label }), node('dd', { text: formatMoney(amount, currency) }));
 }
 
+function paydayLink(view, today) {
+  const date = dateLabel(view.through, today);
+  return node('a', {
+    className: 'payday-link', href: '#settings',
+    'aria-label': view.hasPayday ? `Next payday ${date}. Open payday settings` : null
+  }, icon('upcoming'),
+  view.hasPayday ? node('span', { text: 'Next payday' }) : 'Set payday',
+  view.hasPayday ? node('time', { datetime: view.through, text: date }) : null);
+}
+
 function balanceSummary(view, currency, today) {
   const cutoff = dateLabel(view.through, today);
-  const paydayText = view.hasPayday ? `Payday · ${cutoff}` : 'Set payday';
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
-    node('div', { className: 'balance-top' },
-      node('div', { className: 'balance-content' },
-        node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-        node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-        node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` })),
-      node('a', { className: 'payday-link', href: '#settings',
-        'aria-label': view.hasPayday ? `Payday ${cutoff}. Open payday settings` : paydayText },
-        icon('upcoming'), paydayText, icon('chevron'))),
+    node('div', {},
+      node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
+      node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
+      node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` })),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', view.cash, currency),
       balanceMetric('Reserved for bills', view.reserved, currency)));
@@ -64,7 +69,7 @@ function previewBills(view, currency, today) {
 }
 
 export function createHomeView(editor) {
-  const summary = node('div');
+  const summary = node('div', { className: 'home-summary' });
   const upcoming = node('div');
   const activity = node('div');
   const filter = activityFilter();
@@ -80,7 +85,7 @@ export function createHomeView(editor) {
       const { currency } = ledger.settings;
       if (view === previous && kind === lastKind) return;
       if (view !== previous) {
-        summary.replaceChildren(balanceSummary(view, currency, today));
+        summary.replaceChildren(paydayLink(view, today), balanceSummary(view, currency, today));
         upcoming.replaceChildren(previewBills(view, currency, today));
       }
       lastKind = kind;
