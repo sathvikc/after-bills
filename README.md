@@ -1,0 +1,43 @@
+# After Bills
+
+After Bills is an installable, mobile-first expense tracker. It shows how much you can spend before your next payday after covering your bills. Your ledger stays in the browser on this device.
+
+## Run locally
+
+Use Node.js 22 or newer. The app ships with its only library already vendored.
+
+```sh
+npm start
+npm test
+npm run check
+```
+
+Open [the local app](http://127.0.0.1:4173/after-bills/) in a browser. The repository path matches GitHub Pages. After the first successful online load, the service worker caches the app. Use your browser’s install or Add to Home Screen option where supported.
+
+## How the balance works
+
+- **Cash balance** is the opening balance plus received income minus recorded expenses. It carries across paydays.
+- **Reserved for bills** is the total of unpaid expenses due on or before the next payday, including overdue bills. The window rolls 30 days forward if payday is unset or has passed.
+- **Available to spend** is cash minus reservations. A negative number is the shortfall.
+- Use **+ Add** for income and expenses. A future date sends the entry to Upcoming. It stays there until you mark it paid or received, even after the date passes. You can enter the actual amount and date when you settle it.
+- **Recurring** supports weekly and monthly bills and income. Editing or pausing a schedule applies from today and preserves earlier dates, settled history, and explicit changes to individual occurrences. Monthly dates use the original day or the last day of shorter months. Upcoming previews recurring entries through 90 days or the reservation cutoff, whichever is later, plus the next outstanding occurrence for each active schedule.
+
+Choose the ledger currency in Settings before recording amounts. After Bills uses integer minor units and local calendar dates.
+
+## Backups
+
+Use **Settings → Export JSON** to download a copy of your ledger. **Import JSON** validates the whole file before saving. It adds records with new IDs and keeps the local record when IDs match. An empty ledger can adopt the backup currency and opening balance. Imports into a ledger with amounts require the same currency and keep the local settings.
+
+Backups contain your financial data as plain JSON. Export before clearing site data or switching browsers or devices. GitHub Pages and your local preview have separate browser storage.
+
+## Deploy to GitHub Pages
+
+In [the repository’s Pages settings](https://github.com/sathvikc/after-bills/settings/pages), set the source to **GitHub Actions**. Push to `main` or run **Check and deploy GitHub Pages** on `main` from the Actions tab. The workflow runs `npm run check` before uploading and deploying the static files to [the After Bills site](https://sathvikc.github.io/after-bills/).
+
+## Update Lume JS
+
+The import map in `index.html` pins [Lume JS 2.4.0](https://www.npmjs.com/package/lume-js/v/2.4.0). The shipped `index.min.mjs` is the standalone browser core from the official npm package.
+
+To update, run `npm pack lume-js@<exact-version>` in a scratch directory and unpack the tarball. Review its `AGENT_GUIDE.md` and package metadata. Copy `dist/index.min.mjs` and `LICENSE` unchanged into `vendor/lume-js/<exact-version>/`, replace the old import map and shell paths, and remove the old vendored directory. Bump the same app version in `package.json` and `src/js/shell.js` for a new runtime release. Run `npm run check` and verify a reload and offline reopen in a browser.
+
+After Bills is available under the [MIT License](LICENSE).
