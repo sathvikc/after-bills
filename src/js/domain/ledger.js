@@ -2,10 +2,11 @@ import { addDays, isDate, laterDate } from './dates.js';
 import { entryDetails, requireValid, settingsDetails, validId } from './records.js';
 import { findEntry, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
+import { nextPayday } from './payday.js';
 
 export function reservationWindow(settings, today) {
-  const hasPayday = settings.payday !== null && settings.payday >= today;
-  return { through: hasPayday ? settings.payday : addDays(today, 30), hasPayday };
+  const payday = nextPayday(settings.payday, settings.paydayCadence ?? 'once', today);
+  return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
 }
 
 export function calculateBalances(ledger, entries, through) {
@@ -82,8 +83,13 @@ export function skipEntry(ledger, { id, expectedVersion }) {
 
 export function changeSettings(ledger, input, expected) {
   const settings = settingsDetails(input);
-  const changed = Object.keys(settings).filter(key => settings[key] !== expected[key]);
-  requireValid(changed.every(key => ledger.settings[key] === expected[key]), 'These settings changed in another tab. Reopen them and try again.');
+  const baseline = settingsDetails(expected);
+  const current = settingsDetails(ledger.settings);
+  const changed = Object.keys(settings).filter(key => settings[key] !== baseline[key]);
+  if (!changed.length) return ledger;
+  const paydayKeys = ['payday', 'paydayCadence'];
+  const guarded = paydayKeys.some(key => changed.includes(key)) ? [...changed, ...paydayKeys] : changed;
+  requireValid(guarded.every(key => current[key] === baseline[key]), 'These settings changed in another tab. Reopen them and try again.');
   if (changed.includes('openingBalance')) {
     requireValid(ledger.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
   }
@@ -92,5 +98,5 @@ export function changeSettings(ledger, input, expected) {
       ledger.settings.openingBalance === 0, 'Currency can change only before recording amounts.');
   }
   const updates = Object.fromEntries(changed.map(key => [key, settings[key]]));
-  return { ...ledger, settings: { ...ledger.settings, ...updates } };
+  return { ...ledger, settings: { ...current, ...updates } };
 }

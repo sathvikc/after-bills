@@ -2,7 +2,7 @@ import { isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 1;
+const VERSION = 2;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -18,7 +18,7 @@ export function exportBackup(ledger) {
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
-    ledger: { settings: ledger.settings, entries: ledger.entries.map(omitVersion), schedules }
+    ledger: { settings: settingsDetails(ledger.settings), entries: ledger.entries.map(omitVersion), schedules }
   }, null, 2);
 }
 
@@ -66,10 +66,11 @@ export function parseBackup(text) {
   } catch {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
-  requireValid(backup?.format === FORMAT && backup.version === VERSION, 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   const ledger = backup.ledger;
   requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
   const settings = settingsDetails(ledger.settings);
+  requireValid(backup.version === 1 ? settings.paydayCadence === 'once' : ledger.settings.paydayCadence !== undefined, invalid);
   const schedules = ledger.schedules.map(backupSchedule);
   const scheduleIds = uniqueIds(schedules);
   const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds));
@@ -89,12 +90,14 @@ export function mergeBackup(ledger, backup) {
   const version = ledger.revision + 1;
   const addedSchedules = newRecords(ledger.schedules, backup.schedules);
   const addedEntries = newRecords(ledger.entries, backup.entries);
-  const settings = hasAmounts ? ledger.settings : {
+  const localSettings = settingsDetails(ledger.settings);
+  const settings = hasAmounts ? localSettings : {
     ...backup.settings,
-    payday: ledger.settings.payday ?? backup.settings.payday,
-    theme: ledger.revision ? ledger.settings.theme : backup.settings.theme
+    payday: localSettings.payday ?? backup.settings.payday,
+    paydayCadence: localSettings.payday ? localSettings.paydayCadence : backup.settings.paydayCadence,
+    theme: ledger.revision ? localSettings.theme : backup.settings.theme
   };
-  const changedSettings = Object.keys(settings).some(key => settings[key] !== ledger.settings[key]);
+  const changedSettings = Object.keys(settings).some(key => settings[key] !== localSettings[key]);
   if (!addedSchedules.length && !addedEntries.length && !changedSettings) return ledger;
   return {
     ...ledger,

@@ -17,7 +17,7 @@ Open [the local app](http://127.0.0.1:4173/after-bills/) in a browser. The repos
 ## How the balance works
 
 - **Cash balance** is the opening balance plus received income minus recorded expenses. It carries across paydays.
-- **Reserved for bills** is the total of unpaid expenses due on or before the next payday, including overdue bills. The window rolls 30 days forward if payday is unset or has passed.
+- **Reserved for bills** is the total of unpaid expenses due on or before the next payday, including overdue bills. Set a one-time payday or repeat it weekly, every two weeks, every 30 days, or monthly on the selected day. The window rolls 30 days forward without an upcoming payday. A monthly payday falls on the last day when a month is shorter.
 - **Available to spend** is cash minus reservations. A negative number is the shortfall.
 - Use **+ Add** for income and expenses. A future date sends the entry to Upcoming. It stays there until you mark it paid or received, even after the date passes. You can enter the actual amount and date when you settle it.
 - **Recurring** supports weekly and monthly bills and income. Editing or pausing a schedule applies from today and preserves earlier dates, settled history, and explicit changes to individual occurrences. Monthly dates use the original day or the last day of shorter months. Upcoming previews recurring entries through 90 days or the reservation cutoff, whichever is later, plus the next outstanding occurrence for each active schedule.
@@ -26,7 +26,7 @@ Choose the ledger currency in Settings before recording amounts. After Bills use
 
 ## Backups
 
-Use **Settings → Export JSON** to download a copy of your ledger. **Import JSON** validates the whole file before saving. It adds records with new IDs and keeps the local record when IDs match. An empty ledger can adopt the backup currency and opening balance. Imports into a ledger with amounts require the same currency and keep the local settings.
+Use **Settings → Export JSON** to download a copy of your ledger. **Import JSON** validates the whole file before saving. It adds records with new IDs and keeps the local record when IDs match. An empty ledger can adopt the backup currency and opening balance. Imports into a ledger with amounts require the same currency and keep the local settings. Backups from earlier versions still import; their payday dates stay one-time.
 
 Backups contain your financial data as plain JSON. Export before clearing site data or switching browsers or devices. GitHub Pages and your local preview have separate browser storage.
 

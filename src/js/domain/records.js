@@ -1,5 +1,6 @@
 import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
+import { paydayCadences } from './payday.js';
 
 export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Subscriptions', 'Other'];
 export const themes = ['system', 'light', 'dark'];
@@ -11,7 +12,7 @@ export function requireValid(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-/** @typedef {{currency: string, openingBalance: number, payday: string|null, theme: string}} Settings */
+/** @typedef {{currency: string, openingBalance: number, payday: string|null, paydayCadence: string, theme: string}} Settings */
 /** @typedef {{kind: string, amount: number, description: string, category: string}} EntryDetails */
 /** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
 /** @typedef {EntryDetails & {anchor: string, frequency: string}} ScheduleDetails */
@@ -23,7 +24,7 @@ export function requireValid(condition, message) {
 export function emptyLedger() {
   return {
     revision: 0,
-    settings: { currency: 'USD', openingBalance: 0, payday: null, theme: 'system' },
+    settings: { currency: 'USD', openingBalance: 0, payday: null, paydayCadence: 'once', theme: 'system' },
     entries: [],
     schedules: []
   };
@@ -34,8 +35,10 @@ export function settingsDetails(value) {
   requireValid(isMoney(value.openingBalance, true), 'Enter a valid opening balance.');
   requireValid(value.payday === null || isDate(value.payday), 'Enter a valid payday.');
   requireValid(themes.includes(value.theme), 'Choose a display theme.');
-  const { currency, openingBalance, payday, theme } = value;
-  return { currency, openingBalance, payday, theme };
+  const { currency, openingBalance, payday, paydayCadence = 'once', theme } = value;
+  requireValid(paydayCadences.some(([cadence]) => cadence === paydayCadence), 'Choose a valid payday cadence.');
+  requireValid(payday !== null || paydayCadence === 'once', 'Enter a payday to start the schedule.');
+  return { currency, openingBalance, payday, paydayCadence, theme };
 }
 
 export function entryDetails(value) {

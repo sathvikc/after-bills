@@ -52,3 +52,5 @@ input[type="date"] { display: block; }
   .field :is(input, select) { font-size: 1rem; }
   .field .amount-input { font-size: 1.4rem; }
 }
+
+.payday-hint { font-size: .83rem; }

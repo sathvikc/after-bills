@@ -40,7 +40,7 @@ test('merge keeps local collisions, adds new records and is idempotent', () => {
 test('malformed records, unsupported formats and duplicate identifiers reject the whole file', () => {
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 2 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 3 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
   assert.throws(() => parseBackup(JSON.stringify(source)), /positive amount/);
   source.ledger.entries[1] = source.ledger.entries[0];
