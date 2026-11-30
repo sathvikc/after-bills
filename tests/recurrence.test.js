@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
+import { deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
+import { emptyLedger } from '../src/js/domain/records.js';
+import { changeSchedule, findEntry, scheduledEntries } from '../src/js/domain/recurrence.js';
+
+const details = { id: 'rent', kind: 'expense', amount: 100, description: 'Rent', category: 'Housing', anchor: '2024-01-31', frequency: 'monthly' };
+
+function change(ledger, input, date) {
+  const expectedVersion = ledger.schedules.find(series => series.id === input.id)?.version ?? null;
+  return { ...changeSchedule(ledger, { ...input, expectedVersion }, date), revision: ledger.revision + 1 };
+}
+
+test('calendar arithmetic preserves the 31st and handles leap years and local dates', () => {
+  const ledger = change(emptyLedger(), details, '2024-01-10');
+  assert.deepEqual(scheduledEntries(ledger, '2024-04-30').map(entry => entry.date), [
+    '2024-01-31', '2024-02-29', '2024-03-31', '2024-04-30', '2024-05-31'
+  ]);
+  assert.equal(isDate('2026-02-29'), false);
+  assert.equal(isDate('0001-01-01'), true);
+  assert.equal(addDays('2026-03-07', 3), '2026-03-10');
+  assert.equal(localToday(new Date(2026, 2, 9, 23, 59)), '2026-03-09');
+});
+
+test('weekly catches up after time away and retains stable edited and skipped identities', () => {
+  let ledger = change(emptyLedger(), { ...details, anchor: '2026-01-01', frequency: 'weekly' }, '2026-01-01');
+  const today = '2026-01-20';
+  const first = findEntry(ledger, 'r:rent:2026-01-01');
+  const second = findEntry(ledger, 'r:rent:2026-01-08');
+  ledger = { ...saveEntry(ledger, { ...first, expectedVersion: first.version, date: '2026-01-02', amount: 120 }, today), revision: 2 };
+  ledger = { ...skipEntry(ledger, { id: second.id, expectedVersion: second.version }), revision: 3 };
+  const pending = deriveLedger(ledger, today).pending;
+  assert.equal(pending[0].id, first.id);
+  assert.equal(pending[0].date, '2026-01-02');
+  assert.equal(pending[0].amount, 120);
+  assert.equal(pending[1].date, '2026-01-15');
+  assert.equal(pending.some(entry => entry.id === second.id), false);
+  assert.equal(skipEntry(ledger, { id: second.id, expectedVersion: second.version }), ledger);
+  assert.equal(new Set(pending.map(entry => entry.id)).size, pending.length);
+});
+
+test('schedule edits preserve paid history and overdue bills, and pause/resume preserves cadence', () => {
+  let ledger = change(emptyLedger(), details, '2024-01-10');
+  const paidId = 'r:rent:2024-01-31';
+  const next = findEntry(ledger, paidId);
+  ledger = { ...settleEntry(ledger, { id: paidId, expectedVersion: next.version, amount: 90, date: '2024-01-31' }, '2024-01-31'), revision: 2 };
+  ledger = change(ledger, { ...details, amount: 130 }, '2024-03-15');
+  assert.equal(findEntry(ledger, paidId).amount, 90);
+  assert.equal(findEntry(ledger, 'r:rent:2024-02-29').amount, 100);
+  assert.equal(findEntry(ledger, 'r:rent:2024-03-31').amount, 130);
+  ledger = change(ledger, { ...details, paused: true, amount: 130 }, '2024-03-20');
+  ledger = change(ledger, { ...details, amount: 130 }, '2024-05-10');
+  assert.equal(findEntry(ledger, 'r:rent:2024-04-30'), null);
+  assert.equal(findEntry(ledger, 'r:rent:2024-05-31').amount, 130);
+  assert.equal(findEntry(ledger, 'r:rent:2024-02-30'), null);
+});
+
+test('far-future schedules still expose their next occurrence', () => {
+  const ledger = change(emptyLedger(), { ...details, anchor: '2028-01-31', kind: 'income', category: '' }, '2026-01-01');
+  assert.deepEqual(deriveLedger(ledger, '2026-01-01').pending.map(entry => entry.date), ['2028-01-31']);
+  assert.equal(deriveLedger(ledger, '2026-01-01').cash, 0n);
+});

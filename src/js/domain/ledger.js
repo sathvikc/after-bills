@@ -1,0 +1,93 @@
+import { addDays, isDate, laterDate } from './dates.js';
+import { entryDetails, requireValid, settingsDetails, validId } from './records.js';
+import { findEntry, scheduledEntries } from './recurrence.js';
+import { isMoney } from './money.js';
+
+export function reservationWindow(settings, today) {
+  const hasPayday = settings.payday !== null && settings.payday >= today;
+  return { through: hasPayday ? settings.payday : addDays(today, 30), hasPayday };
+}
+
+export function calculateBalances(ledger, entries, through) {
+  let cash = BigInt(ledger.settings.openingBalance);
+  let reserved = 0n;
+  for (const entry of entries) {
+    if (entry.status === 'posted') cash += BigInt(entry.amount) * (entry.kind === 'income' ? 1n : -1n);
+    if (entry.status === 'pending' && entry.kind === 'expense' && entry.date <= through) reserved += BigInt(entry.amount);
+  }
+  return { cash, reserved, available: cash - reserved };
+}
+
+export function deriveLedger(ledger, today) {
+  const window = reservationWindow(ledger.settings, today);
+  const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)));
+  const pending = entries.filter(entry => entry.status === 'pending')
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const history = entries.filter(entry => entry.status === 'posted')
+    .sort((a, b) => b.settledOn.localeCompare(a.settledOn) || b.version - a.version);
+  return { ...window, ...calculateBalances(ledger, entries, window.through), pending, history };
+}
+
+function replaceEntry(ledger, entry) {
+  return {
+    ...ledger,
+    entries: [...ledger.entries.filter(item => item.id !== entry.id), { ...entry, version: ledger.revision + 1 }]
+  };
+}
+
+function checkVersion(entry, expectedVersion) {
+  requireValid((entry?.version ?? null) === expectedVersion, 'This entry changed in another tab. Reopen it and try again.');
+}
+
+/** Manual entries on or before today post immediately. An existing bill stays pending until settled. */
+export function saveEntry(ledger, input, today) {
+  const existing = findEntry(ledger, input.id);
+  checkVersion(existing, input.expectedVersion);
+  requireValid(existing || validId(input.id), 'Invalid entry identifier.');
+  requireValid(!existing || existing.status !== 'skipped', 'This occurrence has been skipped.');
+  requireValid(isDate(input.date), 'Enter a valid date.');
+  const details = entryDetails(input);
+  requireValid(!existing || existing.kind === details.kind, 'The type of an existing entry cannot change.');
+  requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded entry cannot be moved to a future date.');
+  const status = existing?.status ?? (input.date > today ? 'pending' : 'posted');
+  return replaceEntry(ledger, {
+    ...details,
+    id: input.id,
+    date: existing?.status === 'posted' ? existing.date : input.date,
+    status,
+    settledOn: status === 'posted' ? input.date : null,
+    seriesId: existing?.seriesId ?? null,
+    occurrenceOn: existing?.occurrenceOn ?? null
+  });
+}
+
+/** A settlement replaces one pending entry. A committed retry returns the same ledger. */
+export function settleEntry(ledger, { id, expectedVersion, amount, date }, today) {
+  const entry = findEntry(ledger, id);
+  if (entry?.status === 'posted') return ledger;
+  checkVersion(entry, expectedVersion);
+  requireValid(entry?.status === 'pending', 'This scheduled entry is no longer available.');
+  requireValid(isMoney(amount), 'Enter a valid actual amount.');
+  requireValid(isDate(date) && date <= today, 'Enter an actual date on or before today.');
+  return replaceEntry(ledger, { ...entry, status: 'posted', amount, settledOn: date });
+}
+
+export function skipEntry(ledger, { id, expectedVersion }) {
+  const entry = findEntry(ledger, id);
+  if (entry?.status === 'skipped') return ledger;
+  checkVersion(entry, expectedVersion);
+  requireValid(entry?.status === 'pending' && entry.seriesId, 'Only an unpaid or unreceived recurring entry can be skipped.');
+  return replaceEntry(ledger, { ...entry, status: 'skipped' });
+}
+
+export function changeSettings(ledger, input, expected) {
+  const settings = settingsDetails(input);
+  const changed = Object.keys(settings).filter(key => settings[key] !== expected[key]);
+  requireValid(changed.every(key => ledger.settings[key] === expected[key]), 'These settings changed in another tab. Reopen them and try again.');
+  if (changed.includes('currency')) {
+    requireValid(ledger.entries.length === 0 && ledger.schedules.length === 0 &&
+      ledger.settings.openingBalance === 0, 'Currency can change only before recording amounts.');
+  }
+  const updates = Object.fromEntries(changed.map(key => [key, settings[key]]));
+  return { ...ledger, settings: { ...ledger.settings, ...updates } };
+}

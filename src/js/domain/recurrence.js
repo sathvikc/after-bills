@@ -1,0 +1,94 @@
+import { addDays, anchoredMonth, daysBetween, isDate, laterDate, monthsBetween } from './dates.js';
+import { entryDetails, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
+
+function slotAt(anchor, frequency, index) {
+  if (frequency === 'monthly') return anchoredMonth(anchor, index);
+  if (index * 7 > daysBetween(anchor, '9999-12-31')) return null;
+  return addDays(anchor, index * 7);
+}
+
+function firstPossibleIndex(anchor, frequency, from) {
+  return frequency === 'weekly'
+    ? Math.max(0, Math.ceil(daysBetween(anchor, from) / 7))
+    : Math.max(0, monthsBetween(anchor, from));
+}
+
+/** Intervals end just before until. The original anchor supplies the monthly day. */
+export function* occurrenceDates(period, through, includeNext = false) {
+  const { anchor, frequency, from, until } = period;
+  for (let index = firstPossibleIndex(anchor, frequency, from); ; index += 1) {
+    const date = slotAt(anchor, frequency, index);
+    if (!date || (until && date >= until)) return;
+    if (date < from) continue;
+    if (date > through) {
+      if (includeNext) yield date;
+      return;
+    }
+    yield date;
+  }
+}
+
+function occurrence(schedule, period, date) {
+  return {
+    ...entryDetails(period),
+    id: occurrenceId(schedule.id, date),
+    date,
+    status: 'pending',
+    settledOn: null,
+    seriesId: schedule.id,
+    occurrenceOn: date,
+    version: period.version
+  };
+}
+
+/** Expand upcoming periods through the horizon and include one occurrence beyond it per active schedule. */
+export function scheduledEntries(ledger, through) {
+  const stored = new Set(ledger.entries.map(entry => entry.id));
+  const generated = [];
+  for (const schedule of ledger.schedules) {
+    for (const period of schedule.periods) {
+      for (const date of occurrenceDates(period, through, period.until === null)) {
+        if (!stored.has(occurrenceId(schedule.id, date))) generated.push(occurrence(schedule, period, date));
+      }
+    }
+  }
+  return [...ledger.entries, ...generated];
+}
+
+export function findEntry(ledger, id) {
+  const stored = ledger.entries.find(entry => entry.id === id);
+  if (stored) return stored;
+  const match = /^r:([a-z0-9-]+):(\d{4}-\d{2}-\d{2})$/i.exec(id);
+  if (!match) return null;
+  const [, seriesId, date] = match;
+  if (!isDate(date)) return null;
+  const schedule = ledger.schedules.find(item => item.id === seriesId);
+  const period = schedule?.periods.find(item => item.from <= date && (!item.until || date < item.until));
+  if (!period) return null;
+  const dates = occurrenceDates({ ...period, from: date }, date);
+  return dates.next().value === date ? occurrence(schedule, period, date) : null;
+}
+
+function closePeriods(periods, today) {
+  return periods.filter(period => period.from < today).map(period =>
+    !period.until || period.until > today ? { ...period, until: today } : period
+  );
+}
+
+/** Editing and pausing take effect today. An active period never rewrites prior dates. */
+export function changeSchedule(ledger, input, today) {
+  const { id, expectedVersion, paused = false } = input;
+  requireValid(validId(id), 'Invalid schedule identifier.');
+  const existing = ledger.schedules.find(item => item.id === id);
+  requireValid((existing?.version ?? null) === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  requireValid(typeof paused === 'boolean', 'Invalid schedule status.');
+  const version = ledger.revision + 1;
+  const details = scheduleDetails(input);
+  const periods = closePeriods(existing?.periods ?? [], today);
+  if (!paused) periods.push({ ...details, from: existing ? laterDate(today, details.anchor) : details.anchor, until: null, version });
+  const schedule = { ...details, id, paused, periods, version };
+  return {
+    ...ledger,
+    schedules: [...ledger.schedules.filter(item => item.id !== id), schedule]
+  };
+}
