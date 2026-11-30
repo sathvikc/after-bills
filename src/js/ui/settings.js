@@ -104,7 +104,6 @@ function appearance() {
     report(status, '');
     try {
       await actions.changeSettings({ ...baseline, theme }, baseline);
-      report(status, 'Theme saved.');
     } catch (error) {
       check(settings.theme);
       report(status, error.message, true);
@@ -157,7 +156,7 @@ function backups() {
   });
   return node('div', { className: 'panel-body form-stack' },
     node('p', { className: 'muted', text: 'Export a copy of your ledger or import a backup. Matching records already on this device are kept.' }),
-    node('div', { className: 'inline-actions' }, download, upload), input, status);
+    node('div', { className: 'backup-actions' }, download, upload), input, status);
 }
 
 function financialPanel(title, symbol, makeForm) {

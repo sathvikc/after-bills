@@ -45,6 +45,8 @@ input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 }
 .form-status { font-size: .83rem; min-height: 1.25em; }
 .form-status:empty { position: absolute; }
+.backup-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.backup-actions .button { white-space: normal; }
 .inline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .type-field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .segmented {

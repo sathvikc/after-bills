@@ -19,10 +19,11 @@ function balanceSummary(view, currency, today) {
   const cutoff = dateLabel(view.through, today);
   const paydayText = view.hasPayday ? `Payday · ${cutoff}` : 'Set payday';
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
-    node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-    node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-    node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` }),
-    node('a', { className: 'quiet-link payday-link', href: '#settings',
+    node('div', { className: 'balance-content' },
+      node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
+      node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
+      node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` })),
+    node('a', { className: 'payday-link', href: '#settings',
       'aria-label': view.hasPayday ? `Payday ${cutoff}. Open payday settings` : paydayText },
       icon('upcoming'), paydayText, icon('chevron')));
 }
@@ -145,7 +146,7 @@ export function createLedgerView(editor, selectFilter) {
   const filterGroup = node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Filter ledger' },
     ...choices.map(([, choice]) => choice));
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
-    node('div', { className: 'ledger-tools' }, filterGroup, searchBox), status, results);
+    node('div', { className: 'ledger-tools' }, searchBox, filterGroup), status, results);
   const layout = node('div', { className: 'ledger-view' }, listing);
   let previous, lastFilter, lastQuery;
   return {

@@ -1,4 +1,4 @@
-html { scroll-padding-top: 5rem; }
+html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
 .site-header {
   position: sticky;
   top: 0;
@@ -47,20 +47,31 @@ html { scroll-padding-top: 5rem; }
 .nav-link .icon { width: 1.16rem; height: 1.16rem; }
 .nav-link:hover { background: var(--subtle); }
 .nav-link[aria-current] { background: var(--selection); color: var(--accent); }
-#add-entry { min-width: 5.3rem; border-radius: 999px; }
+#add-entry {
+  position: fixed;
+  z-index: 4;
+  right: max(1.25rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  min-width: 5.65rem;
+  min-height: 48px;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px #091d1640;
+}
+#add-entry:active:not(:disabled) { box-shadow: 0 1px 5px #091d1659; }
 #add-entry > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
 
 #main {
   width: 100%;
   max-width: 44rem;
   margin: 0 auto;
-  padding: 2.6rem 1.45rem 3rem;
+  padding: 2.6rem 1.45rem 5.75rem;
 }
 #page-title:not(.visually-hidden) { margin: 0 0 1.1rem; font-size: clamp(1.8rem, 5vw, 2.4rem); }
 .stack, .home-view { display: grid; gap: .9rem; min-width: 0; }
 
 @media (max-width: 640px) {
-  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px)); }
+  :root { --dock-height: calc(3.9rem + env(safe-area-inset-bottom, 0px)); }
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(var(--dock-height) + 4.4rem); }
   .site-header { position: static; border: none; }
   .header-inner { display: block; min-height: 0; padding: 0; }
   .brand { display: none; }
@@ -70,20 +81,22 @@ html { scroll-padding-top: 5rem; }
     right: 0;
     bottom: 0;
     left: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: .4rem;
-    padding: .45rem max(.82rem, env(safe-area-inset-right, 0px)) calc(.45rem + env(safe-area-inset-bottom, 0px)) max(.45rem, env(safe-area-inset-left, 0px));
+    display: block;
+    min-height: var(--dock-height);
+    padding: .42rem max(.45rem, env(safe-area-inset-right, 0px)) calc(.42rem + env(safe-area-inset-bottom, 0px)) max(.45rem, env(safe-area-inset-left, 0px));
     background: var(--rail);
     border-top: 1px solid var(--line);
   }
   .app-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .14rem; }
   .nav-link { flex-direction: column; gap: .15rem; min-height: 48px; padding: .17rem .13rem; font-size: .7rem; }
   .nav-link .icon { width: 1.24rem; height: 1.24rem; }
-  #add-entry { min-height: 46px; min-width: 5.45rem; }
+  #add-entry {
+    right: max(1rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--dock-height) + .77rem);
+  }
   #main {
     padding: calc(1.3rem + env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
-      calc(5.6rem + env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+      calc(var(--dock-height) + 5rem) max(1rem, env(safe-area-inset-left, 0px));
   }
   .stack, .home-view { gap: .75rem; }
 }

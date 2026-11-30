@@ -36,8 +36,36 @@
 .tile.expense { background: var(--expense); color: var(--expense-ink); }
 .tile.reserve { background: var(--reserve); color: var(--reserve-ink); }
 
-.balance-summary { padding: .3rem .12rem .25rem; }
-.balance-summary h2 { color: var(--ink); font-size: 1.07rem; font-weight: 690; letter-spacing: -.01em; }
+.balance-summary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 13rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border-radius: 1.35rem;
+  background: linear-gradient(115deg, #15382f 14%, #1c483b 100%);
+  color: #f2f7ed;
+}
+.balance-summary::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 48%;
+  height: 180%;
+  top: -36%;
+  right: -12%;
+  transform: rotate(34deg);
+  border: 1px solid #d4e9cf3d;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.6rem #d4e9cf13, 0 0 0 3.2rem #d4e9cf0c;
+  pointer-events: none;
+}
+.balance-content { min-width: 0; }
+.balance-summary h2 { color: #d9e8dd; font-size: 1.02rem; font-weight: 680; letter-spacing: -.01em; }
 .hero-amount {
   margin: .26rem 0 .38rem;
   font-size: clamp(3.15rem, 11.25vw, 5.25rem);
@@ -47,8 +75,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.hero-amount.shortfall { color: var(--danger); }
-.balance-caption { color: var(--muted); font-size: .94rem; }
+.hero-amount.shortfall { color: #ffd1bd; }
+.balance-caption { color: #d0e3d6; font-size: .94rem; }
 .quiet-link {
   display: inline-flex;
   align-items: center;
@@ -62,8 +90,28 @@
 }
 .quiet-link:hover { color: var(--accent-hover); }
 .quiet-link .icon { width: .82rem; height: .82rem; }
-.payday-link { margin-top: .12rem; }
-.payday-link .icon:first-child { width: .98rem; height: .98rem; }
+.payday-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .42rem;
+  min-height: 44px;
+  padding: .35rem .65rem;
+  border: 1px solid #d4e9cf59;
+  border-radius: .6rem;
+  background: #102d2694;
+  color: #f2f7ed;
+  font-size: .82rem;
+  font-weight: 680;
+  text-decoration: none;
+}
+.payday-link:hover { background: #102d26; }
+.payday-link:focus-visible { outline-color: #eff6e9; }
+.payday-link .icon { width: .98rem; height: .98rem; }
+.payday-link .icon:last-child { width: .78rem; height: .78rem; }
+@media (forced-colors: active) {
+  .balance-summary, .payday-link { border: 1px solid CanvasText; }
+}
 
 .metrics {
   display: grid;
@@ -112,7 +160,7 @@
 .panel-body { padding: 1rem 1.1rem; }
 .preview-panel .panel-header { padding-top: .35rem; padding-bottom: .35rem; }
 .preview-empty { font-size: .88rem; }
-.search-box { position: relative; display: flex; align-items: center; width: min(13rem, 100%); }
+.search-box { position: relative; display: flex; align-items: center; width: 100%; }
 .search-box .icon {
   position: absolute;
   left: .65rem;
@@ -128,9 +176,7 @@
   gap: .4rem;
 }
 .ledger-tools {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
   gap: .65rem;
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
@@ -216,9 +262,9 @@
 .notice .button { white-space: normal; }
 
 @media (max-width: 640px) {
-  .balance-summary { padding-top: .2rem; }
-  .balance-summary h2 { font-size: 1rem; }
-  .hero-amount { font-size: clamp(3.05rem, 14.2vw, 4.5rem); }
+  .balance-summary { align-items: flex-start; flex-direction: column; min-height: 0; gap: .75rem; padding: 1.05rem; border-radius: 1.05rem; }
+  .balance-summary h2 { font-size: .92rem; }
+  .hero-amount { font-size: clamp(2.85rem, 13.4vw, 4.35rem); }
   .balance-caption { font-size: .88rem; }
   .amount-card { gap: .46rem; padding: .7rem .62rem; }
   .amount-card .tile { width: 1.75rem; height: 1.75rem; border-radius: .48rem; }
@@ -229,9 +275,8 @@
   .panel-header { padding: .7rem .75rem; }
   .panel-header h2 { font-size: 1.1rem; }
   .panel-body, .preview-row { padding: .75rem; }
-  .ledger-tools { align-items: stretch; flex-direction: column; padding: .75rem; }
+  .ledger-tools { padding: .75rem; }
   .ledger-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .29rem; }
-  .ledger-tools .search-box { width: 100%; }
   .ledger-group > h3 { padding-inline: .75rem; }
   .filter-button { padding-inline: .67rem; }
   .item-row, .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
