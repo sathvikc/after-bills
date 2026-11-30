@@ -2,7 +2,7 @@ import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { categories } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
-import { entryName, field, icon, node, selection } from './components.js';
+import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 function amountField(currency, value) {
   return field(`Amount (${currency})`, node('input', {
@@ -17,32 +17,21 @@ function dateField(name, label, value, latest) {
   }));
 }
 
-function typeField(kind) {
-  const choices = [['expense', 'Expense'], ['income', 'Income']];
-  return node('fieldset', { className: 'type-field' },
-    node('legend', { className: 'visually-hidden', text: 'Entry type' }),
-    node('div', { className: 'segmented' }, ...choices.map(([value, text]) =>
-      node('label', {}, node('input', { type: 'radio', name: 'kind', value, checked: value === kind }),
-        node('span', { text })))));
-}
-
 function detailFields(record, amount, date, kind, changeKind = false) {
   const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '');
   const categoryField = field('Category (optional)', category);
-  const showCategory = value => {
+  const description = node('input', { name: 'description', maxlength: 120, value: record?.description ?? '' });
+  const updateType = value => {
     category.disabled = value !== 'expense';
     categoryField.hidden = category.disabled;
+    description.placeholder = value === 'income' ? 'e.g. Paycheck' : 'e.g. Groceries';
   };
-  const type = changeKind ? typeField(kind) : node('input', { type: 'hidden', name: 'kind', value: kind });
-  type.addEventListener('change', event => showCategory(event.target.value));
-  showCategory(kind);
-  return [
-    amount, type, date,
-    field('Description (optional)', node('input', {
-      name: 'description', maxlength: 120, placeholder: 'e.g. Groceries', value: record?.description ?? ''
-    })),
-    categoryField
-  ];
+  const type = changeKind
+    ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], kind)
+    : node('input', { type: 'hidden', name: 'kind', value: kind });
+  type.addEventListener('change', event => updateType(event.target.value));
+  updateType(kind);
+  return [amount, type, date, field('Description (optional)', description), categoryField];
 }
 
 function details(values, currency) {
@@ -55,7 +44,7 @@ function details(values, currency) {
   };
 }
 
-export function createEditor() {
+export function createEditor(onCreate) {
   const dialog = document.querySelector('#editor');
   const form = document.querySelector('#editor-form');
   const title = document.querySelector('#editor-title');
@@ -82,6 +71,7 @@ export function createEditor() {
     error.hidden = true;
     submit = onSubmit;
     dialog.showModal();
+    dialog.scrollTop = 0;
   }
 
   form.addEventListener('submit', async event => {
@@ -92,8 +82,9 @@ export function createEditor() {
     for (const control of [save, cancel, close]) control.disabled = true;
     dialog.setAttribute('aria-busy', 'true');
     try {
-      await submit(new FormData(form));
+      const filter = await submit(new FormData(form));
       dialog.close();
+      if (typeof filter === 'string') onCreate(filter);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
@@ -111,12 +102,25 @@ export function createEditor() {
     const kind = entry?.kind ?? 'expense';
     const recorded = entry?.status === 'posted';
     const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
-    const content = detailFields(entry, amountField(currency, entry?.amount),
-      dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, recorded ? today : null),
-      kind, !entry);
-    show(entry ? `Edit ${kind}` : 'Add entry', content, 'Save entry', values => actions.saveEntry({
-      ...details(values, currency), id, expectedVersion: entry?.version ?? null, date: values.get('date')
-    }));
+    const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, recorded ? today : null);
+    const repeat = entry ? null : selection('repeat', [['', 'One time'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], '');
+    const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
+    const content = detailFields(entry, amountField(currency, entry?.amount), timing, kind, !entry);
+    repeat?.addEventListener('change', () => {
+      dateControl.firstElementChild.textContent = repeat.value ? 'First date' : 'Date';
+      save.textContent = repeat.value ? 'Save schedule' : 'Save entry';
+    });
+    show(entry ? `Edit ${kind}` : 'Add entry', content, 'Save entry', async values => {
+      const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
+      const frequency = values.get('repeat');
+      const date = values.get('date');
+      if (frequency) {
+        await actions.changeSchedule({ ...input, anchor: date, frequency });
+        return 'recurring';
+      }
+      await actions.saveEntry({ ...input, date });
+      return entry ? null : date > localToday() ? 'upcoming' : 'activity';
+    });
   }
 
   function settle(entry) {

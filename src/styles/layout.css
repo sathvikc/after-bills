@@ -1,126 +1,89 @@
-.app-frame {
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  min-block-size: 100dvh;
-}
-.sidebar {
+html { scroll-padding-top: 5rem; }
+.site-header {
   position: sticky;
-  inset-block-start: 0;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  padding: 2rem 1.15rem 1.5rem;
+  top: 0;
+  z-index: 2;
   background: var(--rail);
-  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  width: 100%;
+  max-width: 64rem;
+  min-height: 62px;
+  margin: 0 auto;
+  padding: .45rem clamp(1rem, 4vw, 2.5rem);
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  margin-inline: .45rem;
-  font-size: 1.2rem;
-  font-weight: 750;
-  letter-spacing: -.055em;
-  white-space: nowrap;
-}
-.brand img { border-radius: .625rem; }
-#navigation {
-  display: grid;
-  gap: .3rem;
-  margin-block-start: 3rem;
-}
-.nav-link {
-  display: flex;
-  gap: .8rem;
-  align-items: center;
-  min-height: 46px;
-  padding: .65rem .8rem;
-  border-radius: .7rem;
-  color: var(--muted);
-  font-size: .935rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.nav-link:hover { background: var(--subtle); color: var(--ink); }
-.nav-link[aria-current] { background: var(--selection); color: var(--accent); }
-.local-status {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: .55rem;
-  margin-block-start: auto;
-  padding: .9rem .45rem 0;
-  border-block-start: 1px solid var(--line-soft);
+  min-height: 44px;
+  border-radius: .55rem;
+  color: var(--ink);
+  font-size: 1.1rem;
+  font-weight: 740;
+  letter-spacing: -.04em;
+  text-decoration: none;
+}
+.brand img { border-radius: 10px; }
+.toolbar, .app-nav { display: flex; align-items: center; gap: .6rem; }
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 44px;
+  padding: .45rem .68rem;
+  border-radius: .65rem;
   color: var(--muted);
-  font-size: .77rem;
+  font-size: .82rem;
+  font-weight: 660;
+  text-decoration: none;
 }
-.local-status span {
-  inline-size: .48rem;
-  block-size: .48rem;
-  border-radius: 50%;
-  background: var(--focus);
-}
+.nav-link .icon { width: 1.16rem; height: 1.16rem; }
+.nav-link:hover { background: var(--subtle); }
+.nav-link[aria-current] { background: var(--selection); color: var(--accent); }
+#add-entry { min-width: 5.3rem; border-radius: 999px; }
+#add-entry > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
+
 #main {
-  inline-size: min(100%, 79rem);
-  margin-inline: auto;
-  padding: 2.3rem clamp(1.6rem, 4vw, 4.4rem) 3rem;
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2.6rem 1.45rem 3rem;
 }
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-block-end: 1.75rem;
-}
-.page-header h1 { font-size: clamp(2.05rem, 4vw, 3rem); font-weight: 730; }
-.dateline { color: var(--muted); font-size: .85rem; margin-block-end: .3rem; }
-#add-entry { min-inline-size: 6.4rem; }
-#add-entry span { font-weight: 400; font-size: 1.35rem; line-height: 1; }
-.stack, .summary { display: grid; gap: 1.1rem; min-width: 0; }
-.metrics, .overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.overview-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
-.settings-view { max-inline-size: 52rem; }
+#page-title:not(.visually-hidden) { margin: 0 0 1.1rem; font-size: clamp(1.8rem, 5vw, 2.4rem); }
+.stack, .home-view { display: grid; gap: .9rem; min-width: 0; }
 
-@media (max-width: 1060px) {
-  :root { --rail-width: 192px; }
-  .overview-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-}
-
-@media (max-width: 890px) {
-  .overview-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 720px) {
-  .app-frame { display: block; }
-  .sidebar {
-    z-index: 1;
-    position: static;
-    block-size: auto;
-    padding: calc(.75rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .65rem max(1rem, env(safe-area-inset-left));
-    border: 0;
-    border-block-end: 1px solid var(--line);
-  }
-  .brand { font-size: 1rem; margin-inline: 0; }
-  .brand img { inline-size: 30px; block-size: 30px; border-radius: .5rem; }
-  #navigation {
+@media (max-width: 640px) {
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px)); }
+  .site-header { position: static; border: none; }
+  .header-inner { display: block; min-height: 0; padding: 0; }
+  .brand { display: none; }
+  .toolbar {
     position: fixed;
-    z-index: 2;
-    inset: auto 0 0;
+    z-index: 3;
+    right: 0;
+    bottom: 0;
+    left: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .4rem;
+    padding: .45rem max(.82rem, env(safe-area-inset-right, 0px)) calc(.45rem + env(safe-area-inset-bottom, 0px)) max(.45rem, env(safe-area-inset-left, 0px));
     background: var(--rail);
-    gap: .125rem;
-    margin: 0;
-    padding: .375rem max(.45rem, env(safe-area-inset-right)) calc(.375rem + env(safe-area-inset-bottom)) max(.45rem, env(safe-area-inset-left));
-    border-block-start: 1px solid var(--line);
+    border-top: 1px solid var(--line);
   }
-  .nav-link { flex-direction: column; justify-content: center; gap: .18rem; padding: .4rem .1rem; font-size: .71rem; }
-  .nav-link .icon { inline-size: 1.05rem; block-size: 1.05rem; }
-  .local-status { display: none; }
+  .app-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .14rem; }
+  .nav-link { flex-direction: column; gap: .15rem; min-height: 48px; padding: .17rem .13rem; font-size: .7rem; }
+  .nav-link .icon { width: 1.24rem; height: 1.24rem; }
+  #add-entry { min-height: 46px; min-width: 5.45rem; }
   #main {
-    padding: 1.22rem max(1rem, env(safe-area-inset-right)) calc(5.7rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    padding: calc(1.3rem + env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+      calc(5.6rem + env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
   }
-  .page-header { margin-block-end: 1rem; }
-  .dateline { font-size: .76rem; }
-  #add-entry { min-inline-size: 5.4rem; }
-  .stack, .summary, .metrics, .overview-grid { gap: .75rem; }
+  .stack, .home-view { gap: .75rem; }
 }

@@ -1,87 +1,66 @@
 import { formatMoney } from '../domain/money.js';
 import { actions, ui } from '../state/store.js';
+import { searchRecords } from '../state/view-state.js';
 import { button, dateLabel, emptyState, entryName, entryRows, icon, node, panel } from './components.js';
-import { settingsView } from './settings.js';
 
-function link(text, href, withArrow = true) {
-  return node('a', { className: 'text-link', href }, text, withArrow ? icon('arrow') : null);
-}
+const filters = [
+  ['activity', 'Activity'],
+  ['upcoming', 'Upcoming'],
+  ['recurring', 'Recurring']
+];
 
 function amountCard(label, amount, symbol, currency, style) {
-  return node('section', { className: 'amount-card' },
+  return node('div', { className: 'amount-card' },
     node('span', { className: `tile ${style}` }, icon(symbol)),
-    node('div', {}, node('h2', { text: label }), node('strong', { text: formatMoney(amount, currency) })));
+    node('div', {}, node('p', { className: 'metric-label', text: label }), node('strong', { text: formatMoney(amount, currency) })));
 }
 
-function hero(view, currency, today) {
+function balanceSummary(view, currency, today) {
   const cutoff = dateLabel(view.through, today);
-  return node('section', { className: 'balance-hero', 'aria-labelledby': 'balance-label' },
-    node('div', { className: 'balance-content' },
-      node('h2', { id: 'balance-label', text: 'Available to spend' }),
-      node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-      node('p', { className: 'hero-caption', text: view.hasPayday ? `After bills through your next payday, ${cutoff}.` : `After bills due through ${cutoff}.` })),
-    node('div', { className: 'horizon' },
-      node('span', { className: 'horizon-icon' }, icon('upcoming')),
-      node('div', {},
-        node('span', { className: 'horizon-label', text: view.hasPayday ? 'Next payday' : 'Spending window' }),
-        node('strong', { text: view.hasPayday ? cutoff : 'Next 30 days' }))));
+  const paydayText = view.hasPayday ? `Payday · ${cutoff}` : 'Set payday';
+  return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
+    node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
+    node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
+    node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` }),
+    node('a', { className: 'quiet-link payday-link', href: '#settings',
+      'aria-label': view.hasPayday ? `Payday ${cutoff}. Open payday settings` : paydayText },
+      icon('upcoming'), paydayText, icon('chevron')));
 }
 
-function billOutlook(view, context) {
-  const { today } = context;
-  const upcoming = view.outstanding.slice(0, 3);
-  return panel('Bill outlook', node('div', { className: 'panel-body outlook-body' },
-    node('p', { className: 'muted outlook-date', text: `Bills due through ${dateLabel(view.through, today)}` }),
-    upcoming.length ? entryRows(upcoming, { ...context, scheduled: true, compact: true })
-      : emptyState('upcoming', 'No bills in this window', 'Scheduled bills will show up here before they’re due.'),
-    !view.hasPayday ? link('Set next payday', '#settings') : null
-  ), link('Upcoming', '#upcoming'), 'outlook-panel');
+function previewBills(view, currency, today) {
+  const bills = view.pending.filter(entry => entry.kind === 'expense').slice(0, 3);
+  const link = node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron'));
+  const list = bills.length ? node('ul', { className: 'item-list bill-preview' }, ...bills.map(entry =>
+    node('li', { className: 'preview-row' },
+      node('div', { className: 'item-label' },
+        node('strong', { text: entryName(entry) }),
+        node('p', { className: 'muted item-detail', text: entry.date < today ? `Overdue · ${dateLabel(entry.date, today)}` : dateLabel(entry.date, today) })),
+      node('strong', { className: 'item-amount', text: formatMoney(entry.amount, currency) }))))
+    : node('p', { className: 'muted panel-body preview-empty', text: 'No unpaid bills scheduled.' });
+  return panel('Upcoming bills', list, { action: link, className: 'preview-panel' });
 }
 
-function overview(editor) {
-  const summary = node('div', { className: 'summary' });
-  const activity = node('div', { className: 'activity-body' });
-  const outlook = node('div');
-  const search = node('input', {
-    type: 'search', placeholder: 'Search activity', 'aria-label': 'Search activity', value: ui.search
-  });
-  search.addEventListener('input', () => { ui.search = search.value; });
-  const searchBox = node('div', { className: 'search-box' }, icon('search'), search);
-  const layout = node('div', { className: 'stack' }, summary,
-    node('div', { className: 'overview-grid' }, panel('Activity', activity, searchBox, 'activity-panel'), outlook));
+export function createHomeView(editor) {
+  const layout = node('div', { className: 'home-view' });
+  let previous;
   return {
     layout,
     update(ledger, view, today) {
+      if (view === previous) return;
       const { currency } = ledger.settings;
-      const context = { currency, today, editor };
-      summary.replaceChildren(hero(view, currency, today),
+      const recent = view.history.slice(0, 3);
+      const activityLink = node('a', { href: '#ledger', className: 'quiet-link', 'aria-label': 'View all activity' }, 'View all', icon('chevron'));
+      const activity = recent.length ? entryRows(recent, { currency, today, editor })
+        : node('p', { className: 'muted panel-body preview-empty', text: 'Your latest entries will appear here.' });
+      layout.replaceChildren(
+        balanceSummary(view, currency, today),
         node('div', { className: 'metrics' },
           amountCard('Cash balance', view.cash, 'wallet', currency, 'income'),
-          amountCard('Reserved for bills', view.reserved, 'reserve', currency, 'reserve')));
-      search.disabled = !view.history.length && !view.searching;
-      activity.replaceChildren(view.history.length ? entryRows(view.history, context) : emptyState('activity',
-        view.searching ? 'No matching entries' : 'No activity yet',
-        view.searching ? 'Try another description, category, or date.' : 'Add an expense or income to start your ledger.'));
-      outlook.replaceChildren(billOutlook(view, context));
-    }
-  };
-}
-
-function upcoming(editor) {
-  const layout = node('div', { className: 'stack' });
-  return {
-    layout,
-    update(ledger, view, today) {
-      const context = { currency: ledger.settings.currency, today, editor, scheduled: true };
-      const groups = [
-        ['Overdue', view.pending.filter(entry => entry.date < today)],
-        ['Scheduled', view.pending.filter(entry => entry.date >= today)]
-      ];
-      const content = groups.filter(([, entries]) => entries.length).map(([title, entries]) =>
-        panel(title, entryRows(entries, context)));
-      if (!content.length) content.push(panel('Scheduled',
-        emptyState('upcoming', 'Nothing scheduled', 'Add an entry with a future date or create a recurring schedule.')));
-      layout.replaceChildren(...content);
+          amountCard('Reserved for bills', view.reserved, 'reserve', currency, 'reserve')),
+        previewBills(view, currency, today),
+        panel('Recent activity', activity, { action: activityLink, className: 'preview-panel' })
+      );
+      previous = view;
     }
   };
 }
@@ -118,27 +97,75 @@ function scheduleRow(schedule, currency, today, editor) {
     node('div', { className: 'row-actions' }, pause, edit), error);
 }
 
-function recurring(editor) {
-  const layout = node('div', { className: 'stack' });
-  const add = button('Add schedule', () => editor.editSchedule());
-  return {
-    layout,
-    update(ledger, view, today) {
-      const schedules = [...ledger.schedules].sort((a, b) =>
-        Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
-      const content = schedules.length
-        ? node('ul', { className: 'item-list' }, ...schedules.map(schedule => scheduleRow(schedule, ledger.settings.currency, today, editor)))
-        : emptyState('recurring', 'No recurring schedules', 'Create a weekly or monthly schedule for regular bills or income.');
-      layout.replaceChildren(panel('Schedules', content, add));
+function ledgerResults(ledger, view, context, filter, search) {
+  const { currency, today, editor } = context;
+  switch (filter) {
+    case 'upcoming': {
+      const items = searchRecords(view.pending, search);
+      const groups = [
+        ['Overdue', items.filter(entry => entry.date < today)],
+        ['Scheduled', items.filter(entry => entry.date >= today)]
+      ];
+      return [
+        items.length,
+        ...groups.filter(([, entries]) => entries.length).map(([title, entries]) =>
+          node('section', { className: 'ledger-group' }, node('h3', { text: title }),
+            entryRows(entries, { ...context, scheduled: true }))),
+        !items.length ? emptyState('upcoming', 'Nothing upcoming', 'Entries with future dates appear here.') : null
+      ];
     }
-  };
+    case 'recurring': {
+      const schedules = [...searchRecords(ledger.schedules, search)].sort((a, b) =>
+        Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
+      return [schedules.length, schedules.length
+        ? node('ul', { className: 'item-list' }, ...schedules.map(schedule => scheduleRow(schedule, currency, today, editor)))
+        : emptyState('recurring', 'No recurring schedules', 'Choose a repeat option when you add an entry.')];
+    }
+    default: {
+      const entries = searchRecords(view.history, search);
+      return [entries.length, entries.length
+        ? entryRows(entries, context)
+        : emptyState('activity', 'No activity yet', 'Add an expense or income to start your ledger.')];
+    }
+  }
 }
 
-export function createView(page, editor) {
-  switch (page) {
-    case 'upcoming': return upcoming(editor);
-    case 'recurring': return recurring(editor);
-    case 'settings': return settingsView();
-    default: return overview(editor);
-  }
+export function createLedgerView(editor, selectFilter) {
+  const results = node('div', { id: 'ledger-results' });
+  const status = node('p', { className: 'visually-hidden', role: 'status' });
+  const search = node('input', {
+    type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', value: ui.search
+  });
+  search.addEventListener('input', () => { ui.search = search.value; });
+  const searchBox = node('div', { className: 'search-box' }, icon('search'), search);
+  const choices = filters.map(([value, label]) => [
+    value, button(label, () => selectFilter(value), { className: 'filter-button' })
+  ]);
+  for (const [, choice] of choices) choice.setAttribute('aria-controls', results.id);
+  const filterGroup = node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Filter ledger' },
+    ...choices.map(([, choice]) => choice));
+  const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
+    node('div', { className: 'ledger-tools' }, filterGroup, searchBox), status, results);
+  const layout = node('div', { className: 'ledger-view' }, listing);
+  let previous, lastFilter, lastQuery;
+  return {
+    layout,
+    update(ledger, view, today, filter, query) {
+      if (view === previous && filter === lastFilter && query === lastQuery) return;
+      previous = view;
+      lastFilter = filter;
+      lastQuery = query;
+      if (search.value !== query) search.value = query;
+      for (const [value, choice] of choices) choice.setAttribute('aria-pressed', String(value === filter));
+      const context = { currency: ledger.settings.currency, today, editor };
+      const [count, ...content] = ledgerResults(ledger, view, context, filter, query);
+      if (results.contains(document.activeElement)) {
+        choices.find(([value]) => value === filter)[1].focus({ preventScroll: true });
+      }
+      results.replaceChildren(...(!count && query.trim()
+        ? [emptyState('search', 'No matching entries', 'Try a different search.')]
+        : content.filter(Boolean)));
+      status.textContent = count === 1 ? '1 result' : `${count} results`;
+    }
+  };
 }

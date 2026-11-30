@@ -3,82 +3,97 @@ import { data, refresh, ui } from '../state/store.js';
 import { dashboardState } from '../state/view-state.js';
 import { button, icon, node } from './components.js';
 import { createEditor } from './editor.js';
-import { createView } from './views.js';
+import { settingsView } from './settings.js';
+import { createHomeView, createLedgerView } from './views.js';
 
-const pages = {
-  overview: 'Overview',
-  upcoming: 'Upcoming',
-  recurring: 'Recurring',
-  settings: 'Settings'
-};
-const dateline = new Intl.DateTimeFormat(undefined, {
-  weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC'
-});
 const dark = matchMedia('(prefers-color-scheme: dark)');
+const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pathname;
 
-function pageFromHash() {
-  const name = location.hash.slice(1);
-  return Object.hasOwn(pages, name) ? name : 'overview';
+function route() {
+  const hash = location.hash.slice(1);
+  const filter = hash === 'upcoming' || hash === 'recurring' ? hash : 'activity';
+  const page = hash === 'settings' ? 'settings' : ['ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
+  return { page, filter };
+}
+
+function ledgerHash(filter) {
+  return filter === 'activity' ? '#ledger' : `#${filter}`;
 }
 
 export function mountApp() {
-  const navigation = document.querySelector('#navigation');
-  const pageTitle = document.querySelector('#page-title');
+  const heading = document.querySelector('#page-title');
   const view = document.querySelector('#view');
-  const todayLabel = document.querySelector('#dateline');
   const add = document.querySelector('#add-entry');
+  const links = [...document.querySelectorAll('.nav-link')];
   const storageError = document.querySelector('#storage-error');
   const offlineError = document.querySelector('#offline-error');
   const metadata = document.querySelector('meta[name="theme-color"]');
-  const editor = createEditor();
-  let activePage = pageFromHash();
+  const editor = createEditor(filter => {
+    if (activePage === 'settings' || (activePage === 'home' && filter === 'activity')) return;
+    ui.search = '';
+    if (activePage === 'home') location.hash = ledgerHash(filter);
+    else selectFilter(filter);
+  });
+  let activePage = route().page;
   let current;
-  let ledger, today, search;
-  let dashboard;
+  let ledger, today, dashboard;
+  ui.filter = route().filter;
 
-  const anchors = Object.entries(pages).map(([page, label]) =>
-    node('a', { href: `#${page}`, className: 'nav-link' }, icon(page), node('span', { text: label })));
-  navigation.append(...anchors);
+  for (const link of links) {
+    link.prepend(icon(link.dataset.page));
+    link.addEventListener('click', () => {
+      if (link.dataset.page === activePage) window.scrollTo(0, 0);
+    });
+  }
   add.addEventListener('click', () => editor.editEntry());
   document.querySelector('.skip-link').addEventListener('click', event => {
     event.preventDefault();
-    document.querySelector('#main').focus();
+    heading.focus();
   });
 
-  function renderPage() {
-    pageTitle.textContent = pages[activePage];
-    document.title = activePage === 'overview' ? 'After Bills' : `${pages[activePage]} · After Bills`;
-    for (const anchor of anchors) {
-      if (anchor.hash === `#${activePage}`) anchor.setAttribute('aria-current', 'page');
-      else anchor.removeAttribute('aria-current');
-    }
-    if (!ledger) return;
-    current = createView(activePage, editor);
-    view.replaceChildren(current.layout);
-    updatePage();
+  function selectFilter(filter) {
+    ui.filter = filter;
+    history.replaceState(null, '', ledgerHash(filter));
   }
 
-  function updatePage() {
-    current.update(ledger, dashboard, today);
+  function renderPage() {
+    const titles = { home: 'Home', ledger: 'Ledger', settings: 'Settings' };
+    heading.textContent = titles[activePage];
+    heading.classList.toggle('visually-hidden', activePage === 'home');
+    document.title = activePage === 'home' ? 'After Bills' : `${titles[activePage]} · After Bills`;
+    for (const link of links) {
+      if (link.dataset.page === activePage) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    current = undefined;
+    if (!ledger) return;
+    if (activePage === 'settings') current = settingsView();
+    else if (activePage === 'ledger') current = createLedgerView(editor, selectFilter);
+    else current = createHomeView(editor);
+    view.replaceChildren(current.layout);
   }
 
   function applyTheme() {
-    const theme = ledger?.settings.theme ?? 'system';
+    const root = document.documentElement;
+    const theme = ledger?.settings.theme ?? root.dataset.theme ?? 'system';
     const darkTheme = theme === 'dark' || (theme === 'system' && dark.matches);
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.resolvedTheme = darkTheme ? 'dark' : 'light';
-    metadata.content = darkTheme ? '#151c18' : '#f5f6f0';
+    if (ledger && theme !== root.dataset.theme) {
+      try { localStorage.setItem(themeKey, theme); } catch { /* IndexedDB remains authoritative. */ }
+    }
+    root.dataset.theme = theme;
+    root.dataset.resolvedTheme = darkTheme ? 'dark' : 'light';
+    metadata.content = darkTheme ? '#1a231e' : '#fcfaf4';
   }
 
   dark.addEventListener('change', applyTheme);
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#main') return;
-    const page = pageFromHash();
+    const { page, filter } = route();
+    if (page === 'ledger') ui.filter = filter;
     if (page === activePage) return;
     activePage = page;
     renderPage();
-    pageTitle.setAttribute('tabindex', '-1');
-    pageTitle.focus({ preventScroll: true });
+    current?.update(ledger, dashboard, today, ui.filter, ui.search);
+    (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
   renderPage();
@@ -86,14 +101,11 @@ export function mountApp() {
   effect(() => {
     const nextLedger = data.ledger;
     const nextToday = ui.today;
-    const nextSearch = ui.search;
-    const ledgerChanged = nextLedger?.revision !== ledger?.revision;
-    const dayChanged = nextToday !== today;
-    const searchChanged = nextSearch !== search;
+    const filter = ui.filter;
+    const search = ui.search;
+    const dataChanged = nextLedger?.revision !== ledger?.revision || nextToday !== today;
     ledger = nextLedger;
     today = nextToday;
-    search = nextSearch;
-    todayLabel.textContent = dateline.format(new Date(today));
     applyTheme();
     add.disabled = !ledger;
     if (!ledger) {
@@ -101,10 +113,9 @@ export function mountApp() {
       current = undefined;
       return;
     }
-    if (!ledgerChanged && !dayChanged && !searchChanged) return;
-    dashboard = dashboardState(ledger, today, search);
+    if (dataChanged || !dashboard) dashboard = dashboardState(ledger, today);
     if (!current) renderPage();
-    else updatePage();
+    current.update(ledger, dashboard, today, filter, search);
   });
 
   const retry = button('Retry storage', refresh, { className: 'secondary small' });

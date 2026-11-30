@@ -12,9 +12,10 @@ export function node(tag, { className, text, ...attributes } = {}, ...children) 
 }
 
 const paths = {
-  overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   upcoming: 'M8 2v4m8-4v4M3 9h18 M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 14h2m4 0h2m-8 3h2',
   recurring: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
+  home: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
+  ledger: 'M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z M7 3v18m4-13h5m-5 4h5',
   settings: 'M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10 M9 4v4m9 2v4m-8 2v4',
   wallet: 'M4 6V5a2 2 0 0 1 2-2h11 M4 6h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1z M21 10h-6a3 3 0 0 0 0 6h6m-5-3h.01',
   reserve: 'M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8m-8 4h8',
@@ -24,8 +25,11 @@ const paths = {
   close: 'm6 6 12 12M18 6 6 18',
   search: 'M15.5 15.5 21 21m-4-10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
   activity: 'M4 4v16h16M7 14l4-4 3 3 5-6',
-  check: 'm5 12 4 4L19 6',
-  lock: 'M6 11h12v10H6z M8 11V7a4 4 0 0 1 8 0v4 m-4 4v2'
+  chevron: 'm9 6 6 6-6 6',
+  system: 'M3 4h18v13H3z m9 13v4m-4 0h8',
+  light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z',
+  dark: 'M20.9 13.5A9 9 0 0 1 10.5 3.1a9 9 0 1 0 10.4 10.4z',
+  archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4'
 };
 
 export function icon(name) {
@@ -59,16 +63,25 @@ export function emptyState(symbol, title, detail) {
     node('strong', { text: title }), node('p', { text: detail }));
 }
 
-export function panel(title, body, action = null, className = '') {
+export function panel(title, body, { action, className = '', symbol } = {}) {
   return node('section', { className: `panel ${className}` },
-    node('div', { className: 'panel-header' }, node('h2', { text: title }), action), body);
+    node('div', { className: 'panel-header' },
+      node('h2', {}, symbol ? icon(symbol) : null, title), action), body);
+}
+
+export function segmentedChoice(name, label, choices, selected) {
+  return node('fieldset', { className: 'type-field' },
+    node('legend', { className: 'visually-hidden', text: label }),
+    node('div', { className: 'segmented' }, ...choices.map(([value, text, symbol]) =>
+      node('label', {}, node('input', { type: 'radio', name, value, checked: value === selected }),
+        node('span', {}, symbol ? icon(symbol) : null, text)))));
 }
 
 export function entryName(entry) {
   return entry.description || (entry.kind === 'income' ? 'Income' : 'Expense');
 }
 
-export function entryRows(entries, { currency, today, editor, scheduled = false, compact = false }) {
+export function entryRows(entries, { currency, today, editor, scheduled = false }) {
   const list = node('ul', { className: 'item-list' });
   for (const entry of entries) {
     const income = entry.kind === 'income';
@@ -78,30 +91,38 @@ export function entryRows(entries, { currency, today, editor, scheduled = false,
       dateLabel(when, today), entry.category, entry.seriesId && 'Recurring'
     ].filter(Boolean).join(' · ');
     const name = entryName(entry);
-    const edit = button('Edit', () => editor.editEntry(entry), { className: 'ghost small' });
-    edit.setAttribute('aria-label', `Edit ${name}`);
-    const settle = scheduled && !compact
-      ? button(income ? 'Mark received' : 'Mark paid', () => editor.settle(entry), { className: 'secondary small' })
-      : null;
-    const skip = scheduled && !compact && entry.seriesId
-      ? button('Skip', () => editor.skip(entry), { className: 'ghost small' })
-      : null;
+    const tile = node('span', { className: `tile item-icon ${income ? 'income' : 'expense'}` }, icon(entry.kind));
+    const label = node('span', { className: 'item-label' },
+      node('strong', { text: name }), node('span', { className: 'muted item-detail', text: detail }),
+      overdue ? node('span', { className: 'badge overdue', text: 'Overdue' }) : null);
     const signed = income ? entry.amount : -entry.amount;
     const amountLabel = scheduled ? formatMoney(entry.amount, currency) : `${income ? '+' : ''}${formatMoney(signed, currency)}`;
-    list.append(node('li', { className: `item-row${compact ? ' compact' : ''}` },
-      node('span', { className: `tile item-icon ${income ? 'income' : 'expense'}` }, icon(compact ? (income ? 'income' : 'upcoming') : entry.kind)),
-      node('div', { className: 'item-label' }, node('strong', { text: name }),
-        node('p', { className: 'muted item-detail', text: detail }),
-        overdue ? node('span', { className: 'badge overdue', text: 'Overdue' }) : null),
-      node('strong', { className: income ? 'item-amount positive' : 'item-amount', text: amountLabel }),
-      compact ? null : node('div', { className: 'row-actions' }, settle, edit, skip)
-    ));
+    const amount = node('strong', { className: income ? 'item-amount positive' : 'item-amount', text: amountLabel });
+    if (!scheduled) {
+      const edit = button('', () => editor.editEntry(entry), { className: 'entry-control' });
+      edit.setAttribute('aria-label', `Edit ${name}, ${amountLabel}, ${detail}`);
+      edit.append(tile, label, amount, icon('chevron'));
+      list.append(node('li', { className: 'record-row' }, edit));
+      continue;
+    }
+    const edit = button('Edit', () => editor.editEntry(entry), { className: 'ghost small' });
+    edit.setAttribute('aria-label', `Edit ${name}`);
+    const settle = button(income ? 'Mark received' : 'Mark paid', () => editor.settle(entry), { className: 'secondary small' });
+    const skip = entry.seriesId
+      ? button('Skip', () => editor.skip(entry), { className: 'ghost small' })
+      : null;
+    settle.setAttribute('aria-label', `${settle.textContent} for ${name}`);
+    skip?.setAttribute('aria-label', `Skip ${name} on ${dateLabel(when, today)}`);
+    list.append(node('li', { className: 'item-row pending-row' }, tile, label, amount,
+      node('div', { className: 'row-actions' }, settle, edit, skip)));
+
   }
   return list;
 }
 
 export function field(label, control, hint) {
-  return node('label', { className: 'field' }, node('span', { text: label }), control,
+  const input = control.localName === 'select' ? node('span', { className: 'select-shell' }, control) : control;
+  return node('label', { className: 'field' }, node('span', { text: label }), input,
     hint ? node('small', { className: 'muted', text: hint }) : null);
 }
 

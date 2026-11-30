@@ -3,12 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f6f0">
+  <meta name="theme-color" content="#fcfaf4">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    let initialTheme = 'system';
+    try {
+      initialTheme = localStorage.getItem('after-bills-theme:' + new URL('./', location.href).pathname) || 'system';
+    } catch {}
+    document.documentElement.dataset.theme = initialTheme;
+    const startsDark = initialTheme === 'dark' || (initialTheme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.resolvedTheme = startsDark ? 'dark' : 'light';
+  </script>
   <meta name="description" content="Track expenses and see what you can spend after covering your bills.">
   <title>After Bills</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./assets/icon-192.png" type="image/png">
-  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="icon" href="./assets/after-bills-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="./assets/after-bills.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="./assets/after-bills-192.png">
   <link rel="stylesheet" href="./src/styles/index.css">
   <script type="importmap">
     { "imports": { "lume-js": "./vendor/lume-js/2.4.0/index.min.mjs" } }
@@ -17,25 +28,27 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="app-frame">
-    <aside class="sidebar">
-      <div class="brand"><img src="./assets/icon-192.png" width="39" height="39" alt="">After Bills</div>
-      <nav id="navigation" aria-label="Main"></nav>
-      <div class="local-status"><span></span> Stored on this device</div>
-    </aside>
-    <main id="main" tabindex="-1">
-      <header class="page-header">
-        <div>
-          <p class="dateline" id="dateline"></p>
-          <h1 id="page-title">Overview</h1>
-        </div>
-        <button id="add-entry" type="button" class="button primary" disabled><span aria-hidden="true">+</span> Add</button>
-      </header>
-      <div id="storage-error" class="notice danger" role="alert" hidden></div>
-      <p id="offline-error" class="notice" role="status" hidden></p>
-      <div id="view"><p>Opening your ledger…</p></div>
-    </main>
-  </div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="After Bills home">
+        <img src="./assets/after-bills.svg" width="36" height="36" alt="">After Bills
+      </a>
+      <div class="toolbar">
+        <nav id="navigation" class="app-nav" aria-label="Main">
+          <a href="#home" class="nav-link" data-page="home" aria-current="page">Home</a>
+          <a href="#ledger" class="nav-link" data-page="ledger">Ledger</a>
+          <a href="#settings" class="nav-link" data-page="settings">Settings</a>
+        </nav>
+        <button id="add-entry" type="button" class="button primary" disabled><span aria-hidden="true">+</span> Add<span class="visually-hidden"> entry</span></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <h1 id="page-title" class="visually-hidden" tabindex="-1">Home</h1>
+    <div id="storage-error" class="notice danger" role="alert" hidden></div>
+    <p id="offline-error" class="notice" role="status" hidden></p>
+    <div id="view"><p>Opening your ledger…</p></div>
+  </main>
   <dialog id="editor" class="sheet" aria-labelledby="editor-title">
     <form id="editor-form">
       <div class="sheet-header">

@@ -4,32 +4,54 @@ input:not([type="radio"]), select {
   border: 1px solid var(--line);
   border-radius: .6rem;
   min-height: 44px;
-  padding: .45rem .65rem;
+  padding: .55rem .65rem;
+  font-size: 1rem;
 }
 input::placeholder { color: var(--muted); }
 input:disabled, select:disabled { opacity: .64; }
 input[type="date"] { display: block; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 .form-stack { display: grid; gap: .82rem; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.form-grid, .timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .field {
   display: grid;
   align-content: start;
-  min-inline-size: 0;
-  gap: .3rem;
-  font-size: .88rem;
+  min-width: 0;
+  gap: .32rem;
+  font-size: .86rem;
   font-weight: 650;
 }
-.field :is(input, select) { inline-size: 100%; min-inline-size: 0; font-weight: 450; }
+.field :is(input, select) { width: 100%; min-width: 0; font-weight: 450; }
 .field small { font-size: .77rem; font-weight: 400; }
+.select-shell { position: relative; display: block; }
+.select-shell select {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 2rem;
+  text-overflow: ellipsis;
+}
+.select-shell::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: .84rem;
+  width: .46rem;
+  height: .46rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
 .form-status { font-size: .83rem; min-height: 1.25em; }
 .form-status:empty { position: absolute; }
 .inline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.type-field { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.type-field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .segmented {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: .25rem;
-  padding: .25rem;
+  padding: .23rem;
   border-radius: .7rem;
   background: var(--subtle);
 }
@@ -37,20 +59,31 @@ input[type="date"] { display: block; }
   position: relative;
   display: grid;
   justify-items: center;
-  min-block-size: 40px;
+  min-height: 44px;
   font-size: .88rem;
   font-weight: 650;
 }
-.segmented input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; margin: 0; cursor: pointer; }
-.segmented span { display: grid; place-items: center; inline-size: 100%; border-radius: .5rem; color: var(--muted); }
-.segmented input:checked + span { background: var(--paper); color: var(--ink); box-shadow: 0 1px 4px #172f2320; }
-.segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-.field .amount-input { font-size: 1.45rem; font-weight: 700; padding: .45rem .7rem; }
+.segmented input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.segmented span { display: flex; align-items: center; justify-content: center; gap: .38rem; width: 100%; border-radius: .5rem; color: var(--muted); border: 1px solid transparent; }
+.segmented input:checked + span { background: var(--paper); border-color: var(--line); color: var(--ink); }
+.segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
+.field .amount-input { font-size: 1.42rem; font-weight: 720; }
+.payday-hint { font-size: .83rem; }
 
 @media (max-width: 520px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .field :is(input, select) { font-size: 1rem; }
-  .field .amount-input { font-size: 1.4rem; }
 }
 
-.payday-hint { font-size: .83rem; }
+@media (max-width: 340px) {
+  .timing-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (forced-colors: active) {
+  .segmented input:checked + span, .filter-button[aria-pressed="true"] { border-color: Highlight; }
+}
+
+.theme-choices .segmented { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 24rem; }
+.theme-choices .icon { width: 1rem; height: 1rem; }
+@media (max-width: 365px) {
+  .theme-choices .segmented span { flex-direction: column; gap: .15rem; }
+}

@@ -1,12 +1,14 @@
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 export const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './sw.js',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
+  './assets/after-bills-32.png',
+  './assets/after-bills-192.png',
+  './assets/after-bills-512.png',
+  './assets/after-bills.svg',
   './src/js/app.js',
   './src/js/domain/backup.js',
   './src/js/domain/dates.js',
