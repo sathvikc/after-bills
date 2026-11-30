@@ -17,9 +17,9 @@
   <meta name="description" content="Track expenses and see what you can spend after covering your bills.">
   <title>After Bills</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./assets/after-bills-32.png" sizes="32x32" type="image/png">
-  <link rel="icon" href="./assets/after-bills.svg" type="image/svg+xml" sizes="any">
-  <link rel="apple-touch-icon" href="./assets/after-bills-192.png">
+  <link rel="icon" href="./assets/after-bills-wallet-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="./assets/after-bills-wallet.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="./assets/after-bills-wallet-192.png">
   <link rel="stylesheet" href="./src/styles/index.css">
   <script type="importmap">
     { "imports": { "lume-js": "./vendor/lume-js/2.4.0/index.min.mjs" } }
@@ -31,7 +31,7 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#home" aria-label="After Bills home">
-        <img src="./assets/after-bills.svg" width="36" height="36" alt="">After Bills
+        <img src="./assets/after-bills-wallet.svg" width="36" height="36" alt="">After Bills
       </a>
       <div class="toolbar">
         <nav id="navigation" class="app-nav" aria-label="Main">
@@ -63,6 +63,12 @@
       </div>
     </form>
   </dialog>
+  <div id="toast-announcement" class="visually-hidden" role="status"></div>
+  <aside id="app-toast" class="toast" aria-label="Notification" hidden>
+    <span id="toast-symbol" class="toast-symbol" aria-hidden="true"></span>
+    <p id="toast-text"></p>
+    <button type="button" id="dismiss-toast" class="button icon-button" aria-label="Dismiss notification"></button>
+  </aside>
   <noscript><p class="notice">Enable JavaScript to use After Bills.</p></noscript>
 </body>
 </html>

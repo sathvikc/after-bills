@@ -29,6 +29,8 @@ const paths = {
   system: 'M3 4h18v13H3z m9 13v4m-4 0h8',
   light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z',
   dark: 'M20.9 13.5A9 9 0 0 1 10.5 3.1a9 9 0 1 0 10.4 10.4z',
+  check: 'm5 12 4 4L19 6',
+  warning: 'M12 8v5m0 3h.01M12 3l10 18H2z',
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4'
 };
 
@@ -88,10 +90,9 @@ export function entryRows(entries, { currency, today, editor, scheduled = false 
     const when = scheduled ? entry.date : entry.settledOn;
     const overdue = scheduled && when < today;
     const detail = [
-      dateLabel(when, today), entry.category, entry.seriesId && 'Recurring'
+      entry.category, dateLabel(when, today), entry.seriesId && 'Recurring'
     ].filter(Boolean).join(' · ');
     const name = entryName(entry);
-    const tile = node('span', { className: `tile item-icon ${income ? 'income' : 'expense'}` }, icon(entry.kind));
     const label = node('span', { className: 'item-label' },
       node('strong', { text: name }), node('span', { className: 'muted item-detail', text: detail }),
       overdue ? node('span', { className: 'badge overdue', text: 'Overdue' }) : null);
@@ -101,10 +102,11 @@ export function entryRows(entries, { currency, today, editor, scheduled = false 
     if (!scheduled) {
       const edit = button('', () => editor.editEntry(entry), { className: 'entry-control' });
       edit.setAttribute('aria-label', `Edit ${name}, ${amountLabel}, ${detail}`);
-      edit.append(tile, label, amount, icon('chevron'));
+      edit.append(label, amount, icon('chevron'));
       list.append(node('li', { className: 'record-row' }, edit));
       continue;
     }
+    const tile = node('span', { className: `tile item-icon ${income ? 'income' : 'expense'}` }, icon(entry.kind));
     const edit = button('Edit', () => editor.editEntry(entry), { className: 'ghost small' });
     edit.setAttribute('aria-label', `Edit ${name}`);
     const settle = button(income ? 'Mark received' : 'Mark paid', () => editor.settle(entry), { className: 'secondary small' });

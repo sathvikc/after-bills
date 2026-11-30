@@ -4,6 +4,7 @@ import { dashboardState } from '../state/view-state.js';
 import { button, icon, node } from './components.js';
 import { createEditor } from './editor.js';
 import { settingsView } from './settings.js';
+import { createToast } from './toast.js';
 import { createHomeView, createLedgerView } from './views.js';
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -28,12 +29,8 @@ export function mountApp() {
   const storageError = document.querySelector('#storage-error');
   const offlineError = document.querySelector('#offline-error');
   const metadata = document.querySelector('meta[name="theme-color"]');
-  const editor = createEditor(filter => {
-    if (activePage === 'settings' || (activePage === 'home' && filter === 'activity')) return;
-    ui.search = '';
-    if (activePage === 'home') location.hash = ledgerHash(filter);
-    else selectFilter(filter);
-  });
+  const notify = createToast();
+  const editor = createEditor(notify);
   let activePage = route().page;
   let current;
   let ledger, today, dashboard;
@@ -67,8 +64,8 @@ export function mountApp() {
     }
     current = undefined;
     if (!ledger) return;
-    if (activePage === 'settings') current = settingsView();
-    else if (activePage === 'ledger') current = createLedgerView(editor, selectFilter);
+    if (activePage === 'settings') current = settingsView(notify);
+    else if (activePage === 'ledger') current = createLedgerView(editor, selectFilter, notify);
     else current = createHomeView(editor);
     view.replaceChildren(current.layout);
   }
@@ -92,7 +89,7 @@ export function mountApp() {
     if (page === activePage) return;
     activePage = page;
     renderPage();
-    current?.update(ledger, dashboard, today, ui.filter, ui.search);
+    current?.update(ledger, dashboard, today, ui.filter, ui.search, ui.activityKind);
     (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
@@ -103,6 +100,7 @@ export function mountApp() {
     const nextToday = ui.today;
     const filter = ui.filter;
     const search = ui.search;
+    const kind = ui.activityKind;
     const dataChanged = nextLedger?.revision !== ledger?.revision || nextToday !== today;
     ledger = nextLedger;
     today = nextToday;
@@ -115,7 +113,7 @@ export function mountApp() {
     }
     if (dataChanged || !dashboard) dashboard = dashboardState(ledger, today);
     if (!current) renderPage();
-    current.update(ledger, dashboard, today, filter, search);
+    current.update(ledger, dashboard, today, filter, search, kind);
   });
 
   const retry = button('Retry storage', refresh, { className: 'secondary small' });

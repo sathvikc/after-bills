@@ -4,19 +4,18 @@ import { settingsDetails } from '../domain/records.js';
 import { actions } from '../state/store.js';
 import { button, field, node, panel, segmentedChoice, selection } from './components.js';
 
-function saveForm(content, submitLabel, status, submit) {
+function saveForm(content, submitLabel, success, notify, submit) {
   const save = node('button', { className: 'button primary', type: 'submit', text: submitLabel });
   const form = node('form', { className: 'panel-body form-stack' }, ...content,
-    node('div', { className: 'inline-actions' }, save, status));
+    node('div', { className: 'inline-actions' }, save));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     save.disabled = true;
-    report(status, '');
     try {
       await submit();
-      report(status, 'Saved.');
+      notify(success);
     } catch (error) {
-      report(status, error.message, true);
+      notify(error.message, { error: true });
     } finally {
       save.disabled = false;
     }
@@ -24,16 +23,7 @@ function saveForm(content, submitLabel, status, submit) {
   return form;
 }
 
-function report(status, text, error = false) {
-  status.classList.toggle('error-text', error);
-  status.textContent = text;
-}
-
-function formStatus() {
-  return node('p', { className: 'form-status muted', role: 'status' });
-}
-
-function paydayForm(expected, status) {
+function paydayForm(expected, notify) {
   const cadence = selection('paydayCadence', [['unset', 'No schedule'], ...paydayCadences],
     expected.payday ? expected.paydayCadence : 'unset');
   const payday = node('input', {
@@ -61,13 +51,13 @@ function paydayForm(expected, status) {
   cadence.addEventListener('change', update);
   update();
   const controls = node('div', { className: 'form-grid' }, field('How often are you paid?', cadence), date);
-  return saveForm([controls, hint], 'Save payday', status, () => actions.changeSettings({
+  return saveForm([controls, hint], 'Save payday', 'Payday saved.', notify, () => actions.changeSettings({
     ...expected, payday: payday.disabled ? null : payday.value,
     paydayCadence: payday.disabled ? 'once' : cadence.value
   }, expected));
 }
 
-function ledgerForm(expected, status, locked) {
+function ledgerForm(expected, notify, locked) {
   const currency = selection('currency', [...new Set([...currencies, expected.currency])].sort().map(code => [code, code]),
     expected.currency, { disabled: locked });
   const opening = node('input', {
@@ -80,17 +70,16 @@ function ledgerForm(expected, status, locked) {
   const controls = node('div', { className: 'form-grid' },
     field('Currency', currency, locked ? 'Currency is fixed once amounts are recorded.' : 'One currency per ledger.'),
     field('Opening balance', opening, 'Cash you started with, before the entries in this ledger.'));
-  return saveForm([controls], 'Save ledger', status, () => actions.changeSettings({
+  return saveForm([controls], 'Save ledger', 'Ledger balance saved.', notify, () => actions.changeSettings({
     ...expected, currency: currency.value, openingBalance: parseMoney(opening.value, currency.value, { signed: true })
   }, expected));
 }
 
-function appearance() {
+function appearance(notify) {
   const choices = segmentedChoice('theme', 'Theme', [
     ['system', 'System', 'system'], ['light', 'Light', 'light'], ['dark', 'Dark', 'dark']
   ], 'system');
   choices.classList.add('theme-choices');
-  const status = formStatus();
   const controls = [...choices.querySelectorAll('input')];
   let settings;
   function check(value) {
@@ -101,19 +90,18 @@ function appearance() {
     const theme = event.target.value;
     const baseline = settings;
     choices.setAttribute('aria-busy', 'true');
-    report(status, '');
     try {
       await actions.changeSettings({ ...baseline, theme }, baseline);
     } catch (error) {
       check(settings.theme);
-      report(status, error.message, true);
+      notify(error.message, { error: true });
     } finally {
       choices.removeAttribute('aria-busy');
     }
   });
 
   return {
-    layout: panel('Appearance', node('div', { className: 'panel-body form-stack' }, choices, status), { symbol: 'light' }),
+    layout: panel('Appearance', node('div', { className: 'panel-body form-stack' }, choices), { symbol: 'light' }),
     update(next) {
       if (next.theme !== settings?.theme) check(next.theme);
       settings = next;
@@ -121,18 +109,14 @@ function appearance() {
   };
 }
 
-function backups() {
-  const status = formStatus();
+function backups(notify) {
   const input = node('input', { type: 'file', accept: '.json,application/json', hidden: true });
   async function run(action) {
-    status.textContent = '';
-    status.classList.remove('error-text');
     for (const control of [download, upload]) control.disabled = true;
     try {
-      status.textContent = await action();
+      notify(await action());
     } catch (error) {
-      status.textContent = error.message;
-      status.classList.add('error-text');
+      notify(error.message, { error: true });
     } finally {
       for (const control of [download, upload]) control.disabled = false;
     }
@@ -156,19 +140,18 @@ function backups() {
   });
   return node('div', { className: 'panel-body form-stack' },
     node('p', { className: 'muted', text: 'Export a copy of your ledger or import a backup. Matching records already on this device are kept.' }),
-    node('div', { className: 'backup-actions' }, download, upload), input, status);
+    node('div', { className: 'backup-actions' }, download, upload), input);
 }
 
-function financialPanel(title, symbol, makeForm) {
+function financialPanel(title, symbol, makeForm, notify) {
   const content = node('div');
-  const status = formStatus();
   let previous;
   return {
     layout: panel(title, content, { symbol }),
     update(key, settings, locked) {
       if (key === previous) return;
       const focused = content.contains(document.activeElement) ? document.activeElement : null;
-      const form = makeForm(settings, status, locked);
+      const form = makeForm(settings, notify, locked);
       content.replaceChildren(form);
       if (focused) (form.elements.namedItem(focused.name) ?? form.querySelector('button'))?.focus();
       previous = key;
@@ -176,12 +159,12 @@ function financialPanel(title, symbol, makeForm) {
   };
 }
 
-export function settingsView() {
-  const payday = financialPanel('Payday schedule', 'upcoming', paydayForm);
-  const account = financialPanel('Ledger balance', 'wallet', ledgerForm);
-  const theme = appearance();
+export function settingsView(notify) {
+  const payday = financialPanel('Payday schedule', 'upcoming', paydayForm, notify);
+  const account = financialPanel('Ledger balance', 'wallet', ledgerForm, notify);
+  const theme = appearance(notify);
   const layout = node('div', { className: 'stack settings-view' }, payday.layout, account.layout,
-    theme.layout, panel('Backups', backups(), { symbol: 'archive' }));
+    theme.layout, panel('Backups', backups(notify), { symbol: 'archive' }));
   return {
     layout,
     update(ledger) {

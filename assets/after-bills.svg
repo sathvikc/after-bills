@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <title>After Bills</title>
-  <path fill="#1e4938" d="M0 0h96v96H0z"/>
-  <path fill="#91ba9b" d="M35 23h24a5 5 0 0 1 5 5v6H30v-6a5 5 0 0 1 5-5z"/>
-  <path fill="#e5f3d9" d="M30 33h36a5 5 0 0 1 5 5v30l-8-4-8 5-7-5-7 5-8-5-8 4V38a5 5 0 0 1 5-5z"/>
-  <path fill="none" stroke="#265846" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" d="m39 50 6 6 12-12"/>
-</svg>

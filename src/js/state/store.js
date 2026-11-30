@@ -7,7 +7,7 @@ import { changeSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
 
 export const data = state({ ledger: null });
-export const ui = state({ today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity' });
+export const ui = state({ today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all' });
 
 const database = createDatabase(() => {
   data.ledger = null;

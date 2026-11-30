@@ -9,7 +9,7 @@
   "background_color": "#f5f2eb",
   "theme_color": "#185638",
   "icons": [
-    { "src": "./assets/after-bills-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./assets/after-bills-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "./assets/after-bills-wallet-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/after-bills-wallet-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

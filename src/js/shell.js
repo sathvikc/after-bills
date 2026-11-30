@@ -1,14 +1,14 @@
-export const APP_VERSION = '0.4.1';
+export const APP_VERSION = '0.5.0';
 
 export const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './sw.js',
-  './assets/after-bills-32.png',
-  './assets/after-bills-192.png',
-  './assets/after-bills-512.png',
-  './assets/after-bills.svg',
+  './assets/after-bills-wallet-32.png',
+  './assets/after-bills-wallet-192.png',
+  './assets/after-bills-wallet-512.png',
+  './assets/after-bills-wallet.svg',
   './src/js/app.js',
   './src/js/domain/backup.js',
   './src/js/domain/dates.js',
@@ -25,6 +25,7 @@ export const APP_SHELL = [
   './src/js/ui/components.js',
   './src/js/ui/editor.js',
   './src/js/ui/settings.js',
+  './src/js/ui/toast.js',
   './src/js/ui/views.js',
   './src/styles/base.css',
   './src/styles/components.css',

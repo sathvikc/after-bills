@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>After Bills wallet</title>
+  <rect width="96" height="96" rx="22" fill="#194639"/>
+  <path fill="none" stroke="#d8eed9" stroke-linejoin="round" stroke-width="4"
+    d="M36 27h25a10 10 0 0 1 10 10v22a10 10 0 0 1-10 10H34a10 10 0 0 1-10-10V39a12 12 0 0 1 12-12z"/>
+  <path fill="#d8eed9" d="M58 42h14v12H58a6 6 0 1 1 0-12z"/>
+  <circle cx="58" cy="48" r="1.8" fill="#194639"/>
+</svg>

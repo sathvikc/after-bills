@@ -44,7 +44,7 @@ function details(values, currency) {
   };
 }
 
-export function createEditor(onCreate) {
+export function createEditor(notify) {
   const dialog = document.querySelector('#editor');
   const form = document.querySelector('#editor-form');
   const title = document.querySelector('#editor-title');
@@ -82,9 +82,9 @@ export function createEditor(onCreate) {
     for (const control of [save, cancel, close]) control.disabled = true;
     dialog.setAttribute('aria-busy', 'true');
     try {
-      const filter = await submit(new FormData(form));
+      const message = await submit(new FormData(form));
       dialog.close();
-      if (typeof filter === 'string') onCreate(filter);
+      notify(message);
     } catch (failure) {
       error.textContent = failure.message;
       error.hidden = false;
@@ -116,10 +116,13 @@ export function createEditor(onCreate) {
       const date = values.get('date');
       if (frequency) {
         await actions.changeSchedule({ ...input, anchor: date, frequency });
-        return 'recurring';
+        return 'Recurring schedule added.';
       }
-      await actions.saveEntry({ ...input, date });
-      return entry ? null : date > localToday() ? 'upcoming' : 'activity';
+      const ledger = await actions.saveEntry({ ...input, date });
+      if (entry) return 'Changes saved.';
+      const saved = ledger.entries.find(item => item.id === id);
+      if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
+      return input.kind === 'income' ? 'Income added.' : 'Expense added.';
     });
   }
 
@@ -132,17 +135,23 @@ export function createEditor(onCreate) {
       node('p', { className: 'muted', text: entryName(entry) }),
       amountField(currency, entry.amount),
       dateField('date', expense ? 'Payment date' : 'Receipt date', today, today)
-    ], label, values => actions.settleEntry({
-      id: entry.id, expectedVersion: entry.version, currency,
-      amount: parseMoney(values.get('amount'), currency), date: values.get('date')
-    }));
+    ], label, async values => {
+      await actions.settleEntry({
+        id: entry.id, expectedVersion: entry.version, currency,
+        amount: parseMoney(values.get('amount'), currency), date: values.get('date')
+      });
+      return expense ? 'Payment recorded.' : 'Income received.';
+    });
   }
 
   function skip(entry) {
     cancel.setAttribute('autofocus', '');
     show('Skip this occurrence?', [
       node('p', { text: `Skip ${entryName(entry)} on this date. Later occurrences will still appear.` })
-    ], 'Skip occurrence', () => actions.skipEntry({ id: entry.id, expectedVersion: entry.version }));
+    ], 'Skip occurrence', async () => {
+      await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
+      return 'Occurrence skipped.';
+    });
     cancel.removeAttribute('autofocus');
   }
 
@@ -157,10 +166,13 @@ export function createEditor(onCreate) {
     if (schedule) content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
     }));
-    show(schedule ? 'Edit schedule' : 'Add schedule', content, 'Save schedule', values => actions.changeSchedule({
-      ...details(values, currency), id, expectedVersion: schedule?.version ?? null,
-      anchor: values.get('anchor'), frequency: values.get('frequency'), paused: schedule?.paused ?? false
-    }));
+    show(schedule ? 'Edit schedule' : 'Add schedule', content, 'Save schedule', async values => {
+      await actions.changeSchedule({
+        ...details(values, currency), id, expectedVersion: schedule?.version ?? null,
+        anchor: values.get('anchor'), frequency: values.get('frequency'), paused: schedule?.paused ?? false
+      });
+      return 'Schedule saved.';
+    });
   }
 
   return { editEntry, settle, skip, editSchedule };
