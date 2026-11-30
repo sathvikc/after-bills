@@ -1,0 +1,54 @@
+input:not([type="radio"]), select {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  min-height: 44px;
+  padding: .45rem .65rem;
+}
+input::placeholder { color: var(--muted); }
+input:disabled, select:disabled { opacity: .64; }
+input[type="date"] { display: block; }
+.form-stack { display: grid; gap: .82rem; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.field {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: .3rem;
+  font-size: .88rem;
+  font-weight: 650;
+}
+.field :is(input, select) { inline-size: 100%; min-inline-size: 0; font-weight: 450; }
+.field small { font-size: .77rem; font-weight: 400; }
+.form-status { font-size: .83rem; min-height: 1.25em; }
+.form-status:empty { position: absolute; }
+.inline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.type-field { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .25rem;
+  padding: .25rem;
+  border-radius: .7rem;
+  background: var(--subtle);
+}
+.segmented label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-block-size: 40px;
+  font-size: .88rem;
+  font-weight: 650;
+}
+.segmented input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.segmented span { display: grid; place-items: center; inline-size: 100%; border-radius: .5rem; color: var(--muted); }
+.segmented input:checked + span { background: var(--paper); color: var(--ink); box-shadow: 0 1px 4px #172f2320; }
+.segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.field .amount-input { font-size: 1.45rem; font-weight: 700; padding: .45rem .7rem; }
+
+@media (max-width: 520px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .field :is(input, select) { font-size: 1rem; }
+  .field .amount-input { font-size: 1.4rem; }
+}

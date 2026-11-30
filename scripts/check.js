@@ -23,7 +23,7 @@ const packageInfo = JSON.parse(await readFile('package.json', 'utf8'));
 assert.equal(APP_VERSION, packageInfo.version, 'Bump the package and offline shell versions together.');
 const assetFiles = await Promise.all(['src', 'assets', 'vendor'].map(path => filesUnder(path, path === 'vendor')));
 const shipped = ['index.html', 'manifest.webmanifest', 'sw.js', ...assetFiles.flat()]
-  .filter(path => !/\/LICENSE$/.test(path) && !path.startsWith('src/js/domain/'));
+  .filter(path => !/\/LICENSE$/.test(path));
 const shell = new Set(APP_SHELL);
 assert.equal(shell.size, APP_SHELL.length, 'Remove duplicate cache entries.');
 assert(shell.has('./'), 'Precache the scope root.');

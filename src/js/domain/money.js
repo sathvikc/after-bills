@@ -1,12 +1,25 @@
 const MAX_AMOUNT = 999_999_999_999;
+const formats = new Map();
 export const currencies = Intl.supportedValuesOf('currency');
 
 export function isMoney(value, signed = false) {
   return Number.isSafeInteger(value) && Math.abs(value) <= MAX_AMOUNT && (signed || value > 0);
 }
 
+function currencyFormat(currency) {
+  if (!formats.has(currency)) {
+    const formatter = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+    const digits = formatter.resolvedOptions().maximumFractionDigits;
+    const fractionFormatter = new Intl.NumberFormat(undefined, {
+      minimumIntegerDigits: digits || 1, useGrouping: false
+    });
+    formats.set(currency, { formatter, digits, fractionFormatter, scale: 10n ** BigInt(digits) });
+  }
+  return formats.get(currency);
+}
+
 export function currencyDigits(currency) {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
+  return currencyFormat(currency).digits;
 }
 
 /** Parse a major-unit field without using floating point arithmetic. */
@@ -33,15 +46,10 @@ export function moneyInput(minor, currency) {
 /** Format exact totals even when the sum exceeds Number.MAX_SAFE_INTEGER. */
 export function formatMoney(minor, currency) {
   const value = BigInt(minor);
-  const digits = currencyDigits(currency);
-  const scale = 10n ** BigInt(digits);
+  const { formatter, fractionFormatter, scale } = currencyFormat(currency);
   const major = value / scale;
   const fraction = value < 0n ? -(value % scale) : value % scale;
-  const options = { style: 'currency', currency };
-  const formatter = new Intl.NumberFormat(undefined, options);
-  const fractionText = new Intl.NumberFormat(undefined, {
-    minimumIntegerDigits: digits || 1, useGrouping: false
-  }).format(fraction);
+  const fractionText = fractionFormatter.format(fraction);
   return formatter.formatToParts(value < 0n && major === 0n ? -0 : major)
     .map(part => part.type === 'fraction' ? fractionText : part.value).join('');
 }

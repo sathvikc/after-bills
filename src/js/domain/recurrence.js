@@ -14,16 +14,13 @@ function firstPossibleIndex(anchor, frequency, from) {
 }
 
 /** Intervals end just before until. The original anchor supplies the monthly day. */
-export function* occurrenceDates(period, through, includeNext = false) {
+export function* occurrenceDates(period, through = null) {
   const { anchor, frequency, from, until } = period;
   for (let index = firstPossibleIndex(anchor, frequency, from); ; index += 1) {
     const date = slotAt(anchor, frequency, index);
     if (!date || (until && date >= until)) return;
     if (date < from) continue;
-    if (date > through) {
-      if (includeNext) yield date;
-      return;
-    }
+    if (through && date > through) return;
     yield date;
   }
 }
@@ -47,8 +44,10 @@ export function scheduledEntries(ledger, through) {
   const generated = [];
   for (const schedule of ledger.schedules) {
     for (const period of schedule.periods) {
-      for (const date of occurrenceDates(period, through, period.until === null)) {
-        if (!stored.has(occurrenceId(schedule.id, date))) generated.push(occurrence(schedule, period, date));
+      for (const date of occurrenceDates(period, period.until ? through : null)) {
+        if (stored.has(occurrenceId(schedule.id, date))) continue;
+        generated.push(occurrence(schedule, period, date));
+        if (date > through) break;
       }
     }
   }

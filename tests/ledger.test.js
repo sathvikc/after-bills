@@ -86,3 +86,10 @@ test('currency settings and exact minor units', () => {
   const withEntries = add(ledger, 'coffee', 100, today);
   assert.throws(() => changeSettings(withEntries, changed.settings, ledger.settings), /before recording amounts/);
 });
+
+test('an opening balance edit rejects a concurrent change to currency', () => {
+  const ledger = emptyLedger();
+  const expected = ledger.settings;
+  const changed = changeSettings(ledger, { ...expected, currency: 'JPY' }, expected);
+  assert.throws(() => changeSettings(changed, { ...expected, openingBalance: 500 }, expected), /currency changed/);
+});

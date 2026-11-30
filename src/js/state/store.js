@@ -1,0 +1,80 @@
+import { state } from 'lume-js';
+import { exportBackup, mergeBackup, parseBackup } from '../domain/backup.js';
+import { localToday } from '../domain/dates.js';
+import { changeSettings, saveEntry, settleEntry, skipEntry } from '../domain/ledger.js';
+import { requireValid } from '../domain/records.js';
+import { changeSchedule } from '../domain/recurrence.js';
+import { createDatabase, storageName } from './database.js';
+
+export const data = state({ ledger: null });
+export const ui = state({ today: localToday(), storageError: '', offlineError: '', search: '' });
+
+const database = createDatabase(() => {
+  data.ledger = null;
+  ui.storageError = 'Storage was updated in another tab. Retry to reconnect.';
+});
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(storageName) : null;
+let reading;
+
+function accept(snapshot) {
+  if (!data.ledger || data.ledger.revision <= snapshot.revision) data.ledger = snapshot;
+}
+
+export function refresh() {
+  ui.today = localToday();
+  reading ??= database.read().then(snapshot => {
+    accept(snapshot);
+    ui.storageError = '';
+  }).catch(error => {
+    ui.storageError = `Could not read your ledger. ${error.message}`;
+  }).finally(() => {
+    reading = undefined;
+  });
+  return reading;
+}
+
+async function write(operation) {
+  const snapshot = await database.write(ledger => operation(ledger, localToday()));
+  accept(snapshot);
+  ui.storageError = '';
+  channel?.postMessage('saved');
+  return snapshot;
+}
+
+channel?.addEventListener('message', () => {
+  // A notification received while another read is in flight still needs a fresh transaction.
+  if (reading) void reading.then(refresh);
+  else void refresh();
+});
+
+function currencyWrite(input, operation) {
+  return write((ledger, today) => {
+    requireValid(input.currency === ledger.settings.currency, 'The currency changed in another tab. Reopen the form and try again.');
+    return operation(ledger, input, today);
+  });
+}
+
+export const actions = {
+  saveEntry: input => currencyWrite(input, saveEntry),
+  settleEntry: input => currencyWrite(input, settleEntry),
+  skipEntry: input => write(ledger => skipEntry(ledger, input)),
+  changeSchedule: input => currencyWrite(input, changeSchedule),
+  changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
+  importBackup: async file => {
+    const backup = parseBackup(await file.text());
+    return write(ledger => mergeBackup(ledger, backup));
+  },
+  exportBackup: async () => exportBackup(await database.read())
+};
+
+export function watchClock() {
+  window.addEventListener('focus', refresh);
+  window.addEventListener('pageshow', refresh);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refresh();
+  });
+  window.setInterval(() => {
+    ui.today = localToday();
+    if (!channel && !document.hidden) void refresh();
+  }, 60_000);
+}

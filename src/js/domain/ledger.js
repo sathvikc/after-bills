@@ -84,6 +84,9 @@ export function changeSettings(ledger, input, expected) {
   const settings = settingsDetails(input);
   const changed = Object.keys(settings).filter(key => settings[key] !== expected[key]);
   requireValid(changed.every(key => ledger.settings[key] === expected[key]), 'These settings changed in another tab. Reopen them and try again.');
+  if (changed.includes('openingBalance')) {
+    requireValid(ledger.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
+  }
   if (changed.includes('currency')) {
     requireValid(ledger.entries.length === 0 && ledger.schedules.length === 0 &&
       ledger.settings.openingBalance === 0, 'Currency can change only before recording amounts.');

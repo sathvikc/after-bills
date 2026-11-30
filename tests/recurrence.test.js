@@ -61,3 +61,11 @@ test('far-future schedules still expose their next occurrence', () => {
   assert.deepEqual(deriveLedger(ledger, '2026-01-01').pending.map(entry => entry.date), ['2028-01-31']);
   assert.equal(deriveLedger(ledger, '2026-01-01').cash, 0n);
 });
+
+test('skipping a far-future occurrence exposes the next one', () => {
+  const today = '2026-01-01';
+  const ledger = change(emptyLedger(), { ...details, anchor: '2028-01-31' }, today);
+  const first = findEntry(ledger, 'r:rent:2028-01-31');
+  const afterSkip = skipEntry(ledger, { id: first.id, expectedVersion: first.version });
+  assert.deepEqual(deriveLedger(afterSkip, today).pending.map(entry => entry.date), ['2028-02-29']);
+});

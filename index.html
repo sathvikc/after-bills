@@ -3,14 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f7f2">
+  <meta name="theme-color" content="#f5f6f0">
+  <meta name="description" content="Track expenses and see what you can spend after covering your bills.">
   <title>After Bills</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./src/styles/index.css">
+  <script type="importmap">
+    { "imports": { "lume-js": "./vendor/lume-js/2.4.0/index.min.mjs" } }
+  </script>
   <script type="module" src="./src/js/app.js"></script>
 </head>
 <body>
-  <main><h1>After Bills</h1></main>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-frame">
+    <aside class="sidebar">
+      <div class="brand"><img src="./assets/icon-192.png" width="39" height="39" alt="">After Bills</div>
+      <nav id="navigation" aria-label="Main"></nav>
+      <div class="local-status"><span></span> Stored on this device</div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <header class="page-header">
+        <div>
+          <p class="dateline" id="dateline"></p>
+          <h1 id="page-title">Overview</h1>
+        </div>
+        <button id="add-entry" type="button" class="button primary" disabled><span aria-hidden="true">+</span> Add</button>
+      </header>
+      <div id="storage-error" class="notice danger" role="alert" hidden></div>
+      <p id="offline-error" class="notice" role="status" hidden></p>
+      <div id="view"><p>Opening your ledger…</p></div>
+    </main>
+  </div>
+  <dialog id="editor" class="sheet" aria-labelledby="editor-title">
+    <form id="editor-form">
+      <div class="sheet-header">
+        <h1 id="editor-title"></h1>
+        <button type="button" id="close-editor" class="button icon-button" aria-label="Close"></button>
+      </div>
+      <div id="editor-fields" class="form-stack"></div>
+      <p id="editor-error" class="notice danger" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" id="cancel-editor" class="button secondary">Cancel</button>
+        <button type="submit" id="save-editor" class="button primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <noscript><p class="notice">Enable JavaScript to use After Bills.</p></noscript>
 </body>
 </html>

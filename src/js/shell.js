@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 export const APP_SHELL = [
   './',
@@ -8,5 +8,27 @@ export const APP_SHELL = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './src/js/app.js',
-  './src/js/shell.js'
+  './src/js/domain/backup.js',
+  './src/js/domain/dates.js',
+  './src/js/domain/ledger.js',
+  './src/js/domain/money.js',
+  './src/js/domain/records.js',
+  './src/js/domain/recurrence.js',
+  './src/js/shell.js',
+  './src/js/state/database.js',
+  './src/js/state/store.js',
+  './src/js/state/view-state.js',
+  './src/js/ui/app-view.js',
+  './src/js/ui/components.js',
+  './src/js/ui/editor.js',
+  './src/js/ui/settings.js',
+  './src/js/ui/views.js',
+  './src/styles/base.css',
+  './src/styles/components.css',
+  './src/styles/dialog.css',
+  './src/styles/forms.css',
+  './src/styles/index.css',
+  './src/styles/layout.css',
+  './src/styles/tokens.css',
+  './vendor/lume-js/2.4.0/index.min.mjs'
 ];

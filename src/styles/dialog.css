@@ -1,0 +1,33 @@
+.sheet {
+  inline-size: min(calc(100% - 2rem), 30rem);
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1.15rem;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 80px #08181050;
+  overflow: auto;
+}
+.sheet:modal { overscroll-behavior: contain; }
+.sheet::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }
+.sheet form { padding: 1.18rem; display: grid; gap: .95rem; }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.sheet-header h1 { font-size: 1.5rem; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.sheet .notice { margin: 0; }
+
+@media (max-width: 600px) {
+  .sheet {
+    inset: auto 0 0;
+    margin: 0;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    max-block-size: calc(100dvh - max(1rem, env(safe-area-inset-top)));
+    border-width: 1px 0 0;
+    border-radius: 1.2rem 1.2rem 0 0;
+  }
+  .sheet form {
+    padding: .9rem max(1rem, env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+}
