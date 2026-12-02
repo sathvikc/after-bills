@@ -27,6 +27,7 @@
   background: var(--paper);
   border-top: 1px solid var(--line-soft);
 }
+.sheet-actions .delete-action { margin-right: auto; color: var(--danger); }
 .sheet .notice { margin: 0; }
 
 @media (max-width: 640px) {

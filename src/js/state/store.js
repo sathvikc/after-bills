@@ -1,9 +1,9 @@
 import { state } from 'lume-js';
 import { exportBackup, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
-import { changeSettings, saveEntry, settleEntry, skipEntry } from '../domain/ledger.js';
+import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
-import { changeSchedule } from '../domain/recurrence.js';
+import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
 
 export const data = state({ ledger: null });
@@ -59,6 +59,8 @@ export const actions = {
   settleEntry: input => currencyWrite(input, settleEntry),
   skipEntry: input => write(ledger => skipEntry(ledger, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
+  deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
+  deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),
   changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
   importBackup: async file => {
     const backup = parseBackup(await file.text());

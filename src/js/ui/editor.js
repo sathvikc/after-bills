@@ -65,25 +65,42 @@ export function createEditor(notify) {
   const save = document.querySelector('#save-editor');
   const close = document.querySelector('#close-editor');
   const cancel = document.querySelector('#cancel-editor');
-  let submit;
+  const remove = document.querySelector('#delete-editor');
+  let submit, onRemove;
   let busy = false;
 
   close.append(icon('close'));
   close.addEventListener('click', () => dialog.close());
   cancel.addEventListener('click', () => dialog.close());
+  remove.addEventListener('click', () => onRemove());
   dialog.addEventListener('cancel', event => {
     if (busy) event.preventDefault();
   });
 
-  function show(label, content, action, onSubmit) {
+  function show(label, content, action, onSubmit, { destructive = false, removal } = {}) {
     title.textContent = label;
     fields.replaceChildren(...content);
     save.textContent = action;
-    save.classList.toggle('destructive', action === 'Skip occurrence');
+    save.classList.toggle('destructive', destructive);
+    remove.hidden = !removal;
+    onRemove = removal;
     error.hidden = true;
     submit = onSubmit;
-    dialog.showModal();
+    if (destructive) cancel.setAttribute('autofocus', '');
+    if (dialog.open) {
+      (destructive ? cancel : fields.querySelector('[autofocus]') ?? save).focus();
+    } else {
+      dialog.showModal();
+    }
+    cancel.removeAttribute('autofocus');
     dialog.scrollTop = 0;
+  }
+
+  function confirmDelete(label, text, done, run) {
+    show(label, [node('p', { text })], 'Delete', async () => {
+      await run();
+      return done;
+    }, { destructive: true });
   }
 
   form.addEventListener('submit', async event => {
@@ -91,7 +108,7 @@ export function createEditor(notify) {
     if (busy) return;
     busy = true;
     error.hidden = true;
-    for (const control of [save, cancel, close]) control.disabled = true;
+    for (const control of [save, cancel, close, remove]) control.disabled = true;
     dialog.setAttribute('aria-busy', 'true');
     try {
       const message = await submit(new FormData(form));
@@ -101,7 +118,7 @@ export function createEditor(notify) {
       error.textContent = failure.message;
       error.hidden = false;
     } finally {
-      for (const control of [save, cancel, close]) control.disabled = false;
+      for (const control of [save, cancel, close, remove]) control.disabled = false;
       dialog.removeAttribute('aria-busy');
       busy = false;
     }
@@ -143,6 +160,10 @@ export function createEditor(notify) {
       const saved = ledger.entries.find(item => item.id === id);
       if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
       return input.kind === 'income' ? 'Income added.' : 'Expense added.';
+    }, {
+      removal: entry && !entry.seriesId ? () => confirmDelete(`Delete ${kind}?`,
+        `Delete ${entryName(entry)}? This cannot be undone.`, kind === 'income' ? 'Income deleted.' : 'Expense deleted.',
+        () => actions.deleteEntry({ id: entry.id, expectedVersion: entry.version })) : undefined
     });
   }
 
@@ -165,14 +186,12 @@ export function createEditor(notify) {
   }
 
   function skip(entry) {
-    cancel.setAttribute('autofocus', '');
     show('Skip this occurrence?', [
       node('p', { text: `Skip ${entryName(entry)} on this date. Only this occurrence will be skipped.` })
     ], 'Skip occurrence', async () => {
       await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
       return 'Occurrence skipped.';
-    });
-    cancel.removeAttribute('autofocus');
+    }, { destructive: true });
   }
 
   function editSchedule(schedule) {
@@ -192,6 +211,10 @@ export function createEditor(notify) {
         endsOn: values.get('endsOn') || null, paused: schedule.paused
       });
       return 'Schedule saved.';
+    }, {
+      removal: () => confirmDelete('Delete schedule?',
+        `Delete the ${entryName(schedule)} schedule? Unpaid occurrences are removed. Recorded payments stay in Activity. This cannot be undone.`, 'Schedule deleted.',
+        () => actions.deleteSchedule({ id: schedule.id, expectedVersion: schedule.version }))
     });
   }
 

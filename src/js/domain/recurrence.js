@@ -91,3 +91,21 @@ export function changeSchedule(ledger, input, today) {
     schedules: [...ledger.schedules.filter(item => item.id !== id), schedule]
   };
 }
+
+/** Unpaid occurrences go with the schedule. Recorded payments stay in the ledger as one-time entries. */
+export function deleteSchedule(ledger, { id, expectedVersion }) {
+  const schedule = ledger.schedules.find(item => item.id === id);
+  if (!schedule) return ledger;
+  requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  const version = ledger.revision + 1;
+  const ids = new Set(ledger.entries.map(entry => entry.id));
+  const entries = ledger.entries.flatMap(entry => {
+    if (entry.seriesId !== id) return [entry];
+    if (entry.status !== 'posted') return [];
+    const detached = `${id.slice(0, 69)}-${entry.occurrenceOn}`;
+    requireValid(!ids.has(detached), 'This schedule could not be deleted. Export a backup and try again.');
+    ids.add(detached);
+    return [{ ...entry, id: detached, seriesId: null, occurrenceOn: null, version }];
+  });
+  return { ...ledger, entries, schedules: ledger.schedules.filter(item => item !== schedule) };
+}

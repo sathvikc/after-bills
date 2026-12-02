@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeSettings, deriveLedger, saveEntry, settleEntry } from '../src/js/domain/ledger.js';
+import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
+import { changeSettings, deleteEntry, deriveLedger, saveEntry, settleEntry } from '../src/js/domain/ledger.js';
 import { formatMoney, moneyInput, parseMoney } from '../src/js/domain/money.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { findEntry } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
 
 const today = '2026-01-10';
 const details = { kind: 'expense', description: '', category: '', amount: 100 };
@@ -92,4 +93,48 @@ test('an opening balance edit rejects a concurrent change to currency', () => {
   const expected = ledger.settings;
   const changed = changeSettings(ledger, { ...expected, currency: 'JPY' }, expected);
   assert.throws(() => changeSettings(changed, { ...expected, openingBalance: 500 }, expected), /currency changed/);
+});
+
+test('deleting a one-time entry restores cash or reservations and ignores a committed retry', () => {
+  let ledger = emptyLedger();
+  ledger.settings = { ...ledger.settings, openingBalance: 1000 };
+  ledger = { ...add(ledger, 'typo', 700, '2026-01-09'), revision: 1 };
+  ledger = { ...add(ledger, 'bill', 300, '2026-01-20'), revision: 2 };
+  assert.equal(deriveLedger(ledger, today).available, 0n);
+  const typo = findEntry(ledger, 'typo');
+  ledger = { ...deleteEntry(ledger, { id: 'typo', expectedVersion: typo.version }), revision: 3 };
+  const bill = findEntry(ledger, 'bill');
+  ledger = { ...deleteEntry(ledger, { id: 'bill', expectedVersion: bill.version }), revision: 4 };
+  assert.deepEqual(deriveLedger(ledger, today), { ...deriveLedger(emptyLedger(), today), cash: 1000n, available: 1000n });
+  assert.equal(deleteEntry(ledger, { id: 'typo', expectedVersion: typo.version }), ledger);
+});
+
+test('deleting checks the version and leaves recurring occurrences to Skip', () => {
+  let ledger = { ...add(emptyLedger(), 'lunch', 100, today), revision: 1 };
+  assert.throws(() => deleteEntry(ledger, { id: 'lunch', expectedVersion: 99 }), /changed in another tab/);
+  ledger = { ...changeSchedule(ledger, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-15', frequency: 'monthly', expectedVersion: null }, today), revision: 2 };
+  const gym = findEntry(ledger, 'r:gym:2026-01-15');
+  assert.throws(() => deleteEntry(ledger, { id: gym.id, expectedVersion: gym.version }), /recurring/);
+});
+
+test('deleting a schedule removes unpaid occurrences and keeps recorded payments as one-time entries', () => {
+  let ledger = emptyLedger();
+  ledger.settings = { ...ledger.settings, openingBalance: 1000 };
+  const gym = { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: 'Health', anchor: '2026-01-05', frequency: 'weekly', expectedVersion: null };
+  ledger = { ...changeSchedule(ledger, gym, '2026-01-05'), revision: 1 };
+  const first = findEntry(ledger, 'r:gym:2026-01-05');
+  ledger = { ...settleEntry(ledger, { id: first.id, expectedVersion: first.version, amount: 50, date: '2026-01-05' }, today), revision: 2 };
+  const edited = findEntry(ledger, 'r:gym:2026-01-12');
+  ledger = { ...saveEntry(ledger, { ...edited, expectedVersion: edited.version, amount: 60 }, today), revision: 3 };
+  const schedule = ledger.schedules[0];
+  ledger = { ...deleteSchedule(ledger, { id: 'gym', expectedVersion: schedule.version }), revision: 4 };
+  assert.deepEqual(ledger.schedules, []);
+  assert.deepEqual(ledger.entries.map(({ id, seriesId, occurrenceOn, settledOn, description }) => ({ id, seriesId, occurrenceOn, settledOn, description })),
+    [{ id: 'gym-2026-01-05', seriesId: null, occurrenceOn: null, settledOn: '2026-01-05', description: 'Gym' }]);
+  const view = deriveLedger(ledger, today);
+  assert.equal(view.cash, 950n);
+  assert.equal(view.reserved, 0n);
+  assert.equal(view.pending.length, 0);
+  assert.doesNotThrow(() => parseBackup(exportBackup(ledger)));
+  assert.equal(deleteSchedule(ledger, { id: 'gym', expectedVersion: schedule.version }), ledger);
 });

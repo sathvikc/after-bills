@@ -82,6 +82,15 @@ export function skipEntry(ledger, { id, expectedVersion }) {
   return replaceEntry(ledger, { ...entry, status: 'skipped' });
 }
 
+/** Remove a one-time entry. Recurring occurrences are skipped or removed with their schedule. */
+export function deleteEntry(ledger, { id, expectedVersion }) {
+  const entry = ledger.entries.find(item => item.id === id);
+  if (!entry && !findEntry(ledger, id)) return ledger;
+  requireValid(!entry?.seriesId && entry, 'A recurring entry cannot be deleted. Skip it or delete its schedule.');
+  checkVersion(entry, expectedVersion);
+  return { ...ledger, entries: ledger.entries.filter(item => item.id !== id) };
+}
+
 export function changeSettings(ledger, input, expected) {
   const settings = settingsDetails(input);
   const baseline = settingsDetails(expected);
