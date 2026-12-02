@@ -98,3 +98,11 @@ test('shortening an installment preserves a posted payment and keeps older unpai
   assert.equal(findEntry(ledger, 'r:rent:2024-03-31').status, 'pending');
   assert.equal(findEntry(ledger, 'r:rent:2024-04-30'), null);
 });
+
+test('a new schedule with a past first date starts generating today and keeps its day of the month', () => {
+  const ledger = change(emptyLedger(), { ...details, anchor: '2024-01-31' }, '2026-03-10');
+  const view = deriveLedger(ledger, '2026-03-10');
+  assert.deepEqual(view.pending.map(entry => entry.date).slice(0, 2), ['2026-03-31', '2026-04-30']);
+  assert.equal(view.reserved, 100n);
+  assert.equal(findEntry(ledger, 'r:rent:2026-02-28'), null);
+});

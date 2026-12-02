@@ -74,7 +74,7 @@ function closePeriods(periods, today) {
   );
 }
 
-/** Editing and pausing take effect today. An active period never rewrites prior dates. */
+/** Creating, editing and pausing take effect today. An active period never rewrites prior dates. */
 export function changeSchedule(ledger, input, today) {
   const { id, expectedVersion, paused = false } = input;
   requireValid(validId(id), 'Invalid schedule identifier.');
@@ -84,7 +84,7 @@ export function changeSchedule(ledger, input, today) {
   const version = ledger.revision + 1;
   const details = scheduleDetails(input);
   const periods = closePeriods(existing?.periods ?? [], today);
-  if (!paused) periods.push({ ...details, from: existing ? laterDate(today, details.anchor) : details.anchor, until: null, version });
+  if (!paused) periods.push({ ...details, from: laterDate(today, details.anchor), until: null, version });
   const schedule = { ...details, id, paused, periods, version };
   return {
     ...ledger,
