@@ -80,7 +80,12 @@ export function segmentedChoice(name, label, choices, selected) {
 }
 
 export function entryName(entry) {
-  return entry.description || (entry.kind === 'income' ? 'Income' : 'Expense');
+  return entry.description || entry.category || (entry.kind === 'income' ? 'Income' : 'Expense');
+}
+
+/** The category is shown in the details only when it is not already the name. */
+export function categoryDetail(entry) {
+  return entry.description ? entry.category : '';
 }
 
 export function entryRows(entries, { currency, today, editor, scheduled = false }) {
@@ -90,7 +95,7 @@ export function entryRows(entries, { currency, today, editor, scheduled = false 
     const when = scheduled ? entry.date : entry.settledOn;
     const overdue = scheduled && when < today;
     const detail = [
-      entry.category, dateLabel(when, today), entry.seriesId && 'Recurring'
+      categoryDetail(entry), dateLabel(when, today), entry.seriesId && 'Recurring'
     ].filter(Boolean).join(' · ');
     const name = entryName(entry);
     const label = node('span', { className: 'item-label' },

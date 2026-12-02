@@ -2,7 +2,7 @@ import { formatMoney } from '../domain/money.js';
 import { frequencies } from '../domain/records.js';
 import { actions, ui } from '../state/store.js';
 import { searchRecords } from '../state/view-state.js';
-import { button, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice } from './components.js';
+import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice } from './components.js';
 
 const filters = [
   ['activity', 'Activity'],
@@ -125,7 +125,7 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
   const dates = schedule.endsOn
     ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
-  const detail = [frequency, schedule.category, dates].filter(Boolean).join(' · ');
+  const detail = [frequency, categoryDetail(schedule), dates].filter(Boolean).join(' · ');
   return node('li', { className: 'item-row schedule-row' },
     node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
     node('div', { className: 'item-label' },
