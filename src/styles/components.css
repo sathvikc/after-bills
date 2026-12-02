@@ -199,6 +199,8 @@
   font-weight: 680;
 }
 .ledger-group + .ledger-group { border-top: 1px solid var(--line-soft); }
+.month-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; }
+.month-totals { font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .empty-state {
   display: grid;

@@ -10,3 +10,24 @@ export function searchRecords(records, query) {
     record.description, record.category, record.kind, record.settledOn, record.date, record.anchor
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
 }
+
+/** Group recorded entries, already sorted newest first, by the month they were settled. */
+export function groupByMonth(entries) {
+  const groups = [];
+
+  for (const entry of entries) {
+    const month = entry.settledOn.slice(0, 7);
+    let group = groups.at(-1);
+
+    if (group?.month !== month) {
+      group = { month, spent: 0n, received: 0n, entries: [] };
+      groups.push(group);
+    }
+
+    group.entries.push(entry);
+    if (entry.kind === 'income') group.received += BigInt(entry.amount);
+    else group.spent += BigInt(entry.amount);
+  }
+
+  return groups;
+}

@@ -1,7 +1,7 @@
 import { formatMoney } from '../domain/money.js';
 import { frequencies } from '../domain/records.js';
 import { actions, ui } from '../state/store.js';
-import { searchRecords } from '../state/view-state.js';
+import { groupByMonth, searchRecords } from '../state/view-state.js';
 import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice } from './components.js';
 
 const filters = [
@@ -94,6 +94,23 @@ export function createHomeView(editor) {
   };
 }
 
+const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** A month of activity under a heading with what was spent and received in it. */
+function monthGroup({ month, spent, received, entries }, context) {
+  const { currency } = context;
+  const totals = [
+    spent ? `${formatMoney(spent, currency)} spent` : null,
+    received ? `${formatMoney(received, currency)} received` : null
+  ].filter(Boolean).join(' · ');
+
+  return node('section', { className: 'ledger-group' },
+    node('h3', { className: 'month-heading' },
+      node('span', { text: monthLabel.format(new Date(`${month}-01`)) }),
+      node('span', { className: 'month-totals', text: totals })),
+    entryRows(entries, context));
+}
+
 function scheduleRow(schedule, currency, today, editor, notify) {
   const income = schedule.kind === 'income';
   const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
@@ -154,10 +171,10 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
     }
     default: {
       const entries = searchRecords(filterActivity(view.history, kind), search);
-      return [entries.length, entries.length
-        ? entryRows(entries, context)
-        : emptyState('activity', 'No activity yet', kind === 'all' ? 'Add an expense or income to start your ledger.'
-          : kind === 'income' ? 'No income has been recorded.' : 'No expenses have been recorded.')];
+      return [entries.length, ...(entries.length
+        ? groupByMonth(entries).map(group => monthGroup(group, context))
+        : [emptyState('activity', 'No activity yet', kind === 'all' ? 'Add an expense or income to start your ledger.'
+          : kind === 'income' ? 'No income has been recorded.' : 'No expenses have been recorded.')])];
     }
   }
 }
