@@ -10,8 +10,16 @@ const mime = {
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml'
 };
 
+const base = '/after-bills/';
+
 createServer(async (request, response) => {
-  const pathname = new URL(request.url, 'http://localhost').pathname.replace(/^\/after-bills(?=\/)/, '');
+  const { pathname: requested } = new URL(request.url, 'http://localhost');
+  // Serve the app only under the GitHub Pages path so the browser keeps one copy of its storage.
+  if (!requested.startsWith(base)) {
+    response.writeHead(302, { Location: base }).end();
+    return;
+  }
+  const pathname = requested.slice(base.length - 1);
   const path = pathname === '/' ? 'index.html' : pathname.slice(1);
   const publicFile = /^(?:index\.html|sw\.js|manifest\.webmanifest|(?:src|assets|vendor)\/[\w./-]+)$/.test(path);
   if (!publicFile || path.split('/').some(part => part === '..' || part.startsWith('.'))) {
@@ -24,4 +32,4 @@ createServer(async (request, response) => {
   } catch (error) {
     response.writeHead(error.code === 'ENOENT' ? 404 : 500).end('Could not read the requested file');
   }
-}).listen(port, '127.0.0.1', () => console.log(`After Bills is running at http://127.0.0.1:${port}/after-bills/`));
+}).listen(port, '127.0.0.1', () => console.log(`After Bills is running at http://127.0.0.1:${port}${base}`));
