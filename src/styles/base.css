@@ -19,7 +19,6 @@ a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 #main:focus, #page-title:focus, #balance-label:focus { outline: none; }
 .muted { color: var(--muted); }
-.error-text { color: var(--danger); }
 .positive { color: var(--income-ink); }
 .visually-hidden, .skip-link:not(:focus) {
   position: absolute;

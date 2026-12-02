@@ -2,8 +2,8 @@ import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 
 export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Installments (EMI)', 'Subscriptions', 'Other'];
-export const themes = ['system', 'light', 'dark'];
-export const kinds = ['expense', 'income'];
+const themes = ['system', 'light', 'dark'];
+const kinds = ['expense', 'income'];
 export const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']];
 export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,80}$/i.test(value);
 

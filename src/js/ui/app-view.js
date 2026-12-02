@@ -1,6 +1,6 @@
 import { effect } from 'lume-js';
+import { deriveLedger } from '../domain/ledger.js';
 import { data, refresh, ui } from '../state/store.js';
-import { dashboardState } from '../state/view-state.js';
 import { button, icon, node } from './components.js';
 import { createEditor } from './editor.js';
 import { settingsView } from './settings.js';
@@ -111,7 +111,7 @@ export function mountApp() {
       current = undefined;
       return;
     }
-    if (dataChanged || !dashboard) dashboard = dashboardState(ledger, today);
+    if (dataChanged || !dashboard) dashboard = deriveLedger(ledger, today);
     if (!current) renderPage();
     current.update(ledger, dashboard, today, filter, search, kind);
   });

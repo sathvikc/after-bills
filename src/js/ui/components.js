@@ -133,7 +133,7 @@ export function field(label, control, hint) {
     hint ? node('small', { className: 'muted', text: hint }) : null);
 }
 
-export function options(values, current) {
+function options(values, current) {
   return values.map(([value, text]) => node('option', { value, text, selected: value === current }));
 }
 

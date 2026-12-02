@@ -18,7 +18,7 @@ function currencyFormat(currency) {
   return formats.get(currency);
 }
 
-export function currencyDigits(currency) {
+function currencyDigits(currency) {
   return currencyFormat(currency).digits;
 }
 

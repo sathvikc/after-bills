@@ -10,7 +10,7 @@ export function reservationWindow(ledger, today) {
   return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
 }
 
-export function calculateBalances(ledger, entries, through) {
+function calculateBalances(ledger, entries, through) {
   let cash = BigInt(ledger.settings.openingBalance);
   let reserved = 0n;
   for (const entry of entries) {
