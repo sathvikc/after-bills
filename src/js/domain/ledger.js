@@ -4,8 +4,9 @@ import { findEntry, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 import { nextPayday } from './payday.js';
 
+/** On payday, the money received covers bills through the following payday. */
 export function reservationWindow(settings, today) {
-  const payday = nextPayday(settings.payday, settings.paydayCadence ?? 'once', today);
+  const payday = nextPayday(settings.payday, settings.paydayCadence ?? 'once', addDays(today, 1));
   return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
 }
 

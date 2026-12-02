@@ -42,7 +42,7 @@ function paydayForm(expected, notify) {
     date.firstElementChild.textContent = mode === 'once' ? 'Next payday' : 'A date you get paid';
     const notes = {
       unset: 'Bills are reserved through the next 30 days.',
-      once: 'Bills are reserved through this date. After it passes, the window returns to 30 days.',
+      once: 'Bills are reserved through this date. From that day, the window returns to 30 days.',
       monthly: 'The day you choose repeats each month. Shorter months use their last day.'
     };
     hint.textContent = notes[mode] ?? 'Choose a recent or upcoming payday to anchor the schedule.';

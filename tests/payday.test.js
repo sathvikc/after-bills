@@ -23,18 +23,22 @@ test('monthly payroll uses the selected day, clamps short months, then returns t
   assert.equal(nextPayday('9999-11-29', 'monthly', '9999-12-30'), null);
 });
 
-test('the payday is inclusive, and passing it advances reservations to the next occurrence', () => {
+test('on payday, reservations cover bills through the following payday', () => {
   let ledger = emptyLedger();
   ledger.settings = { ...ledger.settings, payday: '2026-01-05', paydayCadence: 'biweekly', openingBalance: 1000 };
   for (const [id, date] of [['previous', '2026-01-04'], ['payday', '2026-01-05'], ['later', '2026-01-06']]) {
     ledger = saveEntry(ledger, { id, date, amount: 100, kind: 'expense', category: '', description: '', expectedVersion: null }, '2026-01-01');
   }
   const onPayday = deriveLedger(ledger, '2026-01-05');
-  assert.equal(onPayday.through, '2026-01-05');
-  assert.equal(onPayday.reserved, 200n);
+  assert.equal(onPayday.through, '2026-01-19');
+  assert.equal(onPayday.reserved, 300n);
   assert.equal(onPayday.cash, 1000n);
+  assert.equal(deriveLedger(ledger, '2026-01-04').through, '2026-01-05');
+  assert.equal(deriveLedger(ledger, '2026-01-04').reserved, 200n);
   assert.equal(deriveLedger(ledger, '2026-01-06').reserved, 300n);
   assert.deepEqual(reservationWindow({ payday: '2026-01-05' }, '2026-01-06'), { through: '2026-02-05', hasPayday: false });
+  assert.deepEqual(reservationWindow({ payday: '2026-01-05' }, '2026-01-05'), { through: '2026-02-04', hasPayday: false });
+  assert.deepEqual(reservationWindow({ payday: '2026-01-05' }, '2026-01-04'), { through: '2026-01-05', hasPayday: true });
 });
 
 test('settings treat a payday and cadence as one rule when another tab makes a change', () => {
