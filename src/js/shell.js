@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.14.3';
+export const APP_VERSION = '0.14.4';
 
 export const APP_SHELL = [
   './',
@@ -30,7 +30,6 @@ export const APP_SHELL = [
   './src/styles/components.css',
   './src/styles/dialog.css',
   './src/styles/forms.css',
-  './src/styles/index.css',
   './src/styles/layout.css',
   './src/styles/tokens.css',
   './vendor/lume-js/2.4.0/index.min.mjs'
