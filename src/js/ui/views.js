@@ -1,4 +1,5 @@
 import { formatMoney } from '../domain/money.js';
+import { frequencies } from '../domain/records.js';
 import { actions, ui } from '../state/store.js';
 import { searchRecords } from '../state/view-state.js';
 import { button, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice } from './components.js';
@@ -121,7 +122,7 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   const edit = button('Edit', () => editor.editSchedule(schedule), { className: 'ghost small' });
   edit.setAttribute('aria-label', `Edit schedule for ${entryName(schedule)}`);
   pause.setAttribute('aria-label', `${pause.textContent} schedule for ${entryName(schedule)}`);
-  const frequency = schedule.frequency === 'weekly' ? 'Weekly' : 'Monthly';
+  const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
   const dates = schedule.endsOn
     ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
   const detail = [frequency, schedule.category, dates].filter(Boolean).join(' · ');

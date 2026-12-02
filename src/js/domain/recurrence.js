@@ -1,16 +1,19 @@
 import { addDays, anchoredMonth, daysBetween, isDate, laterDate, monthsBetween } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
 
+const intervals = { weekly: 7, biweekly: 14 };
+
 function slotAt(anchor, frequency, index) {
   if (frequency === 'monthly') return anchoredMonth(anchor, index);
-  if (index * 7 > daysBetween(anchor, '9999-12-31')) return null;
-  return addDays(anchor, index * 7);
+  const days = index * intervals[frequency];
+  if (days > daysBetween(anchor, '9999-12-31')) return null;
+  return addDays(anchor, days);
 }
 
 function firstPossibleIndex(anchor, frequency, from) {
-  return frequency === 'weekly'
-    ? Math.max(0, Math.ceil(daysBetween(anchor, from) / 7))
-    : Math.max(0, monthsBetween(anchor, from));
+  return frequency === 'monthly'
+    ? Math.max(0, monthsBetween(anchor, from))
+    : Math.max(0, Math.ceil(daysBetween(anchor, from) / intervals[frequency]));
 }
 
 /** Period changes use an exclusive until date. A payment schedule can also have an inclusive end date. */

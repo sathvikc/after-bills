@@ -5,7 +5,7 @@ import { paydayCadences } from './payday.js';
 export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Installments (EMI)', 'Subscriptions', 'Other'];
 export const themes = ['system', 'light', 'dark'];
 export const kinds = ['expense', 'income'];
-export const frequencies = ['weekly', 'monthly'];
+export const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']];
 export const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,80}$/i.test(value);
 
 export function requireValid(condition, message) {
@@ -53,7 +53,7 @@ export function entryDetails(value) {
 export function scheduleDetails(value) {
   const details = entryDetails(value);
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
-  requireValid(frequencies.includes(value.frequency), 'Choose weekly or monthly.');
+  requireValid(frequencies.some(([frequency]) => frequency === value.frequency), 'Choose how often it repeats.');
   const { anchor, frequency, endsOn = null } = value;
   requireValid(endsOn === null || (isDate(endsOn) && endsOn >= anchor), 'Choose an end date on or after the first date.');
   return { ...details, anchor, frequency, endsOn };

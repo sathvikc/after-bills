@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
 import { deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
@@ -105,4 +106,16 @@ test('a new schedule with a past first date starts generating today and keeps it
   assert.deepEqual(view.pending.map(entry => entry.date).slice(0, 2), ['2026-03-31', '2026-04-30']);
   assert.equal(view.reserved, 100n);
   assert.equal(findEntry(ledger, 'r:rent:2026-02-28'), null);
+});
+
+test('an every-2-weeks schedule matches a biweekly paycheck', () => {
+  const paycheck = { ...details, id: 'pay', kind: 'income', category: '', anchor: '2026-01-02', frequency: 'biweekly' };
+  let ledger = change(emptyLedger(), paycheck, '2026-01-01');
+  assert.deepEqual(scheduledEntries(ledger, '2026-02-13').map(entry => entry.date), ['2026-01-02', '2026-01-16', '2026-01-30', '2026-02-13', '2026-02-27']);
+  assert.equal(findEntry(ledger, 'r:pay:2026-01-09'), null);
+  assert.equal(findEntry(ledger, 'r:pay:2026-01-16').kind, 'income');
+  ledger = change(ledger, { ...paycheck, amount: 200 }, '2026-01-20');
+  assert.deepEqual(deriveLedger(ledger, '2026-01-20').pending.map(entry => [entry.date, entry.amount]).slice(0, 3),
+    [['2026-01-02', 100], ['2026-01-16', 100], ['2026-01-30', 200]]);
+  assert.equal(parseBackup(exportBackup(ledger)).schedules[0].frequency, 'biweekly');
 });

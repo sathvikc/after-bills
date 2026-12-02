@@ -1,6 +1,6 @@
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { categories } from '../domain/records.js';
+import { categories, frequencies } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
@@ -132,7 +132,7 @@ export function createEditor(notify) {
     const recorded = entry?.status === 'posted';
     const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
     const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
-    const repeat = entry ? null : selection('repeat', [['', 'One time'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], '');
+    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount), timing, kind, !entry);
     if (repeat) {
@@ -197,7 +197,7 @@ export function createEditor(notify) {
   function editSchedule(schedule) {
     const currency = data.ledger.settings.currency;
     const anchor = dateField('anchor', 'First date', schedule.anchor);
-    const frequency = selection('frequency', [['weekly', 'Weekly'], ['monthly', 'Monthly']], schedule.frequency);
+    const frequency = selection('frequency', frequencies, schedule.frequency);
     const timing = node('div', { className: 'timing-grid' }, anchor, field('Repeat', frequency));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, schedule.kind, true);
     content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''));
