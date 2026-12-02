@@ -12,6 +12,10 @@ self.addEventListener('install', event => {
   )));
 });
 
+self.addEventListener('message', event => {
+  if (event.data === 'activate-update') void self.skipWaiting();
+});
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();

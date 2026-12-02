@@ -12,7 +12,7 @@ npm test
 npm run check
 ```
 
-Open [the local app](http://127.0.0.1:4173/after-bills/) in a browser. The repository path matches GitHub Pages. After the first successful online load, the service worker caches the app. Use your browser’s install or Add to Home Screen option where supported.
+Open [the local app](http://127.0.0.1:4173/after-bills/) in a browser. The repository path matches GitHub Pages. After the first successful online load, the service worker caches the app. When a new version has downloaded, the app shows a **Reload** prompt; otherwise the update applies after every After Bills window closes. Use your browser’s install or Add to Home Screen option where supported.
 
 ## How the balance works
 

@@ -128,4 +128,5 @@ export function mountApp() {
     offlineError.textContent = message;
     offlineError.hidden = !message;
   });
+  return { notify };
 }

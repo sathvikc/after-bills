@@ -5,12 +5,14 @@ export function createToast() {
   const symbol = document.querySelector('#toast-symbol');
   const text = document.querySelector('#toast-text');
   const dismiss = document.querySelector('#dismiss-toast');
+  const action = document.querySelector('#toast-action');
   const announcement = document.querySelector('#toast-announcement');
   const supportsPopover = typeof toast.showPopover === 'function';
   let timer;
   let origin;
   let persistent = false;
   let nextFrame;
+  let onAction;
 
   if (supportsPopover) toast.setAttribute('popover', 'manual');
   dismiss.append(icon('close'));
@@ -35,14 +37,22 @@ export function createToast() {
   }
 
   dismiss.addEventListener('click', close);
+  action.addEventListener('click', () => {
+    close();
+    onAction();
+  });
   toast.addEventListener('pointerenter', () => clearTimeout(timer));
   toast.addEventListener('pointerleave', scheduleClose);
   toast.addEventListener('focusin', () => clearTimeout(timer));
   toast.addEventListener('focusout', () => queueMicrotask(scheduleClose));
 
-  return function notify(message, { error = false } = {}) {
+  /** An action keeps the toast open until it is used or dismissed. */
+  return function notify(message, { error = false, actionLabel, run } = {}) {
     if (!toast.contains(document.activeElement)) origin = document.activeElement;
-    persistent = error;
+    persistent = error || Boolean(actionLabel);
+    action.hidden = !actionLabel;
+    action.textContent = actionLabel ?? '';
+    onAction = run;
     toast.classList.toggle('toast-error', error);
     symbol.replaceChildren(icon(error ? 'warning' : 'check'));
     text.textContent = message;

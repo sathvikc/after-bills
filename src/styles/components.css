@@ -328,6 +328,7 @@
 .toast-symbol .icon { width: 1rem; height: 1rem; }
 .toast-error .toast-symbol { background: var(--danger-bg); color: var(--danger); }
 .toast .icon-button { flex: none; margin-left: .2rem; }
+.toast #toast-action { flex: none; }
 
 @media (max-width: 640px) {
   .toast { bottom: calc(var(--dock-height) + 4.4rem); }
