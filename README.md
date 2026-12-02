@@ -28,7 +28,7 @@ Choose the ledger currency in Settings before recording amounts. Payday and bala
 
 Use **Settings → Export JSON** to download a copy of your ledger. **Import JSON** validates the whole file before saving. It adds records with new IDs and keeps the local record when IDs match. Importing an older backup brings back records deleted since it was made. An empty ledger can adopt the backup currency and opening balance. Imports into a ledger with amounts require the same currency and keep the local settings. Backups from earlier versions still import; their payday dates stay one-time.
 
-Backups contain your financial data as plain JSON. Export before clearing site data or switching browsers or devices. GitHub Pages and your local preview have separate browser storage.
+After the first save, After Bills asks the browser to keep its storage persistent. Browsers decide whether to grant this, often only for installed apps, so keep exporting backups. Backups contain your financial data as plain JSON. Export before clearing site data or switching browsers or devices. GitHub Pages and your local preview have separate browser storage.
 
 ## Deploy to GitHub Pages
 

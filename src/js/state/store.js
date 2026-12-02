@@ -33,11 +33,21 @@ export function refresh() {
   return reading;
 }
 
+let persistence;
+
+/** Ask once per session to keep the ledger out of best-effort storage that the browser may clear. */
+function requestPersistence() {
+  persistence ??= navigator.storage?.persisted?.()
+    .then(persisted => persisted || navigator.storage.persist())
+    .catch(() => false);
+}
+
 async function write(operation) {
   const snapshot = await database.write(ledger => operation(ledger, localToday()));
   accept(snapshot);
   ui.storageError = '';
   channel?.postMessage('saved');
+  requestPersistence();
   return snapshot;
 }
 
