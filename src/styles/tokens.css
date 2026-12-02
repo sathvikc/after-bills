@@ -23,6 +23,20 @@
   --danger-bg: #fae9e4;
   --scrim: #0f1e18a0;
   --radius: 18px;
+
+  /* The balance card and elevation look the same in both themes. */
+  --card-from: #15382f;
+  --card-to: #1c483b;
+  --card-ink: #f2f7ed;
+  --card-heading: #d9e8dd;
+  --card-muted: #d0e3d6;
+  --card-warning: #ffd1bd;
+  --card-line: #d8ece44d;
+  --card-ring: #e9fae30d;
+  --shadow-sheet: 0 24px 80px #08181050;
+  --shadow-float: 0 4px 14px #091d1640;
+  --shadow-float-pressed: 0 1px 5px #091d1659;
+  --shadow-toast: 0 8px 24px #071d1633;
 }
 
 :root[data-resolved-theme="dark"] {

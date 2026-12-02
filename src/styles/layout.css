@@ -55,9 +55,9 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   min-width: 5.65rem;
   min-height: 48px;
   border-radius: 999px;
-  box-shadow: 0 4px 14px #091d1640;
+  box-shadow: var(--shadow-float);
 }
-#add-entry:active:not(:disabled) { box-shadow: 0 1px 5px #091d1659; }
+#add-entry:active:not(:disabled) { box-shadow: var(--shadow-float-pressed); }
 #add-entry > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
 
 #main {

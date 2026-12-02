@@ -7,7 +7,7 @@
   border-radius: 1.15rem;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 24px 80px #08181050;
+  box-shadow: var(--shadow-sheet);
   overflow: auto;
   scroll-padding-bottom: 4.55rem;
 }

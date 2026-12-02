@@ -44,18 +44,18 @@
   gap: 1.1rem;
   padding: clamp(1.25rem, 4vw, 2rem);
   border-radius: 1.35rem;
-  background: linear-gradient(115deg, #15382f 14%, #1c483b 100%);
-  color: #f2f7ed;
+  background: linear-gradient(115deg, var(--card-from) 14%, var(--card-to) 100%);
+  color: var(--card-ink);
 }
 .balance-summary::before {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: repeating-radial-gradient(circle at 96% 75%, transparent 0 24px, #e9fae30d 25px 27px, transparent 28px 45px);
+  background: repeating-radial-gradient(circle at 96% 75%, transparent 0 24px, var(--card-ring) 25px 27px, transparent 28px 45px);
   pointer-events: none;
 }
-.balance-summary h2 { color: #d9e8dd; font-size: 1.02rem; font-weight: 680; letter-spacing: -.01em; }
+.balance-summary h2 { color: var(--card-heading); font-size: 1.02rem; font-weight: 680; letter-spacing: -.01em; }
 .hero-amount {
   margin: .26rem 0 .38rem;
   font-size: clamp(3.15rem, 11.25vw, 5.25rem);
@@ -65,9 +65,9 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.hero-amount.shortfall { color: #ffd1bd; }
-.balance-caption { color: #d0e3d6; font-size: .94rem; }
-.shortfall-note { margin-top: .45rem; color: #ffd1bd; font-size: .88rem; font-weight: 650; }
+.hero-amount.shortfall { color: var(--card-warning); }
+.balance-caption { color: var(--card-muted); font-size: .94rem; }
+.shortfall-note { margin-top: .45rem; color: var(--card-warning); font-size: .88rem; font-weight: 650; }
 .shortfall-note a { color: inherit; text-underline-offset: .2em; }
 .quiet-link {
   display: inline-flex;
@@ -112,11 +112,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   padding-top: .9rem;
-  border-top: 1px solid #d8ece44d;
+  border-top: 1px solid var(--card-line);
 }
 .balance-metric { padding-right: .75rem; }
-.balance-metric + .balance-metric { border-left: 1px solid #d8ece44d; padding: 0 0 0 .95rem; }
-.balance-metric dt { color: #d0e3d6; font-size: .86rem; }
+.balance-metric + .balance-metric { border-left: 1px solid var(--card-line); padding: 0 0 0 .95rem; }
+.balance-metric dt { color: var(--card-muted); font-size: .86rem; }
 .balance-metric dd {
   margin: .23rem 0 0;
   font-size: clamp(1.22rem, 3.2vw, 1.65rem);
@@ -325,7 +325,7 @@
   border-radius: .9rem;
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 8px 24px #071d1633;
+  box-shadow: var(--shadow-toast);
 }
 .toast p { flex: 1 1 0; min-width: 8rem; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
 .toast-symbol {
