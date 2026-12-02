@@ -18,5 +18,6 @@ test('activity groups by settlement month, newest first, with exact totals per m
     ['2026-11', 200n, 0n, ['d']],
     ['2025-11', 0n, 50n, ['e']]
   ]);
+
   assert.deepEqual(groupByMonth([]), []);
 });

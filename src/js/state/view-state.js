@@ -1,5 +1,13 @@
+/**
+ * Records whose text fields contain the query, ignoring case.
+ * @template {{description?: string, category?: string, kind?: string, settledOn?: string|null, date?: string, anchor?: string}} T
+ * @param {T[]} records
+ * @param {string} query
+ * @returns {T[]}
+ */
 export function searchRecords(records, query) {
   const search = query.trim().toLocaleLowerCase();
+
   return search ? records.filter(record => [
     record.description, record.category, record.kind, record.settledOn, record.date, record.anchor
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
@@ -19,6 +27,7 @@ export function groupByMonth(entries) {
     }
 
     group.entries.push(entry);
+
     if (entry.kind === 'income') group.received += BigInt(entry.amount);
     else group.spent += BigInt(entry.amount);
   }

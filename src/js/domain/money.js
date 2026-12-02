@@ -1,7 +1,14 @@
 const MAX_AMOUNT = 999_999_999_999;
 const formats = new Map();
+
 export const currencies = Intl.supportedValuesOf('currency');
 
+/**
+ * Whether a value is a supported amount in minor units: positive, or any sign when `signed`.
+ * @param {number} value
+ * @param {boolean} [signed]
+ * @returns {boolean}
+ */
 export function isMoney(value, signed = false) {
   return Number.isSafeInteger(value) && Math.abs(value) <= MAX_AMOUNT && (signed || value > 0);
 }
@@ -10,11 +17,14 @@ function currencyFormat(currency) {
   if (!formats.has(currency)) {
     const formatter = new Intl.NumberFormat(undefined, { style: 'currency', currency });
     const digits = formatter.resolvedOptions().maximumFractionDigits;
+
     const fractionFormatter = new Intl.NumberFormat(undefined, {
       minimumIntegerDigits: digits || 1, useGrouping: false
     });
+
     formats.set(currency, { formatter, digits, fractionFormatter, scale: 10n ** BigInt(digits) });
   }
+
   return formats.get(currency);
 }
 
@@ -28,18 +38,29 @@ export function parseMoney(input, currency, { signed = false } = {}) {
   const text = input.trim();
   const match = /^(-?)(?:(\d+)(?:[.,](\d*))?|[.,](\d+))$/.exec(text);
   const fraction = match?.[3] ?? match?.[4] ?? '';
+
   if (!match || fraction.length > digits || (!signed && match[1])) {
     throw new Error(digits ? `Enter an amount with up to ${digits} decimal places.` : 'Enter a whole amount.');
   }
+
   const minor = Number((match[2] ?? '0') + fraction.padEnd(digits, '0')) * (match[1] ? -1 : 1);
+
   if (!isMoney(minor, signed)) throw new Error(signed ? 'Enter a smaller balance.' : 'Enter an amount greater than zero within the supported range.');
+
   return minor || 0;
 }
 
+/**
+ * Minor units as the plain decimal text an amount field accepts back.
+ * @param {number} minor
+ * @param {string} currency
+ * @returns {string}
+ */
 export function moneyInput(minor, currency) {
   const digits = currencyDigits(currency);
   const absolute = String(Math.abs(minor)).padStart(digits + 1, '0');
   const decimal = digits ? `${absolute.slice(0, -digits)}.${absolute.slice(-digits)}` : absolute;
+
   return minor < 0 ? `-${decimal}` : decimal;
 }
 
@@ -50,6 +71,7 @@ export function formatMoney(minor, currency) {
   const major = value / scale;
   const fraction = value < 0n ? -(value % scale) : value % scale;
   const fractionText = fractionFormatter.format(fraction);
+
   return formatter.formatToParts(value < 0n && major === 0n ? -0 : major)
     .map(part => part.type === 'fraction' ? fractionText : part.value).join('');
 }

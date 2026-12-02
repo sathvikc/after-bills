@@ -5,8 +5,11 @@ const intervals = { weekly: 7, biweekly: 14 };
 
 function slotAt(anchor, frequency, index) {
   if (frequency === 'monthly') return anchoredMonth(anchor, index);
+
   const days = index * intervals[frequency];
+
   if (days > daysBetween(anchor, '9999-12-31')) return null;
+
   return addDays(anchor, days);
 }
 
@@ -19,11 +22,14 @@ function firstPossibleIndex(anchor, frequency, from) {
 /** Period changes use an exclusive until date. A payment schedule can also have an inclusive end date. */
 export function* occurrenceDates(period, through = null) {
   const { anchor, frequency, from, until, endsOn } = period;
+
   for (let index = firstPossibleIndex(anchor, frequency, from); ; index += 1) {
     const date = slotAt(anchor, frequency, index);
+
     if (!date || (until && date >= until)) return;
     if (date < from) continue;
     if ((through && date > through) || (endsOn && date > endsOn)) return;
+
     yield date;
   }
 }
@@ -45,15 +51,19 @@ function occurrence(schedule, period, date) {
 export function scheduledEntries(ledger, through) {
   const stored = new Set(ledger.entries.map(entry => entry.id));
   const generated = [];
+
   for (const schedule of ledger.schedules) {
     for (const period of schedule.periods) {
       for (const date of occurrenceDates(period, period.until ? through : null)) {
         if (stored.has(occurrenceId(schedule.id, date))) continue;
+
         generated.push(occurrence(schedule, period, date));
+
         if (date > through) break;
       }
     }
   }
+
   return [...ledger.entries, ...generated];
 }
 
@@ -64,26 +74,43 @@ export function nextPaycheck(ledger, after) {
 
   for (const schedule of ledger.schedules) {
     const period = schedule.periods.at(-1);
+
     if (schedule.paused || !period?.paycheck || period.until !== null) continue;
 
     const date = occurrenceDates({ ...period, from: laterDate(period.from, from) }).next().value;
+
     if (date && (!next || date < next)) next = date;
   }
 
   return next;
 }
 
+/**
+ * A stored entry, or the generated occurrence an `r:` identifier names, or null.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {string} id
+ * @returns {import('./records.js').Entry|null}
+ */
 export function findEntry(ledger, id) {
   const stored = ledger.entries.find(entry => entry.id === id);
+
   if (stored) return stored;
+
   const match = /^r:([a-z0-9-]+):(\d{4}-\d{2}-\d{2})$/i.exec(id);
+
   if (!match) return null;
+
   const [, seriesId, date] = match;
+
   if (!isDate(date)) return null;
+
   const schedule = ledger.schedules.find(item => item.id === seriesId);
   const period = schedule?.periods.find(item => item.from <= date && (!item.until || date < item.until));
+
   if (!period) return null;
+
   const dates = occurrenceDates({ ...period, from: date }, date);
+
   return dates.next().value === date ? occurrence(schedule, period, date) : null;
 }
 
@@ -96,15 +123,20 @@ function closePeriods(periods, today) {
 /** Creating, editing and pausing take effect today. An active period never rewrites prior dates. */
 export function changeSchedule(ledger, input, today) {
   const { id, expectedVersion, paused = false } = input;
+
   requireValid(validId(id), 'Invalid schedule identifier.');
   const existing = ledger.schedules.find(item => item.id === id);
+
   requireValid((existing?.version ?? null) === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
   requireValid(typeof paused === 'boolean', 'Invalid schedule status.');
   const version = ledger.revision + 1;
   const details = scheduleDetails(input);
   const periods = closePeriods(existing?.periods ?? [], today);
+
   if (!paused) periods.push({ ...details, from: laterDate(today, details.anchor), until: null, version });
+
   const schedule = { ...details, id, paused, periods, version };
+
   return {
     ...ledger,
     schedules: [...ledger.schedules.filter(item => item.id !== id), schedule]
@@ -114,17 +146,24 @@ export function changeSchedule(ledger, input, today) {
 /** Unpaid occurrences go with the schedule. Recorded payments stay in the ledger as one-time entries. */
 export function deleteSchedule(ledger, { id, expectedVersion }) {
   const schedule = ledger.schedules.find(item => item.id === id);
+
   if (!schedule) return ledger;
+
   requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
   const version = ledger.revision + 1;
   const ids = new Set(ledger.entries.map(entry => entry.id));
+
   const entries = ledger.entries.flatMap(entry => {
     if (entry.seriesId !== id) return [entry];
     if (entry.status !== 'posted') return [];
+
     const detached = `${id.slice(0, 69)}-${entry.occurrenceOn}`;
+
     requireValid(!ids.has(detached), 'This schedule could not be deleted. Export a backup and try again.');
     ids.add(detached);
+
     return [{ ...entry, id: detached, seriesId: null, occurrenceOn: null, version }];
   });
+
   return { ...ledger, entries, schedules: ledger.schedules.filter(item => item !== schedule) };
 }

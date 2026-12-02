@@ -42,6 +42,7 @@ test('the window ignores unreceived paychecks and uses the schedule dates after 
 
 test('the earliest active paycheck wins, and paused, ended or unflagged schedules fall back', () => {
   let ledger = schedule(emptyLedger(), salary, '2026-01-01');
+
   ledger = schedule(ledger, { ...salary, id: 'contract', anchor: '2026-01-05', frequency: 'biweekly' }, '2026-01-01');
 
   assert.equal(reservationWindow(ledger, '2026-01-06').through, '2026-01-15');
@@ -82,6 +83,7 @@ test('backups round-trip the paycheck flag and older backups import without a pa
   assert.equal(mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].paycheck, true);
 
   const [saved] = json.ledger.schedules;
+
   delete saved.paycheck;
   delete saved.periods[0].paycheck;
   assert.throws(() => parseBackup(JSON.stringify(json)), /invalid records/);

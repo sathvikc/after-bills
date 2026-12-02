@@ -23,11 +23,14 @@ function scheduleEndField(anchorField, value = '') {
   const anchor = anchorField.querySelector('input');
   const end = dateField('endsOn', 'Repeat through (optional)', value, { required: false });
   const input = end.querySelector('input');
+
   function updateMinimum() {
     input.min = anchor.value || anchor.min;
   }
+
   anchor.addEventListener('change', updateMinimum);
   updateMinimum();
+
   return end;
 }
 
@@ -35,22 +38,27 @@ function detailFields(record, amount, date, kind, changeKind = false) {
   const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '');
   const categoryField = field('Category (optional)', category);
   const description = node('input', { name: 'description', maxlength: 120, value: record?.description ?? '' });
+
   const updateType = value => {
     category.disabled = value !== 'expense';
     categoryField.hidden = category.disabled;
     description.placeholder = value === 'income' ? 'e.g. Paycheck' : 'e.g. Groceries';
   };
+
   const type = changeKind
     ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], kind)
     : node('input', { type: 'hidden', name: 'kind', value: kind });
+
   type.addEventListener('change', event => updateType(event.target.value));
   updateType(kind);
+
   return [amount, type, date, field('Description (optional)', description), categoryField];
 }
 
 /** A paycheck schedule sets payday, so the option appears only for recurring income. */
 function paycheckField(checked) {
   const input = node('input', { type: 'checkbox', name: 'paycheck', checked });
+
   const layout = node('label', { className: 'check-field' }, input,
     node('span', { text: 'This is my paycheck' }),
     node('small', { className: 'muted', text: 'Bills are reserved until its next date.' }));
@@ -73,6 +81,10 @@ function details(values, currency) {
   };
 }
 
+/**
+ * The shared entry and schedule sheet, plus one-tap settling.
+ * @param {ReturnType<typeof import('./toast.js').createToast>} notify
+ */
 export function createEditor(notify) {
   const dialog = document.querySelector('#editor');
   const form = document.querySelector('#editor-form');
@@ -90,6 +102,7 @@ export function createEditor(notify) {
   close.addEventListener('click', () => dialog.close());
   cancel.addEventListener('click', () => dialog.close());
   remove.addEventListener('click', () => onRemove());
+
   dialog.addEventListener('cancel', event => {
     if (busy) event.preventDefault();
   });
@@ -105,12 +118,14 @@ export function createEditor(notify) {
     onRemove = removal?.run;
     error.hidden = true;
     submit = onSubmit;
+
     if (destructive) cancel.setAttribute('autofocus', '');
     if (dialog.open) {
       (destructive ? cancel : fields.querySelector('[autofocus]') ?? save).focus();
     } else {
       dialog.showModal();
     }
+
     cancel.removeAttribute('autofocus');
     dialog.scrollTop = 0;
   }
@@ -118,19 +133,24 @@ export function createEditor(notify) {
   function confirmDelete(label, text, done, run) {
     show(label, [node('p', { text })], 'Delete', async () => {
       await run();
+
       return done;
     }, { destructive: true });
   }
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+
     if (busy) return;
+
     busy = true;
     error.hidden = true;
     for (const control of [save, cancel, close, remove]) control.disabled = true;
     dialog.setAttribute('aria-busy', 'true');
+
     try {
       const message = await submit(new FormData(form));
+
       dialog.close();
       notify(message);
     } catch (failure) {
@@ -154,15 +174,18 @@ export function createEditor(notify) {
     const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], asPaycheck ? 'monthly' : '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
+
     if (entry?.seriesId) content.push(scheduleNote(entry));
     if (repeat) {
       const end = scheduleEndField(dateControl);
       const endDate = end.querySelector('input');
       const paycheck = paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null);
+
       content.splice(3, 0, end, paycheck.layout);
 
       const applyRepeat = (currentKind = form.elements.kind.value) => {
         const repeating = Boolean(repeat.value);
+
         end.hidden = endDate.disabled = !repeating;
         paycheck.update(repeating && currentKind === 'income');
         dateControl.firstElementChild.textContent = repeating ? 'First date' : 'Date';
@@ -178,16 +201,23 @@ export function createEditor(notify) {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
       const frequency = values.get('repeat');
       const date = values.get('date');
+
       if (frequency) {
         const paycheck = values.get('paycheck') === 'on';
+
         await actions.changeSchedule({ ...input, anchor: date, frequency, endsOn: values.get('endsOn') || null, paycheck });
 
         return paycheck ? 'Paycheck schedule added.' : 'Recurring schedule added.';
       }
+
       const ledger = await actions.saveEntry({ ...input, date });
+
       if (entry) return 'Changes saved.';
+
       const saved = ledger.entries.find(item => item.id === id);
+
       if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
+
       return input.kind === 'income' ? 'Income added.' : 'Expense added.';
     }, { removal: entry ? entryRemoval(entry) : undefined });
   }
@@ -210,6 +240,7 @@ export function createEditor(notify) {
   function scheduleNote(entry) {
     const schedule = data.ledger.schedules.find(item => item.id === entry.seriesId);
     const name = schedule ? entryName(schedule) : 'a recurring';
+
     const text = entry.status === 'pending'
       ? `Part of the ${name} schedule. Changes here apply to this date only. Skip the date to leave it out, or edit the schedule under Recurring.`
       : `Recorded from the ${name} schedule.`;
@@ -222,12 +253,16 @@ export function createEditor(notify) {
     const currency = data.ledger.settings.currency;
     const stored = data.ledger.entries.some(item => item.id === entry.id);
     const name = entryName(entry);
+
     if (control) control.disabled = true;
+
     try {
       const ledger = await actions.settleEntry({
         id: entry.id, expectedVersion: entry.version, currency, amount: entry.amount, date: localToday()
       });
+
       const posted = ledger.entries.find(item => item.id === entry.id);
+
       notify(entry.kind === 'expense' ? `${name} marked paid.` : `${name} marked received.`, {
         actions: [
           { label: 'Undo', run: () => undoSettle(posted, entry, stored) },
@@ -252,6 +287,7 @@ export function createEditor(notify) {
 
   function editRecorded(posted) {
     const current = data.ledger?.entries.find(item => item.id === posted.id);
+
     if (current?.status === 'posted') editEntry(current, { focusAmount: true });
     else notify('This payment is no longer recorded.', { error: true });
   }
@@ -261,6 +297,7 @@ export function createEditor(notify) {
       node('p', { text: `Skip ${entryName(entry)} on this date. Only this occurrence will be skipped.` })
     ], 'Skip occurrence', async () => {
       await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
+
       return 'Occurrence skipped.';
     }, { destructive: true });
   }
@@ -272,18 +309,22 @@ export function createEditor(notify) {
     const timing = node('div', { className: 'timing-grid' }, anchor, field('Repeat', frequency));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, schedule.kind, true);
     const paycheck = paycheckField(schedule.paycheck ?? false);
+
     content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''), paycheck.layout);
     content[1].addEventListener('change', event => paycheck.update(event.target.value === 'income'));
     paycheck.update(schedule.kind === 'income');
+
     content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
     }));
+
     show('Edit schedule', content, 'Save schedule', async values => {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
         anchor: values.get('anchor'), frequency: values.get('frequency'),
         endsOn: values.get('endsOn') || null, paycheck: values.get('paycheck') === 'on', paused: schedule.paused
       });
+
       return 'Schedule saved.';
     }, {
       removal: {

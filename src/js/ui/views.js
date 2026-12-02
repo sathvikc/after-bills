@@ -19,6 +19,7 @@ function balanceMetric(label, amount, currency) {
 function paydayLink(view, today, editor) {
   if (!view.hasPayday) {
     const add = button('', () => editor.addPaycheck(), { className: 'payday-link' });
+
     add.append(icon('upcoming'), 'Add paycheck');
 
     return add;
@@ -63,9 +64,12 @@ function activityFilter() {
   const layout = segmentedChoice('activity-kind', 'Filter activity by type', [
     ['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']
   ], ui.activityKind);
+
   layout.classList.add('activity-filter');
   const controls = [...layout.querySelectorAll('input')];
+
   layout.addEventListener('change', event => { ui.activityKind = event.target.value; });
+
   return {
     layout,
     select(kind) {
@@ -77,6 +81,7 @@ function activityFilter() {
 function previewBills(view, currency, today) {
   const bills = view.pending.filter(entry => entry.kind === 'expense').slice(0, 3);
   const link = node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron'));
+
   const list = bills.length ? node('ul', { className: 'item-list bill-preview' }, ...bills.map(entry =>
     node('li', { className: 'preview-row' },
       node('div', { className: 'item-label' },
@@ -84,28 +89,40 @@ function previewBills(view, currency, today) {
         node('p', { className: 'muted item-detail', text: entry.date < today ? `Overdue · ${dateLabel(entry.date, today)}` : dateLabel(entry.date, today) })),
       node('strong', { className: 'item-amount', text: formatMoney(entry.amount, currency) }))))
     : node('p', { className: 'muted panel-body preview-empty', text: 'No unpaid bills scheduled.' });
+
   return panel('Upcoming bills', list, { action: link, className: 'preview-panel' });
 }
 
+/**
+ * Home: the balance card, recent activity and upcoming bills.
+ * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
+ */
 export function createHomeView(editor) {
   const summary = node('div', { className: 'home-summary' });
   const upcoming = node('div');
   const activity = node('div');
   const activityLink = node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron'));
+
   const activityPanel = panel('Activity', node('div', {},
     activity, node('div', { className: 'activity-footer' }, activityLink)), { className: 'activity-panel' });
+
   const layout = node('div', { className: 'home-view' }, summary, activityPanel, upcoming);
   let previous;
+
   return {
     layout,
     update(ledger, view, today) {
       if (view === previous) return;
+
       previous = view;
       const { currency } = ledger.settings;
+
       summary.replaceChildren(paydayLink(view, today, editor), balanceSummary(view, currency, today));
       upcoming.replaceChildren(previewBills(view, currency, today));
       const recent = view.history.slice(0, 3);
+
       if (activity.contains(document.activeElement)) activityLink.focus({ preventScroll: true });
+
       activity.replaceChildren(recent.length ? entryRows(recent, { currency, today, editor })
         : node('p', { className: 'muted panel-body preview-empty', text: 'Your latest entries will appear here.' }));
     }
@@ -117,6 +134,7 @@ const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'nu
 /** A month of activity under a heading with what was spent and received in it. */
 function monthGroup({ month, spent, received, entries }, context) {
   const { currency } = context;
+
   const totals = [
     spent ? `${formatMoney(spent, currency)} spent` : null,
     received ? `${formatMoney(received, currency)} received` : null
@@ -133,12 +151,15 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   const income = schedule.kind === 'income';
   const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
   const status = ended ? 'Ended' : schedule.paused ? 'Paused' : 'Active';
+
   const pause = button(schedule.paused ? 'Resume' : 'Pause', async () => {
     pause.disabled = true;
+
     try {
       await actions.changeSchedule({
         ...schedule, currency, expectedVersion: schedule.version, paused: !schedule.paused
       });
+
       notify(schedule.paused ? 'Schedule resumed.' : 'Schedule paused.');
     } catch (failure) {
       notify(failure.message, { error: true });
@@ -146,13 +167,18 @@ function scheduleRow(schedule, currency, today, editor, notify) {
       pause.disabled = false;
     }
   }, { className: 'secondary small' });
+
   const edit = button('Edit', () => editor.editSchedule(schedule), { className: 'ghost small' });
+
   edit.setAttribute('aria-label', `Edit schedule for ${entryName(schedule)}`);
   pause.setAttribute('aria-label', `${pause.textContent} schedule for ${entryName(schedule)}`);
   const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
+
   const dates = schedule.endsOn
     ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
+
   const detail = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), dates].filter(Boolean).join(' · ');
+
   return node('li', { className: 'item-row schedule-row' },
     node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
     node('div', { className: 'item-label' },
@@ -165,13 +191,16 @@ function scheduleRow(schedule, currency, today, editor, notify) {
 
 function ledgerResults(ledger, view, context, filter, search, kind) {
   const { currency, today, editor, notify } = context;
+
   switch (filter) {
     case 'upcoming': {
       const items = searchRecords(view.pending, search);
+
       const groups = [
         ['Overdue', items.filter(entry => entry.date < today)],
         ['Scheduled', items.filter(entry => entry.date >= today)]
       ];
+
       return [
         items.length,
         ...groups.filter(([, entries]) => entries.length).map(([title, entries]) =>
@@ -180,15 +209,19 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
         !items.length ? emptyState('upcoming', 'Nothing upcoming', 'Entries with future dates appear here.') : null
       ];
     }
+
     case 'recurring': {
       const schedules = [...searchRecords(ledger.schedules, search)].sort((a, b) =>
         Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
+
       return [schedules.length, schedules.length
         ? node('ul', { className: 'item-list' }, ...schedules.map(schedule => scheduleRow(schedule, currency, today, editor, notify)))
         : emptyState('recurring', 'No recurring schedules', 'Choose a repeat option when you add an entry.')];
     }
+
     default: {
       const entries = searchRecords(filterActivity(view.history, kind), search);
+
       return [entries.length, ...(entries.length
         ? groupByMonth(entries).map(group => monthGroup(group, context))
         : [emptyState('activity', 'No activity yet', kind === 'all' ? 'Add an expense or income to start your ledger.'
@@ -197,45 +230,66 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
   }
 }
 
+/**
+ * Ledger: search with Activity, Upcoming and Recurring filters.
+ * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
+ * @param {(filter: string) => void} selectFilter
+ * @param {ReturnType<typeof import('./toast.js').createToast>} notify
+ */
 export function createLedgerView(editor, selectFilter, notify) {
   const results = node('div', { id: 'ledger-results' });
   const status = node('p', { className: 'visually-hidden', role: 'status' });
+
   const search = node('input', {
     type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', value: ui.search
   });
+
   search.addEventListener('input', () => { ui.search = search.value; });
   const searchBox = node('div', { className: 'search-box' }, icon('search'), search);
+
   const choices = filters.map(([value, label]) => [
     value, button(label, () => selectFilter(value), { className: 'filter-button' })
   ]);
+
   for (const [, choice] of choices) choice.setAttribute('aria-controls', results.id);
+
   const filterGroup = node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Filter ledger' },
     ...choices.map(([, choice]) => choice));
+
   const typeFilter = activityFilter();
+
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
     node('div', { className: 'ledger-tools' }, searchBox, filterGroup, typeFilter.layout), status, results);
+
   const layout = node('div', { className: 'ledger-view' }, listing);
   let previous, lastFilter, lastQuery, lastKind;
+
   return {
     layout,
     update(ledger, view, today, filter, query, kind) {
       if (view === previous && filter === lastFilter && query === lastQuery && kind === lastKind) return;
+
       previous = view;
       lastFilter = filter;
       lastQuery = query;
       lastKind = kind;
       typeFilter.layout.hidden = filter !== 'activity';
       typeFilter.select(kind);
+
       if (search.value !== query) search.value = query;
+
       for (const [value, choice] of choices) choice.setAttribute('aria-pressed', String(value === filter));
       const context = { currency: ledger.settings.currency, today, editor, notify };
       const [count, ...content] = ledgerResults(ledger, view, context, filter, query, kind);
+
       if (results.contains(document.activeElement)) {
         choices.find(([value]) => value === filter)[1].focus({ preventScroll: true });
       }
+
       results.replaceChildren(...(!count && query.trim()
         ? [emptyState('search', 'No matching entries', 'Try a different search.')]
         : content.filter(Boolean)));
+
       status.textContent = count === 1 ? '1 result' : `${count} results`;
     }
   };

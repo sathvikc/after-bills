@@ -14,15 +14,20 @@ function withEntry(ledger, id, amount) {
 test('a backup round-trips exact data including recurrence exceptions', () => {
   const today = '2026-04-01';
   let source = withEntry(emptyLedger(), 'expense', 499);
+
   source.settings = { currency: 'CAD', openingBalance: 145, theme: 'dark' };
+
   source = changeSchedule(source, {
     id: 'water', expectedVersion: null, kind: 'expense', amount: 1600,
     description: 'Water', category: 'Utilities', anchor: today, frequency: 'monthly'
   }, today);
+
   const occurrence = findEntry(source, 'r:water:2026-04-01');
+
   source = skipEntry(source, { id: occurrence.id, expectedVersion: occurrence.version });
   const text = exportBackup(source);
   const restored = mergeBackup(emptyLedger(), parseBackup(text));
+
   assert.equal(exportBackup(restored), text);
   assert.equal(findEntry(restored, occurrence.id).status, 'skipped');
 });
@@ -32,6 +37,7 @@ test('merge keeps local collisions, adds new records and is idempotent', () => {
   const local = withEntry(withEntry(emptyLedger(), 'same', 250), 'local', 200);
   const backup = parseBackup(exportBackup(source));
   const merged = mergeBackup(local, backup);
+
   assert.deepEqual(merged.entries.map(entry => entry.amount), [250, 200, 300]);
   assert.equal(mergeBackup(merged, backup), merged);
   assert.throws(() => mergeBackup(merged, { ...backup, settings: { ...backup.settings, currency: 'EUR' } }), /different currency/);
@@ -39,6 +45,7 @@ test('merge keeps local collisions, adds new records and is idempotent', () => {
 
 test('malformed records, unsupported formats and duplicate identifiers reject the whole file', () => {
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
+
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
   assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 5 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
@@ -51,22 +58,27 @@ test('malformed records, unsupported formats and duplicate identifiers reject th
 
 test('version 3 backups preserve installment cutoff dates and version 2 schedules remain open-ended', () => {
   const today = '2026-04-01';
+
   const source = changeSchedule(emptyLedger(), {
     id: 'laptop', expectedVersion: null, kind: 'expense', amount: 1900, description: 'Laptop',
     category: 'Installments (EMI)', anchor: today, frequency: 'monthly', endsOn: '2026-06-01'
   }, today);
+
   const restored = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
+
   assert.equal(restored.schedules[0].endsOn, '2026-06-01');
   assert.equal(findEntry(restored, 'r:laptop:2026-07-01'), null);
 
   const json = JSON.parse(exportBackup(source));
   const [schedule] = json.ledger.schedules;
+
   delete schedule.endsOn;
   delete schedule.periods[0].endsOn;
   assert.throws(() => parseBackup(JSON.stringify(json)), /invalid records/);
   json.version = 2;
   schedule.category = schedule.periods[0].category = 'Shopping';
   const legacy = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json)));
+
   assert.equal(legacy.schedules[0].endsOn, null);
   assert.equal(findEntry(legacy, 'r:laptop:2026-07-01').status, 'pending');
 });

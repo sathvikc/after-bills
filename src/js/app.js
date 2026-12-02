@@ -2,6 +2,7 @@ import { refresh, ui, watchClock } from './state/store.js';
 import { mountApp } from './ui/app-view.js';
 
 const { notify } = mountApp();
+
 watchClock();
 void refresh();
 
@@ -14,7 +15,9 @@ function offerUpdate(registration) {
       });
     }
   };
+
   offer();
+
   registration.addEventListener('updatefound', () => {
     registration.installing?.addEventListener('statechange', offer);
   });
@@ -23,11 +26,14 @@ function offerUpdate(registration) {
 if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   let reloading = false;
+
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
+
     reloading = true;
     location.reload();
   });
+
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { type: 'module', updateViaCache: 'none' })
     .then(offerUpdate)
     .catch(() => { ui.offlineError = 'Offline access could not be enabled. Your ledger can still be saved on this device.'; });
