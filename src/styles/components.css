@@ -137,9 +137,8 @@
 .panel-header h2 { display: flex; align-items: center; gap: .52rem; font-size: 1.22rem; }
 .panel-header h2 .icon { width: 1.03rem; height: 1.03rem; color: var(--accent); }
 .panel-body { padding: 1rem 1.1rem; }
-.preview-panel .panel-header { padding-top: .35rem; padding-bottom: .35rem; }
+:is(.preview-panel, .activity-panel) .panel-header { min-height: 3.5rem; padding-top: .35rem; padding-bottom: .35rem; }
 .preview-empty { font-size: .88rem; }
-.activity-panel .panel-header { flex-wrap: wrap; padding-top: .24rem; padding-bottom: .24rem; }
 .activity-footer { display: flex; justify-content: flex-end; padding: 0 1.1rem; border-top: 1px solid var(--line-soft); }
 .activity-filter .segmented {
   position: relative;

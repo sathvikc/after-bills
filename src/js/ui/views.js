@@ -73,31 +73,23 @@ export function createHomeView(editor) {
   const summary = node('div', { className: 'home-summary' });
   const upcoming = node('div');
   const activity = node('div');
-  const filter = activityFilter();
   const activityLink = node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron'));
   const activityPanel = panel('Activity', node('div', {},
-    activity, node('div', { className: 'activity-footer' }, activityLink)),
-    { action: filter.layout, className: 'activity-panel' });
+    activity, node('div', { className: 'activity-footer' }, activityLink)), { className: 'activity-panel' });
   const layout = node('div', { className: 'home-view' }, summary, activityPanel, upcoming);
-  let previous, lastKind;
+  let previous;
   return {
     layout,
-    update(ledger, view, today, scope, query, kind) {
-      const { currency } = ledger.settings;
-      if (view === previous && kind === lastKind) return;
-      if (view !== previous) {
-        summary.replaceChildren(paydayLink(view, today), balanceSummary(view, currency, today));
-        upcoming.replaceChildren(previewBills(view, currency, today));
-      }
-      lastKind = kind;
+    update(ledger, view, today) {
+      if (view === previous) return;
       previous = view;
-      filter.select(kind);
-      const recent = filterActivity(view.history, kind).slice(0, 3);
-      const empty = kind === 'all' ? 'Your latest entries will appear here.'
-        : kind === 'expense' ? 'No expenses recorded yet.' : 'No income recorded yet.';
+      const { currency } = ledger.settings;
+      summary.replaceChildren(paydayLink(view, today), balanceSummary(view, currency, today));
+      upcoming.replaceChildren(previewBills(view, currency, today));
+      const recent = view.history.slice(0, 3);
       if (activity.contains(document.activeElement)) activityLink.focus({ preventScroll: true });
       activity.replaceChildren(recent.length ? entryRows(recent, { currency, today, editor })
-        : node('p', { className: 'muted panel-body preview-empty', text: empty }));
+        : node('p', { className: 'muted panel-body preview-empty', text: 'Your latest entries will appear here.' }));
     }
   };
 }
