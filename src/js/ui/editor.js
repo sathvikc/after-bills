@@ -1,6 +1,7 @@
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { categories, frequencies } from '../domain/records.js';
+import { nextPaycheck } from '../domain/recurrence.js';
 import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
@@ -45,6 +46,21 @@ function detailFields(record, amount, date, kind, changeKind = false) {
   type.addEventListener('change', event => updateType(event.target.value));
   updateType(kind);
   return [amount, type, date, field('Description (optional)', description), categoryField];
+}
+
+/** A paycheck schedule sets payday, so the option appears only for recurring income. */
+function paycheckField(checked) {
+  const input = node('input', { type: 'checkbox', name: 'paycheck', checked });
+  const layout = node('label', { className: 'check-field' }, input,
+    node('span', { text: 'This is my paycheck' }),
+    node('small', { className: 'muted', text: 'Bills are reserved until its next date.' }));
+
+  return {
+    layout,
+    update(visible) {
+      layout.hidden = input.disabled = !visible;
+    }
+  };
 }
 
 function details(values, currency) {
@@ -127,37 +143,46 @@ export function createEditor(notify) {
     }
   });
 
-  function editEntry(entry = null, { focusAmount = false } = {}) {
+  function editEntry(entry = null, { focusAmount = false, paycheck: asPaycheck = false } = {}) {
     const today = localToday();
     const currency = data.ledger.settings.currency;
     const id = entry?.id ?? crypto.randomUUID();
-    const kind = entry?.kind ?? 'expense';
+    const kind = entry?.kind ?? (asPaycheck ? 'income' : 'expense');
     const recorded = entry?.status === 'posted';
     const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
     const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
-    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], '');
+    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], asPaycheck ? 'monthly' : '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
     if (entry?.seriesId) content.push(scheduleNote(entry));
     if (repeat) {
       const end = scheduleEndField(dateControl);
       const endDate = end.querySelector('input');
-      end.hidden = endDate.disabled = true;
-      content.splice(3, 0, end);
-      repeat.addEventListener('change', () => {
+      const paycheck = paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null);
+      content.splice(3, 0, end, paycheck.layout);
+
+      const applyRepeat = (currentKind = form.elements.kind.value) => {
         const repeating = Boolean(repeat.value);
         end.hidden = endDate.disabled = !repeating;
+        paycheck.update(repeating && currentKind === 'income');
         dateControl.firstElementChild.textContent = repeating ? 'First date' : 'Date';
         save.textContent = repeating ? 'Save schedule' : 'Save entry';
-      });
+      };
+
+      repeat.addEventListener('change', () => applyRepeat());
+      content[1].addEventListener('change', () => applyRepeat());
+      applyRepeat(kind);
     }
-    show(entry ? `Edit ${kind}` : 'Add entry', content, 'Save entry', async values => {
+
+    show(entry ? `Edit ${kind}` : asPaycheck ? 'Add paycheck' : 'Add entry', content, repeat?.value ? 'Save schedule' : 'Save entry', async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
       const frequency = values.get('repeat');
       const date = values.get('date');
       if (frequency) {
-        await actions.changeSchedule({ ...input, anchor: date, frequency, endsOn: values.get('endsOn') || null });
-        return 'Recurring schedule added.';
+        const paycheck = values.get('paycheck') === 'on';
+        await actions.changeSchedule({ ...input, anchor: date, frequency, endsOn: values.get('endsOn') || null, paycheck });
+
+        return paycheck ? 'Paycheck schedule added.' : 'Recurring schedule added.';
       }
       const ledger = await actions.saveEntry({ ...input, date });
       if (entry) return 'Changes saved.';
@@ -246,7 +271,10 @@ export function createEditor(notify) {
     const frequency = selection('frequency', frequencies, schedule.frequency);
     const timing = node('div', { className: 'timing-grid' }, anchor, field('Repeat', frequency));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, schedule.kind, true);
-    content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''));
+    const paycheck = paycheckField(schedule.paycheck ?? false);
+    content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''), paycheck.layout);
+    content[1].addEventListener('change', event => paycheck.update(event.target.value === 'income'));
+    paycheck.update(schedule.kind === 'income');
     content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
     }));
@@ -254,7 +282,7 @@ export function createEditor(notify) {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
         anchor: values.get('anchor'), frequency: values.get('frequency'),
-        endsOn: values.get('endsOn') || null, paused: schedule.paused
+        endsOn: values.get('endsOn') || null, paycheck: values.get('paycheck') === 'on', paused: schedule.paused
       });
       return 'Schedule saved.';
     }, {
@@ -267,5 +295,7 @@ export function createEditor(notify) {
     });
   }
 
-  return { editEntry, settle, skip, editSchedule };
+  const addPaycheck = () => editEntry(null, { paycheck: true });
+
+  return { editEntry, addPaycheck, settle, skip, editSchedule };
 }

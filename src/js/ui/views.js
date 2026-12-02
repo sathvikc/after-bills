@@ -15,14 +15,19 @@ function balanceMetric(label, amount, currency) {
     node('dt', { text: label }), node('dd', { text: formatMoney(amount, currency) }));
 }
 
-function paydayLink(view, today) {
+/** Payday comes from the paycheck schedule, so Home links to it or offers to add one. */
+function paydayLink(view, today, editor) {
+  if (!view.hasPayday) {
+    const add = button('', () => editor.addPaycheck(), { className: 'payday-link' });
+    add.append(icon('upcoming'), 'Add paycheck');
+
+    return add;
+  }
+
   const date = dateLabel(view.through, today);
-  return node('a', {
-    className: 'payday-link', href: '#settings',
-    'aria-label': view.hasPayday ? `Next payday ${date}. Open payday settings` : null
-  }, icon('upcoming'),
-  view.hasPayday ? node('span', { text: 'Next payday' }) : 'Set payday',
-  view.hasPayday ? node('time', { datetime: view.through, text: date }) : null);
+
+  return node('a', { className: 'payday-link', href: '#recurring', 'aria-label': `Next payday ${date}. Open recurring schedules` },
+    icon('upcoming'), node('span', { text: 'Next payday' }), node('time', { datetime: view.through, text: date }));
 }
 
 function balanceSummary(view, currency, today) {
@@ -84,7 +89,7 @@ export function createHomeView(editor) {
       if (view === previous) return;
       previous = view;
       const { currency } = ledger.settings;
-      summary.replaceChildren(paydayLink(view, today), balanceSummary(view, currency, today));
+      summary.replaceChildren(paydayLink(view, today, editor), balanceSummary(view, currency, today));
       upcoming.replaceChildren(previewBills(view, currency, today));
       const recent = view.history.slice(0, 3);
       if (activity.contains(document.activeElement)) activityLink.focus({ preventScroll: true });
@@ -134,7 +139,7 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
   const dates = schedule.endsOn
     ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
-  const detail = [frequency, categoryDetail(schedule), dates].filter(Boolean).join(' · ');
+  const detail = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), dates].filter(Boolean).join(' · ');
   return node('li', { className: 'item-row schedule-row' },
     node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
     node('div', { className: 'item-label' },

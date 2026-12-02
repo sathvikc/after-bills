@@ -57,6 +57,22 @@ export function scheduledEntries(ledger, through) {
   return [...ledger.entries, ...generated];
 }
 
+/** The first paycheck date after `after`, from active paycheck schedules, or null without one. */
+export function nextPaycheck(ledger, after) {
+  const from = addDays(after, 1);
+  let next = null;
+
+  for (const schedule of ledger.schedules) {
+    const period = schedule.periods.at(-1);
+    if (schedule.paused || !period?.paycheck || period.until !== null) continue;
+
+    const date = occurrenceDates({ ...period, from: laterDate(period.from, from) }).next().value;
+    if (date && (!next || date < next)) next = date;
+  }
+
+  return next;
+}
+
 export function findEntry(ledger, id) {
   const stored = ledger.entries.find(entry => entry.id === id);
   if (stored) return stored;

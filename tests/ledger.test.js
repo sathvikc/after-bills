@@ -15,18 +15,20 @@ function add(ledger, id, amount, date, kind = 'expense') {
 
 test('cash carries income, reserves bills through payday inclusive, and exposes a shortfall', () => {
   let ledger = emptyLedger();
-  ledger.settings = { ...ledger.settings, openingBalance: 500, payday: '2026-01-15' };
+  ledger.settings = { ...ledger.settings, openingBalance: 500 };
+  ledger = changeSchedule(ledger, {
+    id: 'pay', kind: 'income', amount: 4000, description: '', category: '', anchor: '2026-01-15', frequency: 'monthly', paycheck: true, expectedVersion: null
+  }, today);
   ledger = add(ledger, 'salary', 500, today, 'income');
   ledger = add(ledger, 'coffee', 200, '2026-01-09');
   ledger = add(ledger, 'overdue-tomorrow', 600, '2026-01-11');
   ledger = add(ledger, 'on-payday', 500, '2026-01-15');
   ledger = add(ledger, 'later', 900, '2026-01-16');
-  ledger = add(ledger, 'expected-salary', 4000, '2026-01-15', 'income');
   const later = deriveLedger(ledger, '2026-01-12');
   assert.equal(later.cash, 800n);
   assert.equal(later.reserved, 1100n);
   assert.equal(later.available, -300n);
-  assert.deepEqual(later.pending.map(entry => entry.id), ['overdue-tomorrow', 'expected-salary', 'on-payday', 'later']);
+  assert.deepEqual(later.pending.filter(entry => !entry.seriesId).map(entry => entry.id), ['overdue-tomorrow', 'on-payday', 'later']);
   assert.equal(deriveLedger(ledger, '2026-01-16').through, '2026-02-15');
 });
 

@@ -1,12 +1,12 @@
 import { addDays, isDate, laterDate } from './dates.js';
 import { entryDetails, requireValid, settingsDetails, validId } from './records.js';
-import { findEntry, scheduledEntries } from './recurrence.js';
+import { findEntry, nextPaycheck, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
-import { nextPayday } from './payday.js';
 
-/** On payday, the money received covers bills through the following payday. */
-export function reservationWindow(settings, today) {
-  const payday = nextPayday(settings.payday, settings.paydayCadence ?? 'once', addDays(today, 1));
+/** Bills are reserved through the next paycheck after today, so payday itself covers the following cycle. */
+export function reservationWindow(ledger, today) {
+  const payday = nextPaycheck(ledger, today);
+
   return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
 }
 
@@ -21,7 +21,7 @@ export function calculateBalances(ledger, entries, through) {
 }
 
 export function deriveLedger(ledger, today) {
-  const window = reservationWindow(ledger.settings, today);
+  const window = reservationWindow(ledger, today);
   const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)));
   const pending = entries.filter(entry => entry.status === 'pending')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -107,9 +107,7 @@ export function changeSettings(ledger, input, expected) {
   const current = settingsDetails(ledger.settings);
   const changed = Object.keys(settings).filter(key => settings[key] !== baseline[key]);
   if (!changed.length) return ledger;
-  const paydayKeys = ['payday', 'paydayCadence'];
-  const guarded = paydayKeys.some(key => changed.includes(key)) ? [...changed, ...paydayKeys] : changed;
-  requireValid(guarded.every(key => current[key] === baseline[key]), 'These settings changed in another tab. Reopen them and try again.');
+  requireValid(changed.every(key => current[key] === baseline[key]), 'These settings changed in another tab. Reopen them and try again.');
   if (changed.includes('openingBalance')) {
     requireValid(ledger.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
   }

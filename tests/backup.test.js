@@ -14,7 +14,7 @@ function withEntry(ledger, id, amount) {
 test('a backup round-trips exact data including recurrence exceptions', () => {
   const today = '2026-04-01';
   let source = withEntry(emptyLedger(), 'expense', 499);
-  source.settings = { currency: 'CAD', openingBalance: 145, payday: '2026-04-15', theme: 'dark' };
+  source.settings = { currency: 'CAD', openingBalance: 145, theme: 'dark' };
   source = changeSchedule(source, {
     id: 'water', expectedVersion: null, kind: 'expense', amount: 1600,
     description: 'Water', category: 'Utilities', anchor: today, frequency: 'monthly'
@@ -40,7 +40,7 @@ test('merge keeps local collisions, adds new records and is idempotent', () => {
 test('malformed records, unsupported formats and duplicate identifiers reject the whole file', () => {
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 4 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 5 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
   assert.throws(() => parseBackup(JSON.stringify(source)), /positive amount/);
   source.ledger.entries[1] = source.ledger.entries[0];

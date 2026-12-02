@@ -83,6 +83,10 @@
 .home-summary { display: grid; min-width: 0; }
 .payday-link {
   display: inline-flex;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   justify-self: end;
   align-items: center;
   gap: .38rem;
@@ -91,6 +95,7 @@
   border-radius: .45rem;
   color: var(--muted);
   font-size: .84rem;
+  font-weight: 650;
   text-decoration: none;
 }
 .payday-link .icon { width: .95rem; height: .95rem; color: var(--accent); }

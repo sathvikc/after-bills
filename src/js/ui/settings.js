@@ -1,5 +1,4 @@
 import { currencies, moneyInput, parseMoney } from '../domain/money.js';
-import { paydayCadences } from '../domain/payday.js';
 import { settingsDetails } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions } from '../state/store.js';
@@ -22,40 +21,6 @@ function saveForm(content, submitLabel, success, notify, submit) {
     }
   });
   return form;
-}
-
-function paydayForm(expected, notify) {
-  const cadence = selection('paydayCadence', [['unset', 'No schedule'], ...paydayCadences],
-    expected.payday ? expected.paydayCadence : 'unset');
-  const payday = node('input', {
-    name: 'payday', type: 'date', value: expected.payday ?? '', min: '0001-01-01', max: '9999-12-31'
-  });
-  const hint = node('p', { className: 'muted payday-hint' });
-  const date = field('Payday', payday);
-  cadence.setAttribute('aria-describedby', 'payday-hint');
-  payday.setAttribute('aria-describedby', 'payday-hint');
-  hint.id = 'payday-hint';
-
-  function update() {
-    const mode = cadence.value;
-    date.hidden = payday.disabled = mode === 'unset';
-    payday.required = !payday.disabled;
-    date.firstElementChild.textContent = mode === 'once' ? 'Next payday' : 'A date you get paid';
-    const notes = {
-      unset: 'Bills are reserved through the next 30 days.',
-      once: 'Bills are reserved through this date. From that day, the window returns to 30 days.',
-      monthly: 'The day you choose repeats each month. Shorter months use their last day.'
-    };
-    hint.textContent = notes[mode] ?? 'Choose a recent or upcoming payday to anchor the schedule.';
-  }
-
-  cadence.addEventListener('change', update);
-  update();
-  const controls = node('div', { className: 'form-grid' }, field('How often are you paid?', cadence), date);
-  return saveForm([controls, hint], 'Save payday', 'Payday saved.', notify, () => actions.changeSettings({
-    ...expected, payday: payday.disabled ? null : payday.value,
-    paydayCadence: payday.disabled ? 'once' : cadence.value
-  }, expected));
 }
 
 function ledgerForm(expected, notify, locked) {
@@ -161,19 +126,17 @@ function financialPanel(title, symbol, makeForm, notify) {
 }
 
 export function settingsView(notify) {
-  const payday = financialPanel('Payday schedule', 'upcoming', paydayForm, notify);
   const account = financialPanel('Ledger balance', 'wallet', ledgerForm, notify);
   const theme = appearance(notify);
-  const layout = node('div', { className: 'stack settings-view' }, payday.layout, account.layout,
+  const layout = node('div', { className: 'stack settings-view' }, account.layout,
     theme.layout, panel('Backups', backups(notify), { symbol: 'archive' }),
     node('p', { className: 'muted app-version', text: `After Bills v${APP_VERSION}` }));
   return {
     layout,
     update(ledger) {
       const settings = settingsDetails(ledger.settings);
-      const { openingBalance, currency, payday: anchor, paydayCadence } = settings;
+      const { openingBalance, currency } = settings;
       const locked = ledger.entries.length > 0 || ledger.schedules.length > 0 || openingBalance !== 0;
-      payday.update(JSON.stringify([anchor, paydayCadence]), settings);
       account.update(JSON.stringify([currency, openingBalance, locked]), settings, locked);
       theme.update(settings);
     }
