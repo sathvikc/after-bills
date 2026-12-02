@@ -66,7 +66,7 @@ export function createEditor(notify) {
   const save = document.querySelector('#save-editor');
   const close = document.querySelector('#close-editor');
   const cancel = document.querySelector('#cancel-editor');
-  const remove = document.querySelector('#delete-editor');
+  const remove = document.querySelector('#remove-editor');
   let submit, onRemove;
   let busy = false;
 
@@ -78,13 +78,15 @@ export function createEditor(notify) {
     if (busy) event.preventDefault();
   });
 
+  /** `removal` fills the sheet's left action, used to delete or skip the record being edited. */
   function show(label, content, action, onSubmit, { destructive = false, removal } = {}) {
     title.textContent = label;
     fields.replaceChildren(...content);
     save.textContent = action;
     save.classList.toggle('destructive', destructive);
     remove.hidden = !removal;
-    onRemove = removal;
+    remove.textContent = removal?.label ?? '';
+    onRemove = removal?.run;
     error.hidden = true;
     submit = onSubmit;
     if (destructive) cancel.setAttribute('autofocus', '');
@@ -136,6 +138,7 @@ export function createEditor(notify) {
     const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
+    if (entry?.seriesId) content.push(scheduleNote(entry));
     if (repeat) {
       const end = scheduleEndField(dateControl);
       const endDate = end.querySelector('input');
@@ -161,11 +164,32 @@ export function createEditor(notify) {
       const saved = ledger.entries.find(item => item.id === id);
       if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
       return input.kind === 'income' ? 'Income added.' : 'Expense added.';
-    }, {
-      removal: entry && !entry.seriesId ? () => confirmDelete(`Delete ${kind}?`,
-        `Delete ${entryName(entry)}? This cannot be undone.`, kind === 'income' ? 'Income deleted.' : 'Expense deleted.',
-        () => actions.deleteEntry({ id: entry.id, expectedVersion: entry.version })) : undefined
-    });
+    }, { removal: entry ? entryRemoval(entry) : undefined });
+  }
+
+  /** A one-time entry can be deleted. A recurring occurrence can only be skipped while it is unpaid. */
+  function entryRemoval(entry) {
+    if (entry.seriesId) {
+      return entry.status === 'pending' ? { label: 'Skip date', run: () => skip(entry) } : undefined;
+    }
+
+    const kind = entry.kind === 'income' ? 'Income' : 'Expense';
+
+    return {
+      label: 'Delete',
+      run: () => confirmDelete(`Delete ${kind.toLowerCase()}?`, `Delete ${entryName(entry)}? This cannot be undone.`,
+        `${kind} deleted.`, () => actions.deleteEntry({ id: entry.id, expectedVersion: entry.version }))
+    };
+  }
+
+  function scheduleNote(entry) {
+    const schedule = data.ledger.schedules.find(item => item.id === entry.seriesId);
+    const name = schedule ? entryName(schedule) : 'a recurring';
+    const text = entry.status === 'pending'
+      ? `Part of the ${name} schedule. Changes here apply to this date only. Skip the date to leave it out, or edit the schedule under Recurring.`
+      : `Recorded from the ${name} schedule.`;
+
+    return node('p', { className: 'muted', text });
   }
 
   /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
@@ -234,9 +258,12 @@ export function createEditor(notify) {
       });
       return 'Schedule saved.';
     }, {
-      removal: () => confirmDelete('Delete schedule?',
-        `Delete the ${entryName(schedule)} schedule? Unpaid occurrences are removed. Recorded payments stay in Activity. This cannot be undone.`, 'Schedule deleted.',
-        () => actions.deleteSchedule({ id: schedule.id, expectedVersion: schedule.version }))
+      removal: {
+        label: 'Delete',
+        run: () => confirmDelete('Delete schedule?',
+          `Delete the ${entryName(schedule)} schedule? Unpaid occurrences are removed. Recorded payments stay in Activity. This cannot be undone.`,
+          'Schedule deleted.', () => actions.deleteSchedule({ id: schedule.id, expectedVersion: schedule.version }))
+      }
     });
   }
 
