@@ -123,7 +123,7 @@ function monthGroup({ month, spent, received, entries }, context) {
   ].filter(Boolean).join(' · ');
 
   return node('section', { className: 'ledger-group' },
-    node('h3', { className: 'month-heading' },
+    node('h2', { className: 'month-heading' },
       node('span', { text: monthLabel.format(new Date(`${month}-01`)) }),
       node('span', { className: 'month-totals', text: totals })),
     entryRows(entries, context));
@@ -175,7 +175,7 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
       return [
         items.length,
         ...groups.filter(([, entries]) => entries.length).map(([title, entries]) =>
-          node('section', { className: 'ledger-group' }, node('h3', { text: title }),
+          node('section', { className: 'ledger-group' }, node('h2', { text: title }),
             entryRows(entries, { ...context, scheduled: true }))),
         !items.length ? emptyState('upcoming', 'Nothing upcoming', 'Entries with future dates appear here.') : null
       ];

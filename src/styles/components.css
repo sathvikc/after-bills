@@ -196,8 +196,10 @@
 .filter-button { color: var(--muted); background: var(--subtle); font-size: .82rem; }
 .filter-button:hover { color: var(--ink); border-color: var(--line); }
 .filter-button[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--focus); }
-.ledger-group > h3 {
+.ledger-group > h2 {
   margin: 0;
+  letter-spacing: normal;
+  line-height: 1.5;
   padding: .56rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
   background: var(--subtle);
@@ -292,7 +294,7 @@
   .panel-body, .preview-row { padding: .75rem; }
   .ledger-tools { padding: .75rem; }
   .ledger-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .29rem; }
-  .ledger-group > h3 { padding-inline: .75rem; }
+  .ledger-group > h2 { padding-inline: .75rem; }
   .filter-button { padding-inline: .67rem; }
   .item-row, .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
   .item-row { grid-template-columns: auto minmax(0, 1fr) auto; }

@@ -15,7 +15,7 @@
 .sheet::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }
 .sheet form { padding: 1.1rem 1.15rem 0; display: grid; gap: .82rem; }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.sheet-header h1 { font-size: 1.42rem; }
+.sheet-header h2 { font-size: 1.42rem; }
 .sheet-actions {
   position: sticky;
   bottom: 0;
