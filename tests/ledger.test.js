@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
-import { changeSettings, deleteEntry, deriveLedger, saveEntry, settleEntry } from '../src/js/domain/ledger.js';
+import { changeSettings, deleteEntry, deriveLedger, saveEntry, settleEntry, undoSettle } from '../src/js/domain/ledger.js';
 import { formatMoney, moneyInput, parseMoney } from '../src/js/domain/money.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
@@ -137,4 +137,35 @@ test('deleting a schedule removes unpaid occurrences and keeps recorded payments
   assert.equal(view.pending.length, 0);
   assert.doesNotThrow(() => parseBackup(exportBackup(ledger)));
   assert.equal(deleteSchedule(ledger, { id: 'gym', expectedVersion: schedule.version }), ledger);
+});
+
+test('undoing a payment restores the bill exactly as it was before it was settled', () => {
+  let ledger = emptyLedger();
+  ledger.settings = { ...ledger.settings, openingBalance: 1000 };
+  ledger = { ...changeSchedule(ledger, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-12', frequency: 'weekly', expectedVersion: null }, today), revision: 1 };
+  ledger = { ...add(ledger, 'phone', 30, '2026-01-14'), revision: 2 };
+  const edited = findEntry(ledger, 'r:gym:2026-01-19');
+  ledger = { ...saveEntry(ledger, { ...edited, expectedVersion: edited.version, amount: 70 }, today), revision: 3 };
+  const before = deriveLedger(ledger, today);
+  for (const id of ['r:gym:2026-01-12', 'phone', 'r:gym:2026-01-19']) {
+    const previous = findEntry(ledger, id);
+    const stored = ledger.entries.some(entry => entry.id === id);
+    const paid = { ...settleEntry(ledger, { id, expectedVersion: previous.version, amount: previous.amount, date: today }, today), revision: ledger.revision + 1 };
+    const posted = findEntry(paid, id);
+    assert.equal(posted.status, 'posted');
+    const undone = { ...undoSettle(paid, { id, expectedVersion: posted.version, previous, stored }), revision: paid.revision + 1 };
+    const after = deriveLedger(undone, today);
+    assert.deepEqual([after.cash, after.reserved], [before.cash, before.reserved]);
+    assert.deepEqual({ ...findEntry(undone, id), version: 0 }, { ...previous, version: 0 });
+    assert.equal(undoSettle(undone, { id, expectedVersion: posted.version, previous, stored }), undone);
+  }
+});
+
+test('undoing a payment refuses a payment that changed in another tab', () => {
+  let ledger = { ...add(emptyLedger(), 'phone', 30, '2026-01-14'), revision: 1 };
+  const previous = findEntry(ledger, 'phone');
+  ledger = { ...settleEntry(ledger, { id: 'phone', expectedVersion: previous.version, amount: 30, date: today }, today), revision: 2 };
+  const posted = findEntry(ledger, 'phone');
+  ledger = { ...saveEntry(ledger, { ...posted, expectedVersion: posted.version, amount: 35, date: today }, today), revision: 3 };
+  assert.throws(() => undoSettle(ledger, { id: 'phone', expectedVersion: posted.version, previous, stored: true }), /changed in another tab/);
 });

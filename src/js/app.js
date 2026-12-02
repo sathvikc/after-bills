@@ -9,7 +9,9 @@ void refresh();
 function offerUpdate(registration) {
   const offer = () => {
     if (registration.waiting && navigator.serviceWorker.controller) {
-      notify('A new version is ready.', { actionLabel: 'Reload', run: () => registration.waiting?.postMessage('activate-update') });
+      notify('A new version is ready.', {
+        persistent: true, actions: [{ label: 'Reload', run: () => registration.waiting?.postMessage('activate-update') }]
+      });
     }
   };
   offer();

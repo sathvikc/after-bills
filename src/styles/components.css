@@ -304,6 +304,7 @@
   inset: auto max(1rem, env(safe-area-inset-right, 0px)) calc(4.9rem + env(safe-area-inset-bottom, 0px)) auto;
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .6rem;
   width: max-content;
@@ -315,7 +316,7 @@
   color: var(--ink);
   box-shadow: 0 8px 24px #071d1633;
 }
-.toast p { font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
+.toast p { flex: 1 1 0; min-width: 8rem; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
 .toast-symbol {
   display: grid;
   flex: none;
@@ -329,7 +330,7 @@
 .toast-symbol .icon { width: 1rem; height: 1rem; }
 .toast-error .toast-symbol { background: var(--danger-bg); color: var(--danger); }
 .toast .icon-button { flex: none; margin-left: .2rem; }
-.toast #toast-action { flex: none; }
+.toast-actions { order: 1; display: flex; flex-basis: 100%; justify-content: flex-end; gap: .3rem; }
 
 @media (max-width: 640px) {
   .toast { bottom: calc(var(--dock-height) + 4.4rem); }

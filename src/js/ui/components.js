@@ -114,7 +114,7 @@ export function entryRows(entries, { currency, today, editor, scheduled = false 
     const tile = node('span', { className: `tile item-icon ${income ? 'income' : 'expense'}` }, icon(entry.kind));
     const edit = button('Edit', () => editor.editEntry(entry), { className: 'ghost small' });
     edit.setAttribute('aria-label', `Edit ${name}`);
-    const settle = button(income ? 'Mark received' : 'Mark paid', () => editor.settle(entry), { className: 'secondary small' });
+    const settle = button(income ? 'Mark received' : 'Mark paid', event => editor.settle(entry, event.currentTarget), { className: 'secondary small' });
     const skip = entry.seriesId
       ? button('Skip', () => editor.skip(entry), { className: 'ghost small' })
       : null;

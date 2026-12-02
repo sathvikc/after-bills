@@ -74,6 +74,16 @@ export function settleEntry(ledger, { id, expectedVersion, amount, date }, today
   return replaceEntry(ledger, { ...entry, status: 'posted', amount, settledOn: date });
 }
 
+/** Put back the pending bill a payment replaced. A committed retry returns the same ledger. */
+export function undoSettle(ledger, { id, expectedVersion, previous, stored }) {
+  const entry = ledger.entries.find(item => item.id === id);
+  if (entry?.status === 'pending' || (!entry && !stored)) return ledger;
+  checkVersion(entry, expectedVersion);
+  requireValid(entry.status === 'posted' && previous?.id === id && previous.status === 'pending', 'This payment can no longer be undone.');
+  if (stored) return replaceEntry(ledger, previous);
+  return { ...ledger, entries: ledger.entries.filter(item => item.id !== id) };
+}
+
 export function skipEntry(ledger, { id, expectedVersion }) {
   const entry = findEntry(ledger, id);
   if (entry?.status === 'skipped') return ledger;

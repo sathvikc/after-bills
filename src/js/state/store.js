@@ -1,7 +1,7 @@
 import { state } from 'lume-js';
 import { exportBackup, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
-import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry } from '../domain/ledger.js';
+import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -68,6 +68,7 @@ export const actions = {
   saveEntry: input => currencyWrite(input, saveEntry),
   settleEntry: input => currencyWrite(input, settleEntry),
   skipEntry: input => write(ledger => skipEntry(ledger, input)),
+  undoSettle: input => write(ledger => undoSettle(ledger, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
   deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
   deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),

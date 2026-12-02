@@ -125,7 +125,7 @@ export function createEditor(notify) {
     }
   });
 
-  function editEntry(entry = null) {
+  function editEntry(entry = null, { focusAmount = false } = {}) {
     const today = localToday();
     const currency = data.ledger.settings.currency;
     const id = entry?.id ?? crypto.randomUUID();
@@ -135,7 +135,7 @@ export function createEditor(notify) {
     const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
     const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
-    const content = detailFields(entry, amountField(currency, entry?.amount), timing, kind, !entry);
+    const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
     if (repeat) {
       const end = scheduleEndField(dateControl);
       const endDate = end.querySelector('input');
@@ -168,22 +168,43 @@ export function createEditor(notify) {
     });
   }
 
-  function settle(entry) {
-    const today = localToday();
+  /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
+  async function settle(entry, control) {
     const currency = data.ledger.settings.currency;
-    const expense = entry.kind === 'expense';
-    const label = expense ? 'Mark paid' : 'Mark received';
-    show(label, [
-      node('p', { className: 'muted', text: entryName(entry) }),
-      amountField(currency, entry.amount, true),
-      dateField('date', expense ? 'Payment date' : 'Receipt date', today, { latest: today })
-    ], label, async values => {
-      await actions.settleEntry({
-        id: entry.id, expectedVersion: entry.version, currency,
-        amount: parseMoney(values.get('amount'), currency), date: values.get('date')
+    const stored = data.ledger.entries.some(item => item.id === entry.id);
+    const name = entryName(entry);
+    if (control) control.disabled = true;
+    try {
+      const ledger = await actions.settleEntry({
+        id: entry.id, expectedVersion: entry.version, currency, amount: entry.amount, date: localToday()
       });
-      return expense ? 'Payment recorded.' : 'Income received.';
-    });
+      const posted = ledger.entries.find(item => item.id === entry.id);
+      notify(entry.kind === 'expense' ? `${name} marked paid.` : `${name} marked received.`, {
+        actions: [
+          { label: 'Undo', run: () => undoSettle(posted, entry, stored) },
+          { label: 'Change amount', run: () => editRecorded(posted) }
+        ]
+      });
+    } catch (failure) {
+      notify(failure.message, { error: true });
+    } finally {
+      if (control) control.disabled = false;
+    }
+  }
+
+  async function undoSettle(posted, previous, stored) {
+    try {
+      await actions.undoSettle({ id: posted.id, expectedVersion: posted.version, previous, stored });
+      notify(previous.kind === 'expense' ? 'Payment undone.' : 'Receipt undone.');
+    } catch (failure) {
+      notify(failure.message, { error: true });
+    }
+  }
+
+  function editRecorded(posted) {
+    const current = data.ledger?.entries.find(item => item.id === posted.id);
+    if (current?.status === 'posted') editEntry(current, { focusAmount: true });
+    else notify('This payment is no longer recorded.', { error: true });
   }
 
   function skip(entry) {
