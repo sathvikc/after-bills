@@ -67,6 +67,8 @@
 }
 .hero-amount.shortfall { color: #ffd1bd; }
 .balance-caption { color: #d0e3d6; font-size: .94rem; }
+.shortfall-note { margin-top: .45rem; color: #ffd1bd; font-size: .88rem; font-weight: 650; }
+.shortfall-note a { color: inherit; text-underline-offset: .2em; }
 .quiet-link {
   display: inline-flex;
   align-items: center;

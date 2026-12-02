@@ -30,13 +30,26 @@ function paydayLink(view, today, editor) {
     icon('upcoming'), node('span', { text: 'Next payday' }), node('time', { datetime: view.through, text: date }));
 }
 
+/** Say how short the cash is, how many bills cause it, and where to review them. */
+function shortfallNote(view, currency, today) {
+  const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
+  const count = bills === 1 ? '1 bill is due' : `${bills} bills are due`;
+
+  return node('p', { className: 'shortfall-note' },
+    `Short ${formatMoney(-view.available, currency)} before ${dateLabel(view.through, today)}. ${count}. `,
+    node('a', { href: '#upcoming', text: 'Review bills' }));
+}
+
 function balanceSummary(view, currency, today) {
   const cutoff = dateLabel(view.through, today);
+  const short = view.available < 0n;
+
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-      node('p', { className: `hero-amount${view.available < 0n ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-      node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` })),
+      node('p', { className: `hero-amount${short ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
+      node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` }),
+      short ? shortfallNote(view, currency, today) : null),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', view.cash, currency),
       balanceMetric('Reserved for bills', view.reserved, currency)));
