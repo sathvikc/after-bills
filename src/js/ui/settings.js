@@ -1,8 +1,8 @@
-import { currencies, moneyInput, parseMoney } from '../domain/money.js';
+import { moneyInput, parseMoney } from '../domain/money.js';
 import { settingsDetails } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions } from '../state/store.js';
-import { button, field, node, panel, segmentedChoice, selection } from './components.js';
+import { button, field, node, panel, segmentedChoice } from './components.js';
 
 function saveForm(content, submitLabel, success, notify, submit) {
   const save = node('button', { className: 'button primary', type: 'submit', text: submitLabel });
@@ -27,25 +27,17 @@ function saveForm(content, submitLabel, success, notify, submit) {
   return form;
 }
 
-function ledgerForm(expected, notify, locked) {
-  const currency = selection('currency', [...new Set([...currencies, expected.currency])].sort().map(code => [code, code]),
-    expected.currency, { disabled: locked });
-
+/** The ledger stays in US dollars until currency becomes a setting again; the domain still supports others. */
+function ledgerForm(expected, notify) {
   const opening = node('input', {
     name: 'openingBalance', inputmode: 'decimal', value: moneyInput(expected.openingBalance, expected.currency),
     required: true, maxlength: 24
   });
 
-  currency.addEventListener('change', () => {
-    if (opening.value === moneyInput(expected.openingBalance, expected.currency)) opening.value = moneyInput(0, currency.value);
-  });
+  const balance = field(`Opening balance (${expected.currency})`, opening, 'Cash you started with, before the entries in this ledger.');
 
-  const controls = node('div', { className: 'form-grid' },
-    field('Currency', currency, locked ? 'Currency is fixed once amounts are recorded.' : 'One currency per ledger.'),
-    field('Opening balance', opening, 'Cash you started with, before the entries in this ledger.'));
-
-  return saveForm([controls], 'Save ledger', 'Ledger balance saved.', notify, () => actions.changeSettings({
-    ...expected, currency: currency.value, openingBalance: parseMoney(opening.value, currency.value, { signed: true })
+  return saveForm([balance], 'Save ledger', 'Ledger balance saved.', notify, () => actions.changeSettings({
+    ...expected, openingBalance: parseMoney(opening.value, expected.currency, { signed: true })
   }, expected));
 }
 
@@ -139,11 +131,11 @@ function financialPanel(title, symbol, makeForm, notify) {
 
   return {
     layout: panel(title, content, { symbol }),
-    update(key, settings, locked) {
+    update(key, settings) {
       if (key === previous) return;
 
       const focused = content.contains(document.activeElement) ? document.activeElement : null;
-      const form = makeForm(settings, notify, locked);
+      const form = makeForm(settings, notify);
 
       content.replaceChildren(form);
 
@@ -171,9 +163,8 @@ export function settingsView(notify) {
     update(ledger) {
       const settings = settingsDetails(ledger.settings);
       const { openingBalance, currency } = settings;
-      const locked = ledger.entries.length > 0 || ledger.schedules.length > 0 || openingBalance !== 0;
 
-      account.update(JSON.stringify([currency, openingBalance, locked]), settings, locked);
+      account.update(JSON.stringify([currency, openingBalance]), settings);
       theme.update(settings);
     }
   };
