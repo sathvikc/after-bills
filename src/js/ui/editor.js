@@ -4,10 +4,11 @@ import { categories, frequencies } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
-function amountField(currency, value) {
+/** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
+function amountField(currency, value, autofocus = value == null) {
   return field(`Amount (${currency})`, node('input', {
     name: 'amount', className: 'amount-input', inputmode: 'decimal', placeholder: moneyInput(0, currency),
-    maxlength: 24, required: true, autofocus: true, value: value == null ? '' : moneyInput(value, currency)
+    maxlength: 24, required: true, autofocus, value: value == null ? '' : moneyInput(value, currency)
   }));
 }
 
@@ -174,7 +175,7 @@ export function createEditor(notify) {
     const label = expense ? 'Mark paid' : 'Mark received';
     show(label, [
       node('p', { className: 'muted', text: entryName(entry) }),
-      amountField(currency, entry.amount),
+      amountField(currency, entry.amount, true),
       dateField('date', expense ? 'Payment date' : 'Receipt date', today, { latest: today })
     ], label, async values => {
       await actions.settleEntry({
