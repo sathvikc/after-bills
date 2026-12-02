@@ -297,6 +297,8 @@
   .filter-button { padding-inline: .52rem; }
 }
 
+.app-version { margin: 0; text-align: center; font-size: .8rem; }
+
 .toast {
   position: fixed;
   z-index: 5;

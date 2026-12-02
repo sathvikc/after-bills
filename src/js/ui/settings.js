@@ -1,6 +1,7 @@
 import { currencies, moneyInput, parseMoney } from '../domain/money.js';
 import { paydayCadences } from '../domain/payday.js';
 import { settingsDetails } from '../domain/records.js';
+import { APP_VERSION } from '../shell.js';
 import { actions } from '../state/store.js';
 import { button, field, node, panel, segmentedChoice, selection } from './components.js';
 
@@ -164,7 +165,8 @@ export function settingsView(notify) {
   const account = financialPanel('Ledger balance', 'wallet', ledgerForm, notify);
   const theme = appearance(notify);
   const layout = node('div', { className: 'stack settings-view' }, payday.layout, account.layout,
-    theme.layout, panel('Backups', backups(notify), { symbol: 'archive' }));
+    theme.layout, panel('Backups', backups(notify), { symbol: 'archive' }),
+    node('p', { className: 'muted app-version', text: `After Bills v${APP_VERSION}` }));
   return {
     layout,
     update(ledger) {
