@@ -1,7 +1,8 @@
 import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 
-export const categories = ['Housing', 'Utilities', 'Groceries', 'Transport', 'Health', 'Dining', 'Shopping', 'Installments (EMI)', 'Subscriptions', 'Other'];
+/** Offered as tag suggestions before the ledger has tags of its own. */
+export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utilities', 'Transport', 'Health', 'EMI', 'Subscriptions', 'Salary'];
 const themes = ['system', 'light', 'dark'];
 const kinds = ['expense', 'income'];
 
@@ -25,7 +26,7 @@ export function requireValid(condition, message) {
 }
 
 /** @typedef {{currency: string, openingBalance: number, theme: string}} Settings */
-/** @typedef {{kind: string, amount: number, description: string, category: string, tags: string[]}} EntryDetails */
+/** @typedef {{kind: string, amount: number, description: string, tags: string[]}} EntryDetails */
 /** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
 /** @typedef {EntryDetails & {anchor: string, frequency: string, endsOn: string|null, paycheck: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
@@ -73,7 +74,7 @@ export const tagKey = tag => tag.toLocaleLowerCase();
  * @param {unknown} value
  * @returns {string[]}
  */
-export function normalizeTags(value = []) {
+export function normalizeTags(value = [], { truncate = false } = {}) {
   requireValid(Array.isArray(value) && value.every(tag => typeof tag === 'string'), 'Enter tags as text.');
   const tags = new Map();
 
@@ -84,6 +85,8 @@ export function normalizeTags(value = []) {
 
     if (tag && !tags.has(tagKey(tag))) tags.set(tagKey(tag), tag);
   }
+
+  if (truncate) return [...tags.values()].slice(0, MAX_TAGS);
 
   requireValid(tags.size <= MAX_TAGS, `Use at most ${MAX_TAGS} tags.`);
 
@@ -122,7 +125,19 @@ export function matchTagSpelling(tags, known) {
 }
 
 /**
- * Validate the fields shared by entries and schedules.
+ * Categories became tags: a record saved with one carries it as its first tag ("Installments (EMI)"
+ * as "EMI"), keeping at most the tag limit. "Other" is dropped, since untagged entries are the other ones.
+ * @param {{category?: string, tags?: string[]}} value
+ * @returns {string[]}
+ */
+function tagsWithCategory({ category = '', tags = [] }) {
+  if (typeof category !== 'string' || !category || category === 'Other') return normalizeTags(tags);
+
+  return normalizeTags([category === 'Installments (EMI)' ? 'EMI' : category, ...tags], { truncate: true });
+}
+
+/**
+ * Validate the fields shared by entries and schedules. A legacy category is folded into the tags.
  * @param {any} value
  * @returns {EntryDetails}
  */
@@ -130,10 +145,37 @@ export function entryDetails(value) {
   requireValid(value && kinds.includes(value.kind), 'Choose Expense or Income.');
   requireValid(isMoney(value.amount), 'Enter a valid positive amount.');
   requireValid(typeof value.description === 'string' && value.description.length <= 120, 'Use at most 120 characters for the description.');
-  requireValid(value.category === '' || (value.kind === 'expense' && categories.includes(value.category)), 'Choose a valid expense category.');
-  const { kind, amount, category } = value;
+  const { kind, amount } = value;
 
-  return { kind, amount, description: value.description.trim(), category, tags: normalizeTags(value.tags) };
+  return { kind, amount, description: value.description.trim(), tags: tagsWithCategory(value) };
+}
+
+/**
+ * Move every stored category into tags, then spell each tag the way the ledger first spells it, so a
+ * former "Groceries" category and an existing "groceries" tag become one. A ledger without categories
+ * is returned unchanged.
+ * @param {Ledger} ledger
+ * @returns {Ledger}
+ */
+export function upgradeLedger(ledger) {
+  const legacy = record => record && Object.hasOwn(record, 'category');
+
+  if (!ledger.entries.some(legacy) && !ledger.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return ledger;
+
+  const fold = ({ category, ...record }) => ({ ...record, tags: tagsWithCategory({ category, tags: record.tags }) });
+  const folded = {
+    ...ledger,
+    entries: ledger.entries.map(fold),
+    schedules: ledger.schedules.map(schedule => ({ ...fold(schedule), periods: schedule.periods.map(fold) }))
+  };
+  const known = ledgerTags(folded);
+  const spell = record => ({ ...record, tags: matchTagSpelling(record.tags, known) });
+
+  return {
+    ...folded,
+    entries: folded.entries.map(spell),
+    schedules: folded.schedules.map(schedule => ({ ...spell(schedule), periods: schedule.periods.map(spell) }))
+  };
 }
 
 /**

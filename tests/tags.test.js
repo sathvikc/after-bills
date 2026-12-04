@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
 import { deriveLedger, saveEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger, ledgerTags, matchTagSpelling, normalizeTags } from '../src/js/domain/records.js';
+import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
-import { searchRecords } from '../src/js/state/view-state.js';
+import { entryName, searchRecords, tagDetail, UNTAGGED, withTag } from '../src/js/state/view-state.js';
 
 const today = '2026-04-01';
 
@@ -42,7 +42,7 @@ test('schedule occurrences carry the schedule tags and old records without tags 
 
   ledger = changeSchedule(ledger, {
     id: 'loan', expectedVersion: null, kind: 'expense', amount: 4500, description: 'Car EMI',
-    category: 'Installments (EMI)', anchor: today, frequency: 'monthly', tags: ['CAR', 'EMI']
+    anchor: today, frequency: 'monthly', tags: ['CAR', 'EMI']
   }, today);
 
   assert.deepEqual(findEntry(ledger, 'r:loan:2026-05-01').tags, ['Car', 'EMI']);
@@ -59,12 +59,12 @@ test('search matches tags', () => {
   assert.deepEqual(searchRecords(records, 'car').map(record => record.description), ['Fuel']);
 });
 
-test('format 5 backups round-trip tags, records saved before tags export, and format 4 imports with none', () => {
+test('backups round-trip tags, records saved before tags export, format 5 categories become tags and format 4 imports with none', () => {
   let ledger = add(emptyLedger(), 'fuel', ['Car']);
 
   ledger = changeSchedule(ledger, {
     id: 'loan', expectedVersion: null, kind: 'expense', amount: 4500, description: 'Car EMI',
-    category: 'Installments (EMI)', anchor: today, frequency: 'monthly', tags: ['Car', 'EMI']
+    anchor: today, frequency: 'monthly', tags: ['Car', 'EMI']
   }, today);
 
   const restored = mergeBackup(emptyLedger(), parseBackup(exportBackup(ledger)));
@@ -82,11 +82,56 @@ test('format 5 backups round-trip tags, records saved before tags export, and fo
 
   const json = JSON.parse(exportBackup(old));
 
-  assert.equal(json.version, 5);
+  assert.equal(json.version, 6);
   assert.deepEqual(mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].tags, []);
+
+  const v5 = JSON.parse(exportBackup(ledger));
+
+  v5.version = 5;
+  v5.ledger.entries[0].category = 'Transport';
+  assert.deepEqual(parseBackup(JSON.stringify(v5)).entries[0].tags, ['Transport', 'Car']);
 
   delete json.ledger.entries[0].tags;
   assert.throws(() => parseBackup(JSON.stringify(json)), /invalid records/);
   json.version = 4;
   assert.deepEqual(parseBackup(JSON.stringify(json)).entries[0].tags, []);
+});
+
+test('a category becomes the first tag, EMI by its short name, within the tag limit', () => {
+  const base = { kind: 'expense', amount: 100, description: '' };
+
+  assert.deepEqual(entryDetails({ ...base, category: 'Groceries', tags: ['Patel'] }), { ...base, tags: ['Groceries', 'Patel'] });
+  assert.deepEqual(entryDetails({ ...base, category: 'Installments (EMI)', tags: ['emi', 'Car'] }).tags, ['EMI', 'Car']);
+  assert.deepEqual(entryDetails({ ...base, category: '', tags: [] }).tags, []);
+  assert.equal(entryDetails({ ...base, category: 'Shopping', tags: Array.from({ length: 10 }, (_, index) => `t${index}`) }).tags.length, 10);
+  assert.deepEqual(entryDetails({ ...base, category: 'Other', tags: ['Patel'] }).tags, ['Patel']);
+});
+
+test('a stored ledger moves categories into tags, in one spelling, and an upgraded one is left alone', () => {
+  const entry = (id, category, tags) => ({ id, kind: 'expense', amount: 100, description: '', category, tags, date: today, status: 'posted', settledOn: today, seriesId: null, occurrenceOn: null, version: 1 });
+  const period = { kind: 'expense', amount: 50, description: 'Netflix', category: 'Subscriptions', anchor: today, frequency: 'monthly', endsOn: null, paycheck: false, from: today, until: null, version: 1 };
+
+  const stored = {
+    ...emptyLedger(),
+    entries: [entry('a', 'Groceries', ['groceries', 'Patel']), entry('b', '', ['GROCERIES'])],
+    schedules: [{ ...period, id: 'tv', paused: false, periods: [period] }]
+  };
+
+  const upgraded = upgradeLedger(stored);
+
+  assert.deepEqual(upgraded.entries.map(item => [Object.hasOwn(item, 'category'), item.tags]), [[false, ['Groceries', 'Patel']], [false, ['Groceries']]]);
+  assert.deepEqual([upgraded.schedules[0].tags, upgraded.schedules[0].periods[0].tags], [['Subscriptions'], ['Subscriptions']]);
+  assert.equal(upgradeLedger(upgraded), upgraded);
+  assert.equal(findEntry(upgraded, 'r:tv:2026-05-01').tags[0], 'Subscriptions');
+});
+
+test('names fall back to the first tag, details skip it, and Untagged finds entries without tags', () => {
+  const plain = { kind: 'expense', description: '', tags: ['Groceries', 'Patel'] };
+
+  assert.equal(entryName(plain), 'Groceries');
+  assert.equal(tagDetail(plain), '#Patel');
+  assert.equal(tagDetail({ ...plain, description: 'Weekly shop' }), '#Groceries · #Patel');
+  assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Patel');
+  assert.equal(entryName({ kind: 'income', description: '', tags: [] }), 'Income');
+  assert.deepEqual(withTag([plain, { kind: 'expense', description: 'Cash', tags: [] }, { description: 'Old' }], UNTAGGED).map(entryName), ['Cash', 'Old']);
 });

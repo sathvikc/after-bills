@@ -3,7 +3,7 @@ import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, ledgerListing, nextPerSchedule } from './view-state.js';
+import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, UNTAGGED } from './view-state.js';
 
 const titles = { home: 'Home', ledger: 'Ledger', settings: 'Settings' };
 
@@ -80,13 +80,13 @@ function ledgerScreen() {
   if (!ledger || !view) return;
 
   const tags = ledgerTags(ledger);
-  const active = tags.find(item => tagKey(item) === tag);
+  const active = tag === UNTAGGED ? 'Untagged' : tags.find(item => tagKey(item) === tag);
   const listing = ledgerListing(ledger, view, { today, filter, search, kind, tag: active ? tag : '' });
   const filters = filterSummary({ filter, kind, tag: active ? tag : '', tagLabel: active ?? '' });
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
-    ui.tagOptions = [{ value: '', label: 'All tags' }, ...tags.map(item => ({ value: tagKey(item), label: `#${item}` }))];
+    ui.tagOptions = [{ value: '', label: 'All tags' }, ...tags.map(item => ({ value: tagKey(item), label: `#${item}` })), { value: UNTAGGED, label: 'Untagged' }];
     ui.noTags = !tags.length;
     ui.hasTags = tags.length > 0;
     ui.filterCount = filters.count ? String(filters.count) : '';

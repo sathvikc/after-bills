@@ -1,4 +1,4 @@
-import { emptyLedger } from '../domain/records.js';
+import { emptyLedger, upgradeLedger } from '../domain/records.js';
 
 const STORE = 'ledger';
 const KEY = 'current';
@@ -56,7 +56,8 @@ function transact(database, operation) {
     transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('The storage transaction was interrupted.'));
 
     request.onsuccess = () => {
-      const current = request.result ?? emptyLedger();
+      // Ledgers saved before categories became tags are upgraded on read and stored on the next write.
+      const current = upgradeLedger(request.result ?? emptyLedger());
 
       try {
         const next = operation ? operation(current) : current;

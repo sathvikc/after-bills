@@ -90,9 +90,9 @@ test('an installment reserves through its inclusive end date and a subscription 
     .filter(entry => entry.seriesId === installment.id).map(entry => entry.date),
   ['2024-01-31', '2024-02-29', '2024-03-31']);
 
-  assert.equal(findEntry(ledger, 'r:rent:2024-03-31').category, 'Installments (EMI)');
+  assert.deepEqual(findEntry(ledger, 'r:rent:2024-03-31').tags, ['EMI']);
   assert.equal(findEntry(ledger, 'r:rent:2024-04-30'), null);
-  assert.equal(findEntry(ledger, 'r:membership:2024-04-30').category, 'Subscriptions');
+  assert.deepEqual(findEntry(ledger, 'r:membership:2024-04-30').tags, ['Subscriptions']);
   assert.equal(deriveLedger(ledger, '2024-04-15').reserved, 700n);
   assert.throws(() => change(ledger, { ...installment, endsOn: '2024-01-01' }, today), /on or after the first date/);
 });
@@ -142,7 +142,7 @@ test('a new schedule can record its first date as paid, once, without a pending 
   const past = changeSchedule(emptyLedger(), { ...base, anchor: '2026-04-01', recordFirst: true }, '2026-04-10');
   const [first] = past.entries;
 
-  assert.deepEqual([first.id, first.status, first.settledOn, first.seriesId, first.tags], ['r:rent:2026-04-01', 'posted', '2026-04-01', 'rent', ['Home']]);
+  assert.deepEqual([first.id, first.status, first.settledOn, first.seriesId, first.tags], ['r:rent:2026-04-01', 'posted', '2026-04-01', 'rent', ['Housing', 'Home']]);
   assert.equal(deriveLedger(past, '2026-04-10').cash, -1500n);
   assert.equal(findEntry(past, 'r:rent:2026-05-01').status, 'pending');
 

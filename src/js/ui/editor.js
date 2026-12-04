@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { categories, frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, tagKey } from '../domain/records.js';
+import { frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
@@ -17,8 +17,8 @@ const handlers = [
  */
 const sheet = state({
   mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
-  removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
-  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
+  removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01',
+  descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
 });
@@ -57,28 +57,23 @@ function tagField() {
   return node('div', { className: 'tag-field' },
     node('label', { className: 'field' }, node('span', { text: 'Tags (optional)' }),
       node('input', {
-        className: 'tag-input', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Car, EMI',
+        className: 'tag-input', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Groceries, Patel',
         'data-bind': 'tagText', 'data-onkeydown': 'tagKeydown'
       }),
-      node('small', { className: 'muted', text: 'Group entries across categories, like Car or EMI. Enter or a comma adds a tag.' })),
+      node('small', { className: 'muted', text: 'Name the place, the kind of spending or both, like Groceries, Patel or Gas. Enter or a comma adds a tag.' })),
     node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' }),
     node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used', 'data-hidden': 'noSuggestions' }),
     node('input', { type: 'hidden', name: 'tags', 'data-bind': 'tagsJson' }));
 }
 
 function detailFields(record, amount, timing, changeKind) {
-  const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '', { 'data-disabled': 'notExpense' });
-  const categoryField = field('Category (optional)', category);
-
-  categoryField.setAttribute('data-hidden', 'notExpense');
-
   const type = changeKind
     ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], sheet.kind, { bind: 'kind' })
     : node('input', { type: 'hidden', name: 'kind', value: sheet.kind });
 
   return [amount, type, timing,
     field('Description (optional)', node('input', { name: 'description', maxlength: 120, value: record?.description ?? '', 'data-placeholder': 'descriptionHint' })),
-    categoryField, tagField()];
+    tagField()];
 }
 
 function details(values, currency) {
@@ -87,9 +82,16 @@ function details(values, currency) {
     amount: parseMoney(values.get('amount'), currency),
     kind: values.get('kind'),
     description: values.get('description'),
-    category: values.get('category') ?? '',
     tags: JSON.parse(values.get('tags') || '[]')
   };
+}
+
+/** Tags already in use, most used first, then starter suggestions not yet used. */
+function knownTags() {
+  const used = ledgerTags(data.ledger);
+  const keys = new Set(used.map(tagKey));
+
+  return [...used, ...starterTags.filter(tag => !keys.has(tagKey(tag)))];
 }
 
 /** Add tags to the sheet in the ledger's spelling; a limit error shows on the tag box. */
@@ -116,8 +118,7 @@ function deriveSheet() {
   const chosen = new Set(tags.map(tagKey));
   const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
 
-  sheet.notExpense = kind !== 'expense';
-  sheet.descriptionHint = kind === 'income' ? 'e.g. Salary' : 'e.g. Groceries';
+  sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.endHidden = !repeating;
   sheet.endMin = anchor || '0001-01-01';
   sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
@@ -258,7 +259,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, today: localToday(), known: ledgerTags(data.ledger), tags: [...(record?.tags ?? [])], tagText: ''
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: knownTags(), tags: [...(record?.tags ?? [])], tagText: ''
     });
   }
 

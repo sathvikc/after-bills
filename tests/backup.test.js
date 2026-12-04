@@ -47,7 +47,7 @@ test('malformed records, unsupported formats and duplicate identifiers reject th
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
 
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 6 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 7 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
   assert.throws(() => parseBackup(JSON.stringify(source)), /positive amount/);
   source.ledger.entries[1] = source.ledger.entries[0];

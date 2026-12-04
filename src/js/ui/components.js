@@ -1,9 +1,9 @@
 import { formatMoney } from '../domain/money.js';
-import { frequencies } from '../domain/records.js';
 import { actions, data, ui } from '../state/store.js';
-import { categoryDetail, dateLabel, entryName, tagDetail } from '../state/view-state.js';
+import { frequencies, tagKey } from '../domain/records.js';
+import { dateLabel, entryName, tagDetail } from '../state/view-state.js';
 
-export { categoryDetail, dateLabel, entryName, tagDetail };
+export { dateLabel, entryName, tagDetail };
 
 /**
  * Create an element. Text is assigned as text, never parsed as HTML.
@@ -51,16 +51,16 @@ const paths = {
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4',
   filter: 'M4 6h16M7 12h10m-7 6h4',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6m4-6v6',
-  Housing: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
-  Utilities: 'M13 2 4 14h7l-1 8 9-12h-7z',
-  Groceries: 'M3 4h2l2.4 11h10.2L20 8H6.2 M9 20h.01M17 20h.01',
-  Transport: 'M4 16v-4l2-5h12l2 5v4z M4 16v3m16-3v3 M7.5 12.5h.01M16.5 12.5h.01',
-  Health: 'M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-3 4.5 4.5 0 0 1 9 3c-2 4.6-9 9-9 9z',
-  Dining: 'M7 3v8m-3-8v5a3 3 0 0 0 6 0V3 M7 11v10 M17 3c-2 2-2 6 0 8v10',
-  Shopping: 'M5 8h14l-1 13H6z M9 8V6a3 3 0 0 1 6 0v2',
-  'Installments (EMI)': 'M3 6h18v12H3z M3 10h18 M7 15h4',
-  Subscriptions: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
-  Other: 'M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8m-8 4h8'
+  housing: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
+  utilities: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  groceries: 'M3 4h2l2.4 11h10.2L20 8H6.2 M9 20h.01M17 20h.01',
+  transport: 'M4 16v-4l2-5h12l2 5v4z M4 16v3m16-3v3 M7.5 12.5h.01M16.5 12.5h.01',
+  health: 'M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-3 4.5 4.5 0 0 1 9 3c-2 4.6-9 9-9 9z',
+  dining: 'M7 3v8m-3-8v5a3 3 0 0 0 6 0V3 M7 11v10 M17 3c-2 2-2 6 0 8v10',
+  shopping: 'M5 8h14l-1 13H6z M9 8V6a3 3 0 0 1 6 0v2',
+  loan: 'M3 6h18v12H3z M3 10h18 M7 15h4',
+  subscriptions: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
+  tag: 'M3 12V4h8l10 10-8 8z M7.5 7.5h.01'
 };
 
 /**
@@ -173,10 +173,27 @@ function currency() {
   return data.ledger.settings.currency;
 }
 
-/** A tinted circle with the category's icon, or the income or expense arrow without one. */
+/** Common tag names, in any case, that get their own icon; every other tag gets the generic tag icon. */
+const tagIcons = new Map(Object.entries({
+  housing: ['housing', 'home', 'rent', 'mortgage'],
+  utilities: ['utilities', 'electricity', 'power', 'water', 'internet', 'phone', 'mobile'],
+  groceries: ['groceries', 'grocery'],
+  transport: ['transport', 'car', 'gas', 'fuel', 'parking', 'uber', 'taxi'],
+  health: ['health', 'medical', 'pharmacy', 'doctor', 'insurance'],
+  dining: ['dining', 'food', 'restaurant', 'coffee', 'lunch', 'dinner'],
+  shopping: ['shopping', 'clothes', 'gifts'],
+  loan: ['emi', 'loan', 'credit card', 'card'],
+  subscriptions: ['subscriptions', 'subscription', 'streaming'],
+  wallet: ['salary', 'pay', 'paycheck', 'bonus', 'income']
+}).flatMap(([symbol, names]) => names.map(name => [name, symbol])));
+
+/** A tinted circle with the icon of the first tag that has one, the generic tag icon, or the income or expense arrow without tags. */
 function recordTile(tile, record) {
+  const tags = record.tags ?? [];
+  const known = tags.map(tag => tagIcons.get(tagKey(tag))).find(Boolean);
+
   tile.className = `tile round ${record.kind === 'income' ? 'income' : 'expense'}`;
-  tile.replaceChildren(icon(record.kind === 'expense' && record.category ? record.category : record.kind));
+  tile.replaceChildren(icon(known ?? (tags.length ? 'tag' : record.kind)));
 }
 
 function labelParts() {
@@ -212,7 +229,7 @@ export function recordRows(editor) {
       const { name, detail, tile, amount, date, edit } = element.parts;
       const income = record.kind === 'income';
       const when = dateLabel(record.settledOn, ui.today);
-      const text = [categoryDetail(record), tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
+      const text = [tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
       const money = `${income ? '+' : '-'}${formatMoney(record.amount, currency())}`;
 
       element.row = row;
@@ -258,7 +275,7 @@ export function pendingRows(editor) {
       element.row = row;
       recordTile(tile, record);
       name.textContent = title;
-      detail.textContent = [categoryDetail(record), tagDetail(record), dateLabel(record.date, today), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
+      detail.textContent = [tagDetail(record), dateLabel(record.date, today), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
       badge.className = 'badge overdue';
       badge.textContent = 'Overdue';
       badge.hidden = record.date >= today;
@@ -321,7 +338,7 @@ export function scheduleRows(editor, notify) {
       element.row = row;
       recordTile(tile, schedule);
       name.textContent = title;
-      detail.textContent = [frequency, categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
+      detail.textContent = [frequency, tagDetail(schedule), dates].filter(Boolean).join(' · ');
       badge.hidden = false;
       badge.textContent = status;
       badge.className = `badge${status === 'Active' ? ' active' : ''}`;

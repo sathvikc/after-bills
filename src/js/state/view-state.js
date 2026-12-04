@@ -1,6 +1,6 @@
 /**
  * Records whose text fields contain the query, ignoring case.
- * @template {{description?: string, category?: string, kind?: string, settledOn?: string|null, date?: string, anchor?: string}} T
+ * @template {{description?: string, kind?: string, settledOn?: string|null, date?: string, anchor?: string, tags?: string[]}} T
  * @param {T[]} records
  * @param {string} query
  * @returns {T[]}
@@ -9,7 +9,7 @@ export function searchRecords(records, query) {
   const search = query.trim().toLocaleLowerCase();
 
   return search ? records.filter(record => [
-    record.description, record.category, record.kind, record.settledOn, record.date, record.anchor, ...(record.tags ?? [])
+    record.description, record.kind, record.settledOn, record.date, record.anchor, ...(record.tags ?? [])
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
 }
 
@@ -50,40 +50,39 @@ export function dateLabel(date, today) {
 }
 
 /**
- * The description, then the category, then the type.
- * @param {{description: string, category: string, kind: string}} entry
+ * The description, then the first tag, then the type.
+ * @param {{description: string, kind: string, tags?: string[]}} entry
  * @returns {string}
  */
 export function entryName(entry) {
-  return entry.description || entry.category || (entry.kind === 'income' ? 'Income' : 'Expense');
+  return entry.description || entry.tags?.[0] || (entry.kind === 'income' ? 'Income' : 'Expense');
 }
 
 /**
- * The category, shown in the details only when it is not already the name.
- * @param {{description: string, category: string, kind: string}} entry
- * @returns {string}
- */
-export function categoryDetail(entry) {
-  return entry.category && entry.category !== entryName(entry) ? entry.category : '';
-}
-
-/**
- * Tags as "#Car #EMI", or an empty string without any.
- * @param {{tags?: string[]}} record
+ * Tags as "#Groceries · #Patel", leaving out a tag that already reads as the name.
+ * @param {{description: string, kind: string, tags?: string[]}} record
  * @returns {string}
  */
 export function tagDetail(record) {
-  return (record.tags ?? []).map(tag => `#${tag}`).join(' ');
+  const name = entryName(record).toLocaleLowerCase();
+
+  return (record.tags ?? []).filter(tag => tag.toLocaleLowerCase() !== name).map(tag => `#${tag}`).join(' · ');
 }
 
+/** The filter value for records without tags. Tags never start with "#", so it cannot clash with one. */
+export const UNTAGGED = '#untagged';
+
 /**
- * Records carrying the tag, matched by its case-insensitive key; all records without one.
+ * Records carrying the tag, matched by its case-insensitive key; with UNTAGGED, records without tags;
+ * all records without a tag.
  * @template {{tags?: string[]}} T
  * @param {T[]} records
  * @param {string} tag
  * @returns {T[]}
  */
 export function withTag(records, tag) {
+  if (tag === UNTAGGED) return records.filter(record => !record.tags?.length);
+
   return tag ? records.filter(record => (record.tags ?? []).some(item => item.toLocaleLowerCase() === tag)) : records;
 }
 
@@ -182,7 +181,7 @@ export function filterSummary({ filter, kind, tag, tagLabel }) {
   const parts = [
     filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
-    tag ? `#${tagLabel}` : ''
+    tag === UNTAGGED ? 'Untagged' : tag ? `#${tagLabel}` : ''
   ].filter(Boolean);
 
   return { count: parts.length, summary: parts.join(' · ') };

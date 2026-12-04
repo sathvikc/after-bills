@@ -77,7 +77,7 @@ test('backups round-trip the paycheck flag and older backups import without a pa
   const ledger = schedule(emptyLedger(), salary, '2026-01-01');
   const json = JSON.parse(exportBackup(ledger));
 
-  assert.equal(json.version, 5);
+  assert.equal(json.version, 6);
   assert.equal(json.ledger.settings.payday, undefined);
   assert.equal(mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].paycheck, true);
 
