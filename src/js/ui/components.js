@@ -300,7 +300,7 @@ export function scheduleRows(editor, notify) {
       element.row = row;
       tile.className = `tile ${schedule.kind === 'income' ? 'income' : 'expense'}`;
       name.textContent = title;
-      detail.textContent = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
+      detail.textContent = [frequency, categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
       badge.hidden = false;
       badge.textContent = status;
       badge.className = `badge${status === 'Active' ? ' active' : ''}`;

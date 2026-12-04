@@ -67,15 +67,18 @@ export function scheduledEntries(ledger, through) {
   return [...ledger.entries, ...generated];
 }
 
-/** The first paycheck date after `after`, from active paycheck schedules, or null without one. */
-export function nextPaycheck(ledger, after) {
+/**
+ * Payday: the first date after `after` of any active repeating income, or null without one. Income
+ * added one payment at a time does not set a payday.
+ */
+export function nextPayday(ledger, after) {
   const from = addDays(after, 1);
   let next = null;
 
   for (const schedule of ledger.schedules) {
     const period = schedule.periods.at(-1);
 
-    if (schedule.paused || !period?.paycheck || period.until !== null) continue;
+    if (schedule.paused || period?.kind !== 'income' || period.until !== null) continue;
 
     const date = occurrenceDates({ ...period, from: laterDate(period.from, from) }).next().value;
 

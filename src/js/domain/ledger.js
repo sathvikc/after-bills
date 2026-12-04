@@ -1,11 +1,11 @@
 import { addDays, isDate, laterDate } from './dates.js';
 import { entryDetails, ledgerTags, matchTagSpelling, requireValid, settingsDetails, validId } from './records.js';
-import { findEntry, nextPaycheck, scheduledEntries } from './recurrence.js';
+import { findEntry, nextPayday, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
-/** Bills are reserved through the next paycheck after today, so payday itself covers the following cycle. */
+/** Bills are reserved through the next payday after today, so payday itself covers the following cycle. */
 export function reservationWindow(ledger, today) {
-  const payday = nextPaycheck(ledger, today);
+  const payday = nextPayday(ledger, today);
 
   return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
 }

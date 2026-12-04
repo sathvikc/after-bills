@@ -30,9 +30,6 @@ function balanceSummary() {
     node('div', {},
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
       node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
-      node('p', { className: 'balance-caption', 'data-bind': 'caption' }),
-      node('p', { className: 'payday-hint', 'data-hidden': 'hintHidden' }, 'No payday set, so bills are reserved 30 days ahead. ',
-        node('button', { type: 'button', className: 'button payday-hint-action', 'data-onclick': 'addPaycheck', text: 'Add paycheck' })),
       node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
         node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
     node('dl', { className: 'balance-metrics' },
@@ -61,8 +58,8 @@ function setupCard() {
   return panel('Set up After Bills', node('ol', { className: 'setup-steps' },
     setupStep('cash', 'Enter the cash you have now',
       'The money in the account you spend from today. Leave out credit limits and pay you have not received.', cash),
-    setupStep('payday', 'Add your paycheck', 'A repeating income marked as your paycheck. Bills are then reserved until payday.',
-      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addPaycheck', text: 'Add paycheck' })),
+    setupStep('income', 'Add your income', 'Add your pay as repeating income so bills are reserved until payday, or add it each time you are paid.',
+      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addIncome', text: 'Add income' })),
     setupStep('bills', 'Add the bills you already owe',
       'Loan payments, subscriptions and card balances, on their due dates. Choose a repeat for the ones that come back.',
       node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addBill', text: 'Add a bill' }))
@@ -97,7 +94,7 @@ export function createHomeView(editor) {
     }));
 
   Object.assign(ui, {
-    addPaycheck: () => editor.addPaycheck(),
+    addIncome: () => editor.addIncome(),
     addBill: () => editor.editEntry(),
     hideSetup() {
       ui.setupHidden = true;

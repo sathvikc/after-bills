@@ -16,15 +16,15 @@ function schedule(ledger, input, today) {
   return { ...changeSchedule(ledger, { ...input, expectedVersion }, today), revision: ledger.revision + 1 };
 }
 
-test('without a paycheck schedule, bills are reserved for the next 30 days', () => {
+test('without repeating income, bills are reserved for the next 30 days', () => {
   assert.deepEqual(reservationWindow(emptyLedger(), '2026-01-10'), { through: '2026-02-09', hasPayday: false });
 
-  const sideIncome = schedule(emptyLedger(), { ...salary, paycheck: false }, '2026-01-10');
+  const rent = schedule(emptyLedger(), { ...salary, kind: 'expense', category: 'Housing', paycheck: false }, '2026-01-10');
 
-  assert.deepEqual(reservationWindow(sideIncome, '2026-01-10'), { through: '2026-02-09', hasPayday: false });
+  assert.deepEqual(reservationWindow(rent, '2026-01-10'), { through: '2026-02-09', hasPayday: false });
 });
 
-test('the next paycheck date ends the window, and on payday the window runs to the following one', () => {
+test('the next repeating income date ends the window, and on payday the window runs to the following one', () => {
   const ledger = schedule(emptyLedger(), salary, '2026-01-01');
 
   assert.deepEqual(reservationWindow(ledger, '2026-01-10'), { through: '2026-01-15', hasPayday: true });
@@ -40,7 +40,7 @@ test('the window ignores unreceived paychecks and uses the schedule dates after 
   assert.equal(view.through, '2026-03-15');
 });
 
-test('the earliest active paycheck wins, and paused, ended or unflagged schedules fall back', () => {
+test('the earliest active repeating income wins, with or without the old paycheck flag, and paused or ended ones fall back', () => {
   let ledger = schedule(emptyLedger(), salary, '2026-01-01');
 
   ledger = schedule(ledger, { ...salary, id: 'contract', anchor: '2026-01-05', frequency: 'biweekly' }, '2026-01-01');
@@ -54,9 +54,8 @@ test('the earliest active paycheck wins, and paused, ended or unflagged schedule
   ledger = schedule(ledger, { ...salary, endsOn: '2026-01-31' }, '2026-01-16');
   assert.deepEqual(reservationWindow(ledger, '2026-01-16'), { through: '2026-02-15', hasPayday: false });
 
-  ledger = schedule(emptyLedger(), salary, '2026-01-01');
-  ledger = schedule(ledger, { ...salary, paycheck: false }, '2026-01-20');
-  assert.deepEqual(reservationWindow(ledger, '2026-01-20'), { through: '2026-02-19', hasPayday: false });
+  ledger = schedule(emptyLedger(), { ...salary, paycheck: false }, '2026-01-01');
+  assert.deepEqual(reservationWindow(ledger, '2026-01-20'), { through: '2026-02-15', hasPayday: true });
 });
 
 test('only an income schedule can be a paycheck', () => {

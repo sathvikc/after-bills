@@ -44,6 +44,7 @@ function home() {
   const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
   const cashDone = ledger.settings.openingBalance !== 0;
   const billsDone = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
+  const incomeDone = ledger.schedules.some(item => item.kind === 'income') || ledger.entries.some(entry => entry.kind === 'income');
   const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record }));
   const upcoming = nextPerSchedule(view.pending, today).filter(entry => entry.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
 
@@ -51,22 +52,20 @@ function home() {
     ui.available = formatMoney(view.available, currency);
     ui.isShort = short;
     ui.notShort = !short;
-    ui.caption = view.hasPayday ? `After bills through payday, ${cutoff}` : `After bills due through ${cutoff}`;
     ui.cash = formatMoney(view.cash, currency);
     ui.reserved = formatMoney(view.reserved, currency);
     ui.shortfallText = short ? `Short ${formatMoney(-view.available, currency)} before ${cutoff}. ${bills === 1 ? '1 bill is due' : `${bills} bills are due`}. ` : '';
-    ui.hintHidden = view.hasPayday || !setupHidden;
     ui.recentRows = recent;
     ui.hasRecent = recent.length > 0;
     ui.billRows = upcoming;
     ui.hasBills = upcoming.length > 0;
     ui.cashDone = cashDone;
     ui.cashPending = !cashDone;
-    ui.paydayDone = view.hasPayday;
-    ui.paydayPending = !view.hasPayday;
+    ui.incomeDone = incomeDone;
+    ui.incomePending = !incomeDone;
     ui.billsDone = billsDone;
     ui.billsPending = !billsDone;
-    ui.noSetup = setupHidden || (cashDone && view.hasPayday && billsDone);
+    ui.noSetup = setupHidden || (cashDone && incomeDone && billsDone);
   });
 }
 

@@ -66,20 +66,6 @@
   overflow-wrap: anywhere;
 }
 .hero-amount.shortfall { color: var(--card-warning); }
-.balance-caption { color: var(--card-muted); font-size: .94rem; }
-.payday-hint { margin-top: .45rem; color: var(--card-muted); font-size: .86rem; }
-.button.payday-hint-action {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--card-heading);
-  font-size: inherit;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-  vertical-align: baseline;
-}
 .shortfall-note { margin-top: .45rem; color: var(--card-warning); font-size: .88rem; font-weight: 650; }
 .shortfall-note a { color: inherit; text-underline-offset: .2em; }
 .quiet-link {
@@ -298,8 +284,7 @@
   .balance-summary { gap: .78rem; padding: 1.05rem; border-radius: 1.05rem; }
   .balance-summary h2 { font-size: .92rem; }
   .hero-amount { font-size: clamp(2.85rem, 13.4vw, 4.35rem); }
-  .balance-caption { font-size: .88rem; }
-  .balance-metrics { padding-top: .7rem; }
+    .balance-metrics { padding-top: .7rem; }
   .balance-metric dt { font-size: .8rem; }
   .balance-metric + .balance-metric { padding-left: .7rem; }
   .panel { border-radius: .95rem; }

@@ -64,7 +64,7 @@ test('schedule edits preserve paid history and overdue bills, and pause/resume p
 });
 
 test('far-future schedules still expose their next occurrence', () => {
-  const ledger = change(emptyLedger(), { ...details, anchor: '2028-01-31', kind: 'income', category: '' }, '2026-01-01');
+  const ledger = change(emptyLedger(), { ...details, anchor: '2028-01-31' }, '2026-01-01');
 
   assert.deepEqual(deriveLedger(ledger, '2026-01-01').pending.map(entry => entry.date), ['2028-01-31']);
   assert.equal(deriveLedger(ledger, '2026-01-01').cash, 0n);

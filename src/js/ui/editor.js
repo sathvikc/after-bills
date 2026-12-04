@@ -4,7 +4,6 @@ import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { categories, frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, tagKey } from '../domain/records.js';
-import { nextPaycheck } from '../domain/recurrence.js';
 import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
@@ -19,7 +18,7 @@ const handlers = [
 const sheet = state({
   mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
   error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
-  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, paycheckHidden: true, today: '', firstHidden: true,
+  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
 });
@@ -48,14 +47,6 @@ function firstField() {
     node('input', { type: 'checkbox', name: 'recordFirst', checked: true, 'data-disabled': 'firstHidden' }),
     node('span', { 'data-bind': 'firstLabel' }),
     node('small', { className: 'muted', text: 'Records it in Activity now. Later dates stay in Upcoming.' }));
-}
-
-/** A paycheck schedule sets payday, so the option appears only for recurring income. */
-function paycheckField(checked) {
-  return node('label', { className: 'check-field', 'data-hidden': 'paycheckHidden' },
-    node('input', { type: 'checkbox', name: 'paycheck', checked, 'data-disabled': 'paycheckHidden' }),
-    node('span', { text: 'This is my paycheck' }),
-    node('small', { className: 'muted', text: 'Bills are reserved until its next date.' }));
 }
 
 /**
@@ -126,9 +117,8 @@ function deriveSheet() {
   const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
 
   sheet.notExpense = kind !== 'expense';
-  sheet.descriptionHint = kind === 'income' ? 'e.g. Paycheck' : 'e.g. Groceries';
+  sheet.descriptionHint = kind === 'income' ? 'e.g. Salary' : 'e.g. Groceries';
   sheet.endHidden = !repeating;
-  sheet.paycheckHidden = !(repeating && kind === 'income');
   sheet.endMin = anchor || '0001-01-01';
   sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
@@ -299,14 +289,14 @@ export function createEditor(notify) {
     }
   });
 
-  function editEntry(entry = null, { focusAmount = false, paycheck: asPaycheck = false } = {}) {
+  function editEntry(entry = null, { focusAmount = false, income = false } = {}) {
     const today = localToday();
     const currency = data.ledger.settings.currency;
     const id = entry?.id ?? crypto.randomUUID();
-    const kind = entry?.kind ?? (asPaycheck ? 'income' : 'expense');
+    const kind = entry?.kind ?? (income ? 'income' : 'expense');
     const recorded = entry?.status === 'posted';
 
-    prepare(entry, { kind, recorded, anchor: (recorded ? entry?.settledOn : entry?.date) ?? today, frequency: asPaycheck ? 'monthly' : '' });
+    prepare(entry, { kind, recorded, anchor: (recorded ? entry?.settledOn : entry?.date) ?? today, frequency: income ? 'monthly' : '' });
     const date = dateField('date', recorded ? today : undefined);
 
     const timing = entry ? date
@@ -315,7 +305,7 @@ export function createEditor(notify) {
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
 
     if (entry?.seriesId) content.push(scheduleNote(entry));
-    if (!entry) content.splice(3, 0, endField(), firstField(), paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null));
+    if (!entry) content.splice(3, 0, endField(), firstField());
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
@@ -323,13 +313,11 @@ export function createEditor(notify) {
       const when = values.get('date');
 
       if (frequency) {
-        const paycheck = values.get('paycheck') === 'on';
-
         await actions.changeSchedule({
-          ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, paycheck, recordFirst: values.get('recordFirst') === 'on'
+          ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
         });
 
-        return paycheck ? 'Paycheck schedule added.' : 'Recurring schedule added.';
+        return 'Recurring schedule added.';
       }
 
       const ledger = await actions.saveEntry({ ...input, date: when });
@@ -431,7 +419,7 @@ export function createEditor(notify) {
     const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('frequency', frequencies, schedule.frequency)));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, true);
 
-    content.splice(3, 0, endField(schedule.endsOn ?? ''), paycheckField(schedule.paycheck ?? false));
+    content.splice(3, 0, endField(schedule.endsOn ?? ''));
 
     content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
@@ -441,7 +429,7 @@ export function createEditor(notify) {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
         anchor: values.get('anchor'), frequency: values.get('frequency'),
-        endsOn: values.get('endsOn') || null, paycheck: values.get('paycheck') === 'on', paused: schedule.paused
+        endsOn: values.get('endsOn') || null, paused: schedule.paused
       });
 
       return 'Schedule saved.';
@@ -456,8 +444,8 @@ export function createEditor(notify) {
     });
   }
 
-  /** The same Add sheet, filled in as monthly income marked as the paycheck. */
-  const addPaycheck = () => editEntry(null, { paycheck: true });
+  /** The same Add sheet, filled in as monthly income. */
+  const addIncome = () => editEntry(null, { income: true });
 
-  return { editEntry, addPaycheck, settle, skip, editSchedule };
+  return { editEntry, addIncome, settle, skip, editSchedule };
 }
