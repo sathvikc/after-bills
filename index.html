@@ -27,7 +27,13 @@
   <link rel="stylesheet" href="./src/styles/components.css">
   <link rel="stylesheet" href="./src/styles/dialog.css">
   <script type="importmap">
-    { "imports": { "lume-js": "./vendor/lume-js/2.4.0/index.min.mjs" } }
+    {
+      "imports": {
+        "lume-js": "./vendor/lume-js/2.4.0/index.mjs",
+        "lume-js/addons": "./vendor/lume-js/2.4.0/addons.mjs",
+        "lume-js/handlers": "./vendor/lume-js/2.4.0/handlers.mjs"
+      }
+    }
   </script>
   <script type="module" src="./src/js/app.js"></script>
 </head>

@@ -38,8 +38,8 @@ In [the repository’s Pages settings](https://github.com/sathvikc/after-bills/s
 
 ## Update Lume JS
 
-The import map in `index.html` pins [Lume JS 2.4.0](https://www.npmjs.com/package/lume-js/v/2.4.0). The shipped `index.min.mjs` is the standalone browser core from the official npm package.
+The import map in `index.html` pins [Lume JS 2.4.0](https://www.npmjs.com/package/lume-js/v/2.4.0). The app ships the split ES module build from the official npm package: `index.mjs` (core), `addons.mjs` (`repeat`, `persist`, `watch`), `handlers.mjs` (extra `data-*` handlers) and the `shared-*.mjs` chunks they import. Use the split files, not the `.min.mjs` bundles: each minified bundle carries its own copy of the reactive core, so a `computed` from `addons.min.mjs` never tracks a store made by `index.min.mjs`.
 
-To update, run `npm pack lume-js@<exact-version>` in a scratch directory and unpack the tarball. Review its `AGENT_GUIDE.md` and package metadata. Copy `dist/index.min.mjs` and `LICENSE` unchanged into `vendor/lume-js/<exact-version>/`, replace the old import map and shell paths, and remove the old vendored directory. Bump the same app version in `package.json` and `src/js/shell.js` for a new runtime release. Run `npm run check` and verify a reload and offline reopen in a browser.
+To update, run `npm pack lume-js@<exact-version>` in a scratch directory and unpack the tarball. Review its `AGENT_GUIDE.md` and package metadata. Copy `dist/index.mjs`, `dist/addons.mjs`, `dist/handlers.mjs`, every `dist/shared-*.mjs` they import (not the `.map` files) and `LICENSE` unchanged into `vendor/lume-js/<exact-version>/`, replace the import map entries for `lume-js`, `lume-js/addons` and `lume-js/handlers` and the shell paths, and remove the old vendored directory. Bump the same app version in `package.json` and `src/js/shell.js` for a new runtime release. Run `npm run check` and verify a reload and offline reopen in a browser.
 
 After Bills is available under the [MIT License](LICENSE).
