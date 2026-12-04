@@ -15,22 +15,6 @@ function balanceMetric(label, amount, currency) {
     node('dt', { text: label }), node('dd', { text: formatMoney(amount, currency) }));
 }
 
-/** Payday comes from the paycheck schedule, so Home links to it or offers to add one. */
-function paydayLink(view, today, editor) {
-  if (!view.hasPayday) {
-    const add = button('', () => editor.addPaycheck(), { className: 'payday-link' });
-
-    add.append(icon('upcoming'), 'Add paycheck');
-
-    return add;
-  }
-
-  const date = dateLabel(view.through, today);
-
-  return node('a', { className: 'payday-link', href: '#recurring', 'aria-label': `Next payday ${date}. Open recurring schedules` },
-    icon('upcoming'), node('span', { text: 'Next payday' }), node('time', { datetime: view.through, text: date }));
-}
-
 /** Say how short the cash is, how many bills cause it, and where to review them. */
 function shortfallNote(view, currency, today) {
   const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
@@ -49,7 +33,7 @@ function balanceSummary(view, currency, today) {
     node('div', {},
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
       node('p', { className: `hero-amount${short ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-      node('p', { className: 'balance-caption', text: view.hasPayday ? 'After bills through your next payday' : `After bills due through ${cutoff}` }),
+      node('p', { className: 'balance-caption', text: view.hasPayday ? `After bills through payday, ${cutoff}` : `After bills due through ${cutoff}` }),
       short ? shortfallNote(view, currency, today) : null),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', view.cash, currency),
@@ -117,7 +101,7 @@ export function createHomeView(editor) {
       previous = view;
       const { currency } = ledger.settings;
 
-      summary.replaceChildren(paydayLink(view, today, editor), balanceSummary(view, currency, today));
+      summary.replaceChildren(balanceSummary(view, currency, today));
       upcoming.replaceChildren(previewBills(view, currency, today));
       const recent = view.history.slice(0, 3);
 

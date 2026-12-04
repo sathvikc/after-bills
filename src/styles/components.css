@@ -83,26 +83,6 @@
 .quiet-link:hover { color: var(--accent-hover); }
 .quiet-link .icon { width: .82rem; height: .82rem; }
 .home-summary { display: grid; min-width: 0; }
-.payday-link {
-  display: inline-flex;
-  border: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-  justify-self: end;
-  align-items: center;
-  gap: .38rem;
-  min-height: 44px;
-  padding: .15rem .15rem .15rem .45rem;
-  border-radius: .45rem;
-  color: var(--muted);
-  font-size: .84rem;
-  font-weight: 650;
-  text-decoration: none;
-}
-.payday-link .icon { width: .95rem; height: .95rem; color: var(--accent); }
-.payday-link time { color: var(--accent); font-weight: 680; }
-.payday-link:hover { text-decoration: underline; text-underline-offset: .2em; }
 @media (forced-colors: active) {
   .balance-summary { border: 1px solid CanvasText; }
 }
@@ -280,7 +260,6 @@
 
 @media (max-width: 640px) {
   .balance-summary { gap: .78rem; padding: 1.05rem; border-radius: 1.05rem; }
-  .home-summary { margin-top: -.5rem; }
   .balance-summary h2 { font-size: .92rem; }
   .hero-amount { font-size: clamp(2.85rem, 13.4vw, 4.35rem); }
   .balance-caption { font-size: .88rem; }
