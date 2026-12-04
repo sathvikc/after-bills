@@ -49,7 +49,18 @@ const paths = {
   check: 'm5 12 4 4L19 6',
   warning: 'M12 8v5m0 3h.01M12 3l10 18H2z',
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4',
-  filter: 'M4 6h16M7 12h10m-7 6h4'
+  filter: 'M4 6h16M7 12h10m-7 6h4',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6m4-6v6',
+  Housing: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
+  Utilities: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  Groceries: 'M3 4h2l2.4 11h10.2L20 8H6.2 M9 20h.01M17 20h.01',
+  Transport: 'M4 16v-4l2-5h12l2 5v4z M4 16v3m16-3v3 M7.5 12.5h.01M16.5 12.5h.01',
+  Health: 'M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-3 4.5 4.5 0 0 1 9 3c-2 4.6-9 9-9 9z',
+  Dining: 'M7 3v8m-3-8v5a3 3 0 0 0 6 0V3 M7 11v10 M17 3c-2 2-2 6 0 8v10',
+  Shopping: 'M5 8h14l-1 13H6z M9 8V6a3 3 0 0 1 6 0v2',
+  'Installments (EMI)': 'M3 6h18v12H3z M3 10h18 M7 15h4',
+  Subscriptions: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
+  Other: 'M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8m-8 4h8'
 };
 
 /**
@@ -162,6 +173,12 @@ function currency() {
   return data.ledger.settings.currency;
 }
 
+/** A tinted circle with the category's icon, or the income or expense arrow without one. */
+function recordTile(tile, record) {
+  tile.className = `tile round ${record.kind === 'income' ? 'income' : 'expense'}`;
+  tile.replaceChildren(icon(record.kind === 'expense' && record.category ? record.category : record.kind));
+}
+
 function labelParts() {
   const name = node('strong');
   const detail = node('span', { className: 'muted item-detail' });
@@ -180,28 +197,33 @@ export function recordRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = labelParts();
+      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const amount = node('strong', { className: 'item-amount' });
+      const date = node('span', { className: 'muted item-date' });
       const edit = button('', () => editor.editEntry(element.row.record), { className: 'entry-control' });
 
       element.className = 'record-row';
-      edit.append(parts.label, amount, icon('chevron'));
+      edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
       element.append(edit);
-      element.parts = { ...parts, amount, edit };
+      element.parts = { ...parts, tile, amount, date, edit };
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, amount, edit } = element.parts;
+      const { name, detail, tile, amount, date, edit } = element.parts;
       const income = record.kind === 'income';
-      const today = ui.today;
-      const text = [categoryDetail(record), tagDetail(record), dateLabel(record.settledOn, today), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
-      const money = `${income ? '+' : ''}${formatMoney(income ? record.amount : -record.amount, currency())}`;
+      const when = dateLabel(record.settledOn, ui.today);
+      const text = [categoryDetail(record), tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
+      const money = `${income ? '+' : '-'}${formatMoney(record.amount, currency())}`;
 
       element.row = row;
+      recordTile(tile, record);
       name.textContent = entryName(record);
       detail.textContent = text;
+      detail.hidden = !text;
       amount.textContent = money;
       amount.classList.toggle('positive', income);
-      edit.setAttribute('aria-label', `Edit ${entryName(record)}, ${money}, ${text}`);
+      date.textContent = when;
+      edit.setAttribute('aria-label', `${entryName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}. Edit`);
     }
   };
 }
@@ -216,7 +238,7 @@ export function pendingRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = labelParts();
-      const tile = node('span', { className: 'tile item-icon' });
+      const tile = node('span', { className: 'tile round item-icon', 'aria-hidden': 'true' });
       const amount = node('strong', { className: 'item-amount' });
       const settle = button('', event => editor.settle(element.row.record, event.currentTarget), { className: 'secondary small' });
       const edit = button('Edit', () => editor.editEntry(element.row.record), { className: 'ghost small' });
@@ -234,8 +256,7 @@ export function pendingRows(editor) {
       const title = entryName(record);
 
       element.row = row;
-      tile.className = `tile item-icon ${income ? 'income' : 'expense'}`;
-      tile.replaceChildren(icon(record.kind));
+      recordTile(tile, record);
       name.textContent = title;
       detail.textContent = [categoryDetail(record), tagDetail(record), dateLabel(record.date, today), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
       badge.className = 'badge overdue';
@@ -263,7 +284,7 @@ export function scheduleRows(editor, notify) {
     element: 'li',
     create(row, element) {
       const parts = labelParts();
-      const tile = node('span', { className: 'tile' }, icon('recurring'));
+      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const amount = node('strong', { className: 'item-amount' });
 
       const pause = button('', async () => {
@@ -298,7 +319,7 @@ export function scheduleRows(editor, notify) {
       const dates = schedule.endsOn ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
 
       element.row = row;
-      tile.className = `tile ${schedule.kind === 'income' ? 'income' : 'expense'}`;
+      recordTile(tile, schedule);
       name.textContent = title;
       detail.textContent = [frequency, categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
       badge.hidden = false;
@@ -322,13 +343,16 @@ export function previewRows() {
       const name = node('strong');
       const detail = node('p', { className: 'muted item-detail' });
       const amount = node('strong', { className: 'item-amount' });
+      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
 
       element.className = 'preview-row';
-      element.append(node('div', { className: 'item-label' }, name, detail), amount);
-      element.parts = { name, detail, amount };
+      element.append(tile, node('div', { className: 'item-label' }, name, detail), amount);
+      element.parts = { name, detail, amount, tile };
     },
     update({ record }, element) {
-      const { name, detail, amount } = element.parts;
+      const { name, detail, amount, tile } = element.parts;
+
+      recordTile(tile, record);
       const today = ui.today;
 
       name.textContent = entryName(record);

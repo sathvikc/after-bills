@@ -198,8 +198,10 @@
   font-weight: 680;
 }
 .ledger-group + .ledger-group { border-top: 1px solid var(--line-soft); }
-.month-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; }
-.month-totals { font-variant-numeric: tabular-nums; font-weight: 600; }
+.month-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .75rem; }
+.month-totals { display: flex; gap: .7rem; margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
+.month-spent { color: var(--ink); }
+.month-received { color: var(--income-ink); }
 
 .empty-state {
   display: grid;
@@ -215,17 +217,18 @@
 .item-list { list-style: none; padding: 0; }
 .item-row, .button.entry-control {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: .7rem;
   padding: .65rem 1.1rem;
 }
-.preview-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .7rem; padding: .69rem 1.1rem; }
+.preview-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; padding: .69rem 1.1rem; }
 .preview-row + .preview-row, .item-row + .item-row, .record-row + .record-row { border-top: 1px solid var(--line-soft); }
 .button.entry-control {
   width: 100%;
   min-height: 62px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  justify-content: stretch;
   background: transparent;
   color: var(--ink);
   border-radius: 0;
@@ -235,7 +238,10 @@
 }
 .entry-control:hover { background: var(--subtle); }
 .entry-control:focus-visible { outline-offset: -3px; }
-.entry-control > .icon { width: .9rem; height: .9rem; color: var(--muted); }
+.tile.round { width: 2.35rem; height: 2.35rem; border-radius: 50%; }
+.tile.round .icon { width: 1.05rem; height: 1.05rem; }
+.item-side { display: grid; justify-items: end; gap: .22rem; }
+.item-date { font-size: .76rem; font-weight: 450; white-space: nowrap; }
 .item-label { min-width: 0; }
 .item-label strong { display: block; font-size: .94rem; overflow-wrap: anywhere; }
 .item-detail { display: block; margin-top: .22rem; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
@@ -286,7 +292,7 @@
   .item-row, .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
   .item-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .item-row .row-actions { grid-column: 2 / -1; }
-  .item-row .tile, .entry-control .tile { width: 2.1rem; height: 2.1rem; }
+  .item-row .tile, .entry-control .tile, .preview-row .tile { width: 2.1rem; height: 2.1rem; }
   .empty-state { padding-top: 1.2rem; padding-bottom: 1.3rem; }
 }
 

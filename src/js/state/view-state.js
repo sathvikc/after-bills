@@ -60,11 +60,11 @@ export function entryName(entry) {
 
 /**
  * The category, shown in the details only when it is not already the name.
- * @param {{description: string, category: string}} entry
+ * @param {{description: string, category: string, kind: string}} entry
  * @returns {string}
  */
 export function categoryDetail(entry) {
-  return entry.description ? entry.category : '';
+  return entry.category && entry.category !== entryName(entry) ? entry.category : '';
 }
 
 /**

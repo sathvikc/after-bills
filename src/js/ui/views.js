@@ -155,13 +155,15 @@ function groupList(editor, notify) {
     element: 'section',
     create(group, element) {
       const title = node('span');
-      const totals = node('span', { className: 'month-totals' });
+      const spent = node('span', { className: 'month-spent' });
+      const received = node('span', { className: 'month-received' });
+      const totals = node('span', { className: 'month-totals' }, spent, received);
       const list = node('ul', { className: 'item-list' });
 
       element.heading = node('h2', { className: group.type === 'record' ? 'month-heading' : '' }, title, totals);
       element.className = 'ledger-group';
       element.append(element.heading, list);
-      element.parts = { title, totals };
+      element.parts = { title, spent, received };
       element.rows = createRows(list, rows[group.type]());
     },
     update(group, element) {
@@ -170,10 +172,13 @@ function groupList(editor, notify) {
       element.heading.hidden = !group.title;
       element.parts.title.textContent = group.title;
 
-      element.parts.totals.textContent = [
-        group.spent ? `${formatMoney(group.spent, currency)} spent` : null,
-        group.received ? `${formatMoney(group.received, currency)} received` : null
-      ].filter(Boolean).join(' · ');
+      const { spent, received } = element.parts;
+
+      // Signed figures read as "-$1,817.40" and "+$8,250.00"; the hidden words say which is which.
+      spent.hidden = !group.spent;
+      received.hidden = !group.received;
+      spent.replaceChildren(`-${formatMoney(group.spent ?? 0n, currency)}`, node('span', { className: 'visually-hidden', text: ' spent' }));
+      received.replaceChildren(`+${formatMoney(group.received ?? 0n, currency)}`, node('span', { className: 'visually-hidden', text: ' received' }));
 
       element.rows.rows = group.rows;
     }
