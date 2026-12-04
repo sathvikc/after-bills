@@ -2,6 +2,18 @@
 
 After Bills is an installable, mobile-first expense tracker. It shows how much you can spend before your next payday after covering your bills. Your ledger stays in the browser on this device.
 
+## Screenshots
+
+| Home | Ledger | Add an entry |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button, view track and activity grouped by month" width="240"> | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with category and tag chips" width="240"> |
+
+| Dark theme | Upcoming | Filters |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home-dark.png" alt="Home in the dark theme" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and paychecks with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to expenses tagged Car" width="240"> |
+
+Screenshots use demo data.
+
 ## Run locally
 
 Use Node.js 22 or newer. The app ships with its only library already vendored.
