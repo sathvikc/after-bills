@@ -1,9 +1,9 @@
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { categories, frequencies } from '../domain/records.js';
+import { categories, frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, tagKey } from '../domain/records.js';
 import { nextPaycheck } from '../domain/recurrence.js';
 import { actions, data } from '../state/store.js';
-import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { button, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 /** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
 function amountField(currency, value, autofocus = value == null) {
@@ -34,6 +34,99 @@ function scheduleEndField(anchorField, value = '') {
   return end;
 }
 
+/**
+ * Tags typed into one box. Enter or a comma adds them, suggestions offer tags already in use, and a
+ * hidden field carries the chips plus any unfinished text so nothing typed is lost on save.
+ */
+function tagField(selected) {
+  const known = ledgerTags(data.ledger);
+  const hidden = node('input', { type: 'hidden', name: 'tags' });
+  const input = node('input', { autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Car, EMI' });
+  const chips = node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' });
+  const suggestions = node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used' });
+  let tags = [...selected];
+
+  const pending = () => input.value.split(',');
+
+  function sync() {
+    hidden.value = JSON.stringify([...tags, ...pending()]);
+  }
+
+  function render() {
+    chips.replaceChildren(...tags.map(tag => {
+      const remove = button('', () => {
+        tags = tags.filter(item => item !== tag);
+        render();
+        input.focus();
+      }, { className: 'tag-remove' });
+
+      remove.setAttribute('aria-label', `Remove tag ${tag}`);
+      remove.append(icon('close'));
+
+      return node('li', { className: 'tag-chip' }, node('span', { text: `#${tag}` }), remove);
+    }));
+
+    const typed = tagKey(input.value.trim().replace(/^#+/, ''));
+    const chosen = new Set(tags.map(tagKey));
+
+    const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
+
+    suggestions.replaceChildren(...offered.map(tag => button(`#${tag}`, () => {
+      commit([tag]);
+      input.value = '';
+      render();
+      input.focus();
+    }, { className: 'tag-suggestion', disabled: tags.length >= MAX_TAGS })));
+
+    suggestions.hidden = !offered.length;
+    sync();
+  }
+
+  function commit(values) {
+    try {
+      tags = matchTagSpelling([...tags, ...values], known);
+      input.setCustomValidity('');
+    } catch (failure) {
+      input.setCustomValidity(failure.message);
+      input.reportValidity();
+
+      return false;
+    }
+
+    return true;
+  }
+
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+
+    event.preventDefault();
+
+    if (commit(pending())) input.value = '';
+
+    render();
+  });
+
+  input.addEventListener('input', () => {
+    input.setCustomValidity('');
+
+    if (input.value.includes(',')) {
+      const parts = pending();
+      const rest = parts.pop();
+
+      if (commit(parts)) input.value = rest.trimStart();
+    }
+
+    render();
+  });
+
+  render();
+
+  return node('div', { className: 'tag-field' },
+    node('label', { className: 'field' }, node('span', { text: 'Tags (optional)' }), input,
+      node('small', { className: 'muted', text: 'Group entries across categories, like Car or EMI. Enter or a comma adds a tag.' })),
+    chips, suggestions, hidden);
+}
+
 function detailFields(record, amount, date, kind, changeKind = false) {
   const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '');
   const categoryField = field('Category (optional)', category);
@@ -52,7 +145,7 @@ function detailFields(record, amount, date, kind, changeKind = false) {
   type.addEventListener('change', event => updateType(event.target.value));
   updateType(kind);
 
-  return [amount, type, date, field('Description (optional)', description), categoryField];
+  return [amount, type, date, field('Description (optional)', description), categoryField, tagField(record?.tags ?? [])];
 }
 
 /** A paycheck schedule sets payday, so the option appears only for recurring income. */
@@ -77,7 +170,8 @@ function details(values, currency) {
     amount: parseMoney(values.get('amount'), currency),
     kind: values.get('kind'),
     description: values.get('description'),
-    category: values.get('category') ?? ''
+    category: values.get('category') ?? '',
+    tags: JSON.parse(values.get('tags') || '[]')
   };
 }
 

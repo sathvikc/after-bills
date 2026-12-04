@@ -149,6 +149,15 @@ export function categoryDetail(entry) {
 }
 
 /**
+ * Tags as "#Car #EMI", or an empty string without any.
+ * @param {{tags?: string[]}} record
+ * @returns {string}
+ */
+export function tagDetail(record) {
+  return (record.tags ?? []).map(tag => `#${tag}`).join(' ');
+}
+
+/**
  * Rows for recorded entries, or for unpaid ones with their actions when `scheduled`.
  * @param {import('../domain/records.js').Entry[]} entries
  * @param {{currency: string, today: string, editor: ReturnType<typeof import('./editor.js').createEditor>, scheduled?: boolean}} context
@@ -163,7 +172,7 @@ export function entryRows(entries, { currency, today, editor, scheduled = false 
     const overdue = scheduled && when < today;
 
     const detail = [
-      categoryDetail(entry), dateLabel(when, today), entry.seriesId && 'Recurring'
+      categoryDetail(entry), tagDetail(entry), dateLabel(when, today), entry.seriesId && 'Recurring'
     ].filter(Boolean).join(' · ');
 
     const name = entryName(entry);

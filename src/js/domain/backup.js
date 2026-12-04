@@ -2,7 +2,7 @@ import { isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 4;
+const VERSION = 5;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -18,23 +18,28 @@ function omitVersion(record) {
  */
 export function exportBackup(ledger) {
   const schedules = ledger.schedules.map(({ periods, ...schedule }) => ({
-    ...omitVersion(schedule), endsOn: schedule.endsOn ?? null, paycheck: schedule.paycheck ?? false,
-    periods: periods.map(period => ({ ...omitVersion(period), endsOn: period.endsOn ?? null, paycheck: period.paycheck ?? false }))
+    ...omitVersion(schedule), endsOn: schedule.endsOn ?? null, paycheck: schedule.paycheck ?? false, tags: schedule.tags ?? [],
+    periods: periods.map(period => ({
+      ...omitVersion(period), endsOn: period.endsOn ?? null, paycheck: period.paycheck ?? false, tags: period.tags ?? []
+    }))
   }));
+
+  const entries = ledger.entries.map(entry => ({ ...omitVersion(entry), tags: entry.tags ?? [] }));
 
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
-    ledger: { settings: settingsDetails(ledger.settings), entries: ledger.entries.map(omitVersion), schedules }
+    ledger: { settings: settingsDetails(ledger.settings), entries, schedules }
   }, null, 2);
 }
 
-/** Version 3 added schedule end dates and version 4 added paychecks, so newer files must state them. */
+/** Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them. */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
 
   requireValid(version < 3 || value.endsOn !== undefined, invalid);
   requireValid(version < 4 || value.paycheck !== undefined, invalid);
+  requireValid(version < 5 || value.tags !== undefined, invalid);
 
   return details;
 }
@@ -57,12 +62,13 @@ function backupSchedule(value, version) {
   const last = periods.at(-1);
 
   if (value.paused) requireValid(last?.until !== null, invalid);
-  else requireValid(last?.until === null && Object.keys(details).every(key => last[key] === details[key]), invalid);
+  else requireValid(last?.until === null && Object.keys(details).every(key => JSON.stringify(last[key]) === JSON.stringify(details[key])), invalid);
 
   return { ...details, id: value.id, paused: value.paused, periods };
 }
 
-function backupEntry(value, scheduleIds) {
+function backupEntry(value, scheduleIds, version) {
+  requireValid(version < 5 || value?.tags !== undefined, invalid);
   const fields = entryDetails(value);
   const { id, date, status, settledOn, seriesId, occurrenceOn } = value;
 
@@ -96,14 +102,14 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   const ledger = backup.ledger;
 
   requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
   const settings = settingsDetails(ledger.settings);
   const schedules = ledger.schedules.map(schedule => backupSchedule(schedule, backup.version));
   const scheduleIds = uniqueIds(schedules);
-  const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds));
+  const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds, backup.version));
 
   uniqueIds(entries);
 

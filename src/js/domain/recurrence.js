@@ -1,5 +1,5 @@
 import { addDays, anchoredMonth, daysBetween, isDate, laterDate, monthsBetween } from './dates.js';
-import { entryDetails, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
+import { entryDetails, ledgerTags, matchTagSpelling, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
 
 const intervals = { weekly: 7, biweekly: 14 };
 
@@ -131,6 +131,9 @@ export function changeSchedule(ledger, input, today) {
   requireValid(typeof paused === 'boolean', 'Invalid schedule status.');
   const version = ledger.revision + 1;
   const details = scheduleDetails(input);
+  const others = { ...ledger, schedules: ledger.schedules.filter(item => item.id !== id) };
+
+  details.tags = matchTagSpelling(details.tags, ledgerTags(others));
   const periods = closePeriods(existing?.periods ?? [], today);
 
   if (!paused) periods.push({ ...details, from: laterDate(today, details.anchor), until: null, version });

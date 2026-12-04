@@ -9,7 +9,7 @@ export function searchRecords(records, query) {
   const search = query.trim().toLocaleLowerCase();
 
   return search ? records.filter(record => [
-    record.description, record.category, record.kind, record.settledOn, record.date, record.anchor
+    record.description, record.category, record.kind, record.settledOn, record.date, record.anchor, ...(record.tags ?? [])
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
 }
 

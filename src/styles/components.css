@@ -172,6 +172,7 @@
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
 }
+.tag-filter select { width: 100%; min-height: 44px; background: var(--subtle); font-size: .88rem; }
 .filter-button { padding-inline: .5rem; border-radius: .5rem; color: var(--muted); background: transparent; font-size: .88rem; }
 .filter-button:hover { color: var(--ink); }
 .filter-button:focus-visible { outline-offset: 1px; }

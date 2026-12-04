@@ -68,6 +68,25 @@ input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 .segmented input:checked + span { background: var(--paper); border-color: var(--line); color: var(--ink); }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
 .field .amount-input { font-size: 1.42rem; font-weight: 720; }
+.tag-field { display: grid; gap: .45rem; min-width: 0; }
+.tag-chips, .tag-suggestions { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.tag-chips:empty { display: none; }
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-inline-start: .65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--subtle);
+  font-size: .84rem;
+  font-weight: 650;
+}
+.tag-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.button.tag-remove { width: 44px; min-height: 36px; padding: 0; background: transparent; color: var(--muted); }
+.button.tag-remove .icon { width: .85rem; height: .85rem; }
+.button.tag-suggestion { min-height: 36px; padding: .3rem .7rem; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; }
+.button.tag-suggestion:hover:not(:disabled) { color: var(--ink); background: var(--subtle); }
 .check-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

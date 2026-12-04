@@ -25,7 +25,7 @@ export function requireValid(condition, message) {
 }
 
 /** @typedef {{currency: string, openingBalance: number, theme: string}} Settings */
-/** @typedef {{kind: string, amount: number, description: string, category: string}} EntryDetails */
+/** @typedef {{kind: string, amount: number, description: string, category: string, tags: string[]}} EntryDetails */
 /** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
 /** @typedef {EntryDetails & {anchor: string, frequency: string, endsOn: string|null, paycheck: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
@@ -56,6 +56,70 @@ export function settingsDetails(value) {
   return { currency, openingBalance, theme };
 }
 
+export const MAX_TAGS = 10;
+export const MAX_TAG_LENGTH = 24;
+
+/**
+ * The case-insensitive identity of a tag, so "Car" and "car" are one tag.
+ * @param {string} tag
+ * @returns {string}
+ */
+export const tagKey = tag => tag.toLocaleLowerCase();
+
+/**
+ * Trim each tag, drop a leading "#", collapse inner spaces and keep the first spelling of each tag.
+ * Records stored before tags existed have none.
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+export function normalizeTags(value = []) {
+  requireValid(Array.isArray(value) && value.every(tag => typeof tag === 'string'), 'Enter tags as text.');
+  const tags = new Map();
+
+  for (const raw of value) {
+    const tag = raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+
+    requireValid(tag.length <= MAX_TAG_LENGTH, `Use at most ${MAX_TAG_LENGTH} characters for a tag.`);
+
+    if (tag && !tags.has(tagKey(tag))) tags.set(tagKey(tag), tag);
+  }
+
+  requireValid(tags.size <= MAX_TAGS, `Use at most ${MAX_TAGS} tags.`);
+
+  return [...tags.values()];
+}
+
+/**
+ * Every tag in use, most used first, spelled as the ledger first spelled it.
+ * @param {Ledger} ledger
+ * @returns {string[]}
+ */
+export function ledgerTags(ledger) {
+  const counts = new Map();
+
+  for (const record of [...ledger.entries, ...ledger.schedules]) {
+    for (const tag of record.tags ?? []) {
+      const known = counts.get(tagKey(tag));
+
+      counts.set(tagKey(tag), { tag: known?.tag ?? tag, count: (known?.count ?? 0) + 1 });
+    }
+  }
+
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).map(({ tag }) => tag);
+}
+
+/**
+ * Spell each tag the way the ledger already spells it, so a new "CAR" joins the existing "Car".
+ * @param {string[]} tags
+ * @param {string[]} known Tags already in use.
+ * @returns {string[]}
+ */
+export function matchTagSpelling(tags, known) {
+  const spelling = new Map(known.map(tag => [tagKey(tag), tag]));
+
+  return normalizeTags(tags).map(tag => spelling.get(tagKey(tag)) ?? tag);
+}
+
 /**
  * Validate the fields shared by entries and schedules.
  * @param {any} value
@@ -68,7 +132,7 @@ export function entryDetails(value) {
   requireValid(value.category === '' || (value.kind === 'expense' && categories.includes(value.category)), 'Choose a valid expense category.');
   const { kind, amount, category } = value;
 
-  return { kind, amount, description: value.description.trim(), category };
+  return { kind, amount, description: value.description.trim(), category, tags: normalizeTags(value.tags) };
 }
 
 /**

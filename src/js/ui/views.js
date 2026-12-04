@@ -1,8 +1,8 @@
 import { formatMoney } from '../domain/money.js';
-import { frequencies } from '../domain/records.js';
+import { frequencies, ledgerTags, tagKey } from '../domain/records.js';
 import { actions, ui } from '../state/store.js';
 import { groupByMonth, searchRecords } from '../state/view-state.js';
-import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice } from './components.js';
+import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice, selection, tagDetail } from './components.js';
 
 const filters = [
   ['activity', 'Activity'],
@@ -42,6 +42,37 @@ function balanceSummary(view, currency, today) {
 
 function filterActivity(entries, kind) {
   return kind === 'all' ? entries : entries.filter(entry => entry.kind === kind);
+}
+
+function withTag(records, tag) {
+  return tag ? records.filter(record => (record.tags ?? []).some(item => tagKey(item) === tag)) : records;
+}
+
+/** A tag picker that appears once any record has a tag. Its values are case-insensitive tag keys. */
+function tagFilter() {
+  const select = selection('tag', [['', 'All tags']], '');
+  let shown = '';
+
+  select.addEventListener('change', () => { ui.tag = select.value; });
+
+  const layout = node('label', { className: 'tag-filter' },
+    node('span', { className: 'visually-hidden', text: 'Filter by tag' }), node('span', { className: 'select-shell' }, select));
+
+  return {
+    layout,
+    update(tags, active) {
+      const signature = JSON.stringify(tags);
+
+      if (signature !== shown) {
+        shown = signature;
+        select.replaceChildren(...[['', 'All tags'], ...tags.map(tag => [tagKey(tag), `#${tag}`])].map(([value, text]) =>
+          node('option', { value, text })));
+      }
+
+      select.value = active;
+      layout.hidden = !tags.length;
+    }
+  };
 }
 
 function activityFilter() {
@@ -161,7 +192,7 @@ function scheduleRow(schedule, currency, today, editor, notify) {
   const dates = schedule.endsOn
     ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
 
-  const detail = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), dates].filter(Boolean).join(' · ');
+  const detail = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
 
   return node('li', { className: 'item-row schedule-row' },
     node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
@@ -173,12 +204,12 @@ function scheduleRow(schedule, currency, today, editor, notify) {
     node('div', { className: 'row-actions' }, ended ? null : pause, edit));
 }
 
-function ledgerResults(ledger, view, context, filter, search, kind) {
+function ledgerResults(ledger, view, context, filter, search, kind, tag) {
   const { currency, today, editor, notify } = context;
 
   switch (filter) {
     case 'upcoming': {
-      const items = searchRecords(view.pending, search);
+      const items = searchRecords(withTag(view.pending, tag), search);
 
       const groups = [
         ['Overdue', items.filter(entry => entry.date < today)],
@@ -195,7 +226,7 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
     }
 
     case 'recurring': {
-      const schedules = [...searchRecords(ledger.schedules, search)].sort((a, b) =>
+      const schedules = [...searchRecords(withTag(ledger.schedules, tag), search)].sort((a, b) =>
         Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
 
       return [schedules.length, schedules.length
@@ -204,7 +235,7 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
     }
 
     default: {
-      const entries = searchRecords(filterActivity(view.history, kind), search);
+      const entries = searchRecords(withTag(filterActivity(view.history, kind), tag), search);
 
       return [entries.length, ...(entries.length
         ? groupByMonth(entries).map(group => monthGroup(group, context))
@@ -215,7 +246,7 @@ function ledgerResults(ledger, view, context, filter, search, kind) {
 }
 
 /**
- * Ledger: search with Activity, Upcoming and Recurring filters.
+ * Ledger: search with Activity, Upcoming and Recurring filters, a type toggle and a tag filter.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
@@ -241,22 +272,28 @@ export function createLedgerView(editor, selectFilter, notify) {
     ...choices.map(([, choice]) => choice));
 
   const typeFilter = activityFilter();
+  const tags = tagFilter();
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
-    node('div', { className: 'ledger-tools' }, searchBox, filterGroup, typeFilter.layout), status, results);
+    node('div', { className: 'ledger-tools' }, searchBox, filterGroup, typeFilter.layout, tags.layout), status, results);
 
   const layout = node('div', { className: 'ledger-view' }, listing);
-  let previous, lastFilter, lastQuery, lastKind;
+  let previous, lastFilter, lastQuery, lastKind, lastTag;
 
   return {
     layout,
-    update(ledger, view, today, filter, query, kind) {
-      if (view === previous && filter === lastFilter && query === lastQuery && kind === lastKind) return;
+    update(ledger, view, today, filter, query, kind, tag) {
+      if (view === previous && filter === lastFilter && query === lastQuery && kind === lastKind && tag === lastTag) return;
 
       previous = view;
       lastFilter = filter;
       lastQuery = query;
       lastKind = kind;
+      lastTag = tag;
+      const known = ledgerTags(ledger);
+      const active = known.some(item => tagKey(item) === tag) ? tag : '';
+
+      tags.update(known, active);
       typeFilter.layout.hidden = filter !== 'activity';
       typeFilter.select(kind);
 
@@ -264,14 +301,14 @@ export function createLedgerView(editor, selectFilter, notify) {
 
       for (const [value, choice] of choices) choice.setAttribute('aria-pressed', String(value === filter));
       const context = { currency: ledger.settings.currency, today, editor, notify };
-      const [count, ...content] = ledgerResults(ledger, view, context, filter, query, kind);
+      const [count, ...content] = ledgerResults(ledger, view, context, filter, query, kind, active);
 
       if (results.contains(document.activeElement)) {
         choices.find(([value]) => value === filter)[1].focus({ preventScroll: true });
       }
 
-      results.replaceChildren(...(!count && query.trim()
-        ? [emptyState('search', 'No matching entries', 'Try a different search.')]
+      results.replaceChildren(...(!count && (query.trim() || active)
+        ? [emptyState('search', 'No matching entries', active ? 'Try a different search or tag.' : 'Try a different search.')]
         : content.filter(Boolean)));
 
       status.textContent = count === 1 ? '1 result' : `${count} results`;

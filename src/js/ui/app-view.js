@@ -108,7 +108,7 @@ export function mountApp() {
 
     activePage = page;
     renderPage();
-    current?.update(ledger, dashboard, today, ui.filter, ui.search, ui.activityKind);
+    current?.update(ledger, dashboard, today, ui.filter, ui.search, ui.activityKind, ui.tag);
     (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
@@ -121,6 +121,7 @@ export function mountApp() {
     const filter = ui.filter;
     const search = ui.search;
     const kind = ui.activityKind;
+    const tag = ui.tag;
     const dataChanged = nextLedger?.revision !== ledger?.revision || nextToday !== today;
 
     ledger = nextLedger;
@@ -138,7 +139,7 @@ export function mountApp() {
     if (dataChanged || !dashboard) dashboard = deriveLedger(ledger, today);
     if (!current) renderPage();
 
-    current.update(ledger, dashboard, today, filter, search, kind);
+    current.update(ledger, dashboard, today, filter, search, kind, tag);
   });
 
   const retry = button('Retry storage', refresh, { className: 'secondary small' });

@@ -1,5 +1,5 @@
 import { addDays, isDate, laterDate } from './dates.js';
-import { entryDetails, requireValid, settingsDetails, validId } from './records.js';
+import { entryDetails, ledgerTags, matchTagSpelling, requireValid, settingsDetails, validId } from './records.js';
 import { findEntry, nextPaycheck, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
@@ -60,7 +60,10 @@ export function saveEntry(ledger, input, today) {
   requireValid(existing || validId(input.id), 'Invalid entry identifier.');
   requireValid(!existing || existing.status !== 'skipped', 'This occurrence has been skipped.');
   requireValid(isDate(input.date), 'Enter a valid date.');
+  const others = { ...ledger, entries: ledger.entries.filter(entry => entry.id !== input.id) };
   const details = entryDetails(input);
+
+  details.tags = matchTagSpelling(details.tags, ledgerTags(others));
 
   requireValid(!existing || existing.kind === details.kind, 'The type of an existing entry cannot change.');
   requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded entry cannot be moved to a future date.');
