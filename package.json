@@ -1,6 +1,6 @@
 {
   "name": "after-bills",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "description": "After Bills: see what you can spend before payday after covering your bills. A buildless, offline-first PWA.",
   "keywords": ["budget", "expense-tracker", "pwa", "offline-first"],

@@ -42,9 +42,9 @@ function endField(value = '') {
 }
 
 /** A new schedule starting on or before today can record that first date as done, so it shows in Activity. */
-function firstField() {
+function firstField(checked = true) {
   return node('label', { className: 'check-field', 'data-hidden': 'firstHidden' },
-    node('input', { type: 'checkbox', name: 'recordFirst', checked: true, 'data-disabled': 'firstHidden' }),
+    node('input', { type: 'checkbox', name: 'recordFirst', checked, 'data-disabled': 'firstHidden' }),
     node('span', { 'data-bind': 'firstLabel' }),
     node('small', { className: 'muted', text: 'Records it in Activity now. Later dates stay in Upcoming.' }));
 }
@@ -301,14 +301,17 @@ export function createEditor(notify) {
 
     prepare(entry, { kind, recorded, anchor: (recorded ? entry?.settledOn : entry?.date) ?? today, frequency: income ? 'monthly' : '' });
     const date = dateField('date', recorded ? today : undefined);
+    // A new or one-time entry gets the whole Add sheet, so choosing a repeat turns it into a schedule.
+    const repeatable = !entry?.seriesId;
 
-    const timing = entry ? date
-      : node('div', { className: 'timing-grid' }, date, field('Repeat', selection('repeat', [['', 'One time'], ...frequencies], sheet.repeat, { 'data-bind': 'repeat' })));
+    const timing = repeatable
+      ? node('div', { className: 'timing-grid' }, date, field('Repeat', selection('repeat', [['', 'One time'], ...frequencies], sheet.repeat, { 'data-bind': 'repeat' })))
+      : date;
 
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
 
     if (entry?.seriesId) content.push(scheduleNote(entry));
-    if (!entry) content.splice(3, 0, endField(), firstField());
+    if (repeatable) content.splice(3, 0, endField(), firstField(!entry || recorded));
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
@@ -316,9 +319,17 @@ export function createEditor(notify) {
       const when = values.get('date');
 
       if (frequency) {
-        await actions.changeSchedule({
+        const schedule = {
           ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
-        });
+        };
+
+        if (entry) {
+          await actions.repeatEntry({ id, expectedVersion: entry.version }, { ...schedule, id: crypto.randomUUID(), expectedVersion: null });
+
+          return 'Changed to a recurring schedule.';
+        }
+
+        await actions.changeSchedule(schedule);
 
         return 'Recurring schedule added.';
       }

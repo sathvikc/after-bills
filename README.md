@@ -20,7 +20,7 @@ Screenshots use demo data.
 
 - **Available to spend**: your cash balance minus every unpaid bill due before your next payday, overdue ones included. When it goes negative, Home says how much you're short and which bills cause it.
 - **Payday from your pay**: the next date of any repeating income sets the window. On payday the window moves on to the following one. Without repeating income it rolls 30 days ahead.
-- **Repeating bills and income**: weekly, every 2 weeks or monthly, with an optional end date (good for EMIs). Pause, resume, edit or delete a schedule from the Recurring view; changes apply from today and keep past history.
+- **Repeating bills and income**: weekly, every 2 weeks or monthly, with an optional end date (good for EMIs). Pause, resume, edit or delete a schedule from the Recurring view; changes apply from today and keep past history. Editing a one-time entry uses the same sheet as Add, so picking a repeat turns it into a schedule.
 - **One-tap Mark paid / Mark received**, with Undo and Change amount in the confirmation. Skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Patel) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, and any number of tags (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.

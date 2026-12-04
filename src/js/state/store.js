@@ -3,7 +3,7 @@ import { persist } from 'lume-js/addons';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
-import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
+import { changeSettings, deleteEntry, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -117,6 +117,7 @@ export const actions = {
   skipEntry: input => write(ledger => skipEntry(ledger, input)),
   undoSettle: input => write(ledger => undoSettle(ledger, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
+  repeatEntry: (entry, schedule) => currencyWrite(schedule, (ledger, input, today) => repeatEntry(ledger, entry, input, today)),
   deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
   deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),
   changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),

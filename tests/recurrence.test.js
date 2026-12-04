@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
-import { deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
+import { deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry, scheduledEntries } from '../src/js/domain/recurrence.js';
 
@@ -156,4 +156,24 @@ test('a new schedule can record its first date as paid, once, without a pending 
   assert.equal(edited.entries.length, 1);
   assert.throws(() => changeSchedule(emptyLedger(), { ...base, anchor: '2026-05-01', recordFirst: true }, '2026-04-10'), /on or before today/);
   assert.equal(deleteSchedule(past, { id: 'rent', expectedVersion: past.schedules[0].version }).entries[0].status, 'posted');
+});
+
+test('a one-time entry becomes a schedule in one change, recording its first date when asked', () => {
+  const today = '2026-12-04';
+  const paid = saveEntry(emptyLedger(), { id: 'gas', expectedVersion: null, kind: 'expense', amount: 4200, description: 'Gas', tags: ['Utilities'], date: '2026-12-01' }, today);
+  const entry = paid.entries[0];
+  const schedule = { id: 'gas-monthly', expectedVersion: null, kind: 'expense', amount: 4200, description: 'Gas', tags: ['Utilities'], anchor: '2026-12-01', frequency: 'monthly', endsOn: null };
+
+  const recorded = repeatEntry(paid, { id: 'gas', expectedVersion: entry.version }, { ...schedule, recordFirst: true }, today);
+
+  assert.equal(recorded.entries.some(item => item.id === 'gas'), false);
+  assert.deepEqual(recorded.entries.map(item => [item.date, item.status, item.seriesId]), [['2026-12-01', 'posted', 'gas-monthly']]);
+  assert.equal(deriveLedger(recorded, today).cash, deriveLedger(paid, today).cash);
+
+  const unpaid = repeatEntry(paid, { id: 'gas', expectedVersion: entry.version }, { ...schedule, anchor: '2026-12-20' }, today);
+
+  assert.deepEqual(unpaid.entries, []);
+  assert.equal(scheduledEntries(unpaid, today)[0].date, '2026-12-20');
+  assert.throws(() => repeatEntry(paid, { id: 'gone', expectedVersion: 1 }, schedule, today), /deleted in another tab/);
+  assert.throws(() => repeatEntry(paid, { id: 'gas', expectedVersion: entry.version + 1 }, schedule, today));
 });

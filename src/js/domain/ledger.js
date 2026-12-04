@@ -1,6 +1,6 @@
 import { addDays, isDate, laterDate } from './dates.js';
 import { entryDetails, ledgerTags, matchTagSpelling, requireValid, settingsDetails, validId } from './records.js';
-import { findEntry, nextPayday, scheduledEntries } from './recurrence.js';
+import { changeSchedule, findEntry, nextPayday, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
 /** Bills are reserved through the next payday after today, so payday itself covers the following cycle. */
@@ -135,6 +135,22 @@ export function deleteEntry(ledger, { id, expectedVersion }) {
   checkVersion(entry, expectedVersion);
 
   return { ...ledger, entries: ledger.entries.filter(item => item.id !== id) };
+}
+
+/**
+ * Turn a one-time entry into a repeating schedule in one change: the entry is removed and the schedule
+ * starts on the given first date, recording that date as paid when the input asks for it.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {{id: string, expectedVersion: number}} entry
+ * @param {any} schedule Input for changeSchedule, with a new ID.
+ * @param {string} today
+ * @returns {import('./records.js').Ledger}
+ */
+export function repeatEntry(ledger, entry, schedule, today) {
+  requireValid(ledger.entries.some(item => item.id === entry.id), 'This entry was deleted in another tab.');
+  requireValid(schedule.expectedVersion === null, 'Invalid schedule.');
+
+  return changeSchedule(deleteEntry(ledger, entry), schedule, today);
 }
 
 /**
