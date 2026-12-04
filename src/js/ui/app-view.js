@@ -55,8 +55,7 @@ export function mountApp() {
   bindView(document.querySelector('#page-status'));
 
   function selectFilter(filter) {
-    ui.filter = filter;
-    history.replaceState(null, '', ledgerHash(filter));
+    if (location.hash !== ledgerHash(filter)) history.replaceState(null, '', ledgerHash(filter));
   }
 
   /** A page is built when it opens and its bindings are disposed when it closes. */

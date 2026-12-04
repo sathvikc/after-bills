@@ -174,12 +174,13 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tag }
 }
 
 /**
- * How many filters narrow the list and a short summary of them. The type applies to Activity only.
+ * How many choices differ from Activity with everything, and a short summary of them. The type applies to Activity only.
  * @param {{filter: string, kind: string, tag: string, tagLabel: string}} options
  * @returns {{count: number, summary: string}}
  */
 export function filterSummary({ filter, kind, tag, tagLabel }) {
   const parts = [
+    filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
     tag ? `#${tagLabel}` : ''
   ].filter(Boolean);

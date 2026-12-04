@@ -1,5 +1,5 @@
 import { bindDom, state } from 'lume-js';
-import { createCleanupGroup, repeat } from 'lume-js/addons';
+import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { formatMoney, parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
@@ -124,6 +124,7 @@ export function createHomeView(editor) {
 }
 
 function filterSheet() {
+  const view = segmentedChoice('ledger-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
   const tags = node('select', { 'data-bind': 'tag', 'aria-label': 'Tag' });
 
@@ -134,6 +135,7 @@ function filterSheet() {
         node('div', { className: 'sheet-header' },
           node('h2', { id: 'filter-title', text: 'Filters' }),
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
+        node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
         node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
         node('div', { className: 'filter-group' },
           node('p', { className: 'filter-label', text: 'Tag' }),
@@ -188,7 +190,7 @@ function createRows(list, options) {
 }
 
 /**
- * Ledger: search, the view track, a filter sheet for type and tag, and the grouped results.
+ * Ledger: search, a filter sheet for the view (Activity, Upcoming, Recurring), type and tag, and the grouped results.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
@@ -199,11 +201,6 @@ export function createLedgerView(editor, selectFilter, notify) {
   const empty = node('div');
   const sheet = filterSheet();
 
-  const track = (value, label) => node('button', {
-    type: 'button', className: 'button filter-button', text: label, 'aria-controls': results.id,
-    'data-aria-pressed': `is${label}`, 'data-onclick': `show${label}`
-  });
-
   const filterButton = node('button', {
     type: 'button', className: 'button filter-toggle', 'aria-haspopup': 'dialog', 'data-aria-label': 'filterLabel', 'data-onclick': 'openFilters'
   }, icon('filter'), node('span', { className: 'filter-count', 'data-bind': 'filterCount', 'data-hidden': 'noFilters', 'aria-hidden': 'true' }));
@@ -213,10 +210,8 @@ export function createLedgerView(editor, selectFilter, notify) {
       node('div', { className: 'search-box' }, icon('search'),
         node('input', { type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', 'data-bind': 'search' })),
       filterButton),
-    node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Ledger view' },
-      track('activity', 'Activity'), track('upcoming', 'Upcoming'), track('recurring', 'Recurring')),
     node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
-      node('span', { className: 'muted', text: 'Filtered: ' }), node('span', { 'data-bind': 'filterSummary' }),
+      node('span', { className: 'muted', text: 'Showing ' }), node('span', { 'data-bind': 'filterSummary' }),
       node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })));
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
@@ -226,12 +221,10 @@ export function createLedgerView(editor, selectFilter, notify) {
   let focusedResults = false;
 
   Object.assign(ui, {
-    showActivity: () => selectFilter('activity'),
-    showUpcoming: () => selectFilter('upcoming'),
-    showRecurring: () => selectFilter('recurring'),
     openFilters: () => sheet.dialog.showModal(),
     closeFilters: () => sheet.dialog.close(),
     clearFilters() {
+      ui.filter = 'activity';
       ui.activityKind = 'all';
       ui.tag = '';
     }
@@ -270,9 +263,12 @@ export function createLedgerView(editor, selectFilter, notify) {
   // A row that held focus can leave the list (paid, skipped, filtered out); keep focus on the active view.
   group.add(ui.$subscribe('groups', () => setTimeout(() => {
     if (focusedResults && (document.activeElement === document.body || !document.activeElement)) {
-      layout.querySelector('.filter-button[aria-pressed="true"]')?.focus({ preventScroll: true });
+      filterButton.focus({ preventScroll: true });
     }
   })));
+
+  // The view lives in the address, so Back and the Home links land on it.
+  group.add(watch(ui, 'filter', filter => selectFilter(filter), { immediate: false }));
 
   // The select can lose its value when its options change; put the chosen tag back.
   group.add(ui.$subscribe('tagOptions', () => queueMicrotask(() => { sheet.tags.value = ui.tag; })));

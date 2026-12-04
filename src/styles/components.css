@@ -180,24 +180,12 @@
   pointer-events: none;
 }
 .search-box input { width: 100%; min-width: 0; padding-left: 2rem; background: var(--subtle); }
-.ledger-filters {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .25rem;
-  padding: .23rem;
-  border-radius: .7rem;
-  background: var(--subtle);
-}
 .ledger-tools {
   display: grid;
   gap: .65rem;
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
 }
-.filter-button { padding-inline: .5rem; border-radius: .5rem; color: var(--muted); background: transparent; font-size: .88rem; }
-.filter-button:hover { color: var(--ink); }
-.filter-button:focus-visible { outline-offset: 1px; }
-.filter-button[aria-pressed="true"] { color: var(--ink); background: var(--paper); border-color: var(--line); }
 .ledger-group > h2 {
   margin: 0;
   letter-spacing: normal;

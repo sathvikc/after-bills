@@ -85,9 +85,6 @@ function ledgerScreen() {
   const filters = filterSummary({ filter, kind, tag: active ? tag : '', tagLabel: active ?? '' });
 
   batch(() => {
-    ui.isActivity = filter === 'activity';
-    ui.isUpcoming = filter === 'upcoming';
-    ui.isRecurring = filter === 'recurring';
     ui.typeHidden = filter !== 'activity';
     ui.tagOptions = [{ value: '', label: 'All tags' }, ...tags.map(item => ({ value: tagKey(item), label: `#${item}` }))];
     ui.noTags = !tags.length;

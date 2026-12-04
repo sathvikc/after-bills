@@ -23,7 +23,7 @@ export const ui = state({
   recentRows: [], hasRecent: false, billRows: [], hasBills: false,
   setupHidden: false, noSetup: true, cashDone: false, cashPending: true, incomeDone: false, incomePending: true,
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
-  isActivity: true, isUpcoming: false, isRecurring: false, typeHidden: false, tagOptions: [], noTags: true, hasTags: false,
+  typeHidden: false, tagOptions: [], noTags: true, hasTags: false,
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
   toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: ''

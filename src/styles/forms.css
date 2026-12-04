@@ -108,7 +108,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 }
 
 @media (forced-colors: active) {
-  .segmented input:checked + span, .filter-button[aria-pressed="true"] { border-color: Highlight; }
+  .segmented input:checked + span { border-color: Highlight; }
 }
 
 .theme-choices .segmented { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 24rem; }
