@@ -6,7 +6,7 @@ After Bills is an installable, mobile-first expense tracker. It shows how much y
 
 | Home | Ledger | Add an entry |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button, view track and activity grouped by month" width="240"> | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with category and tag chips" width="240"> |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with category icons" width="240"> | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with category and tag chips" width="240"> |
 
 | Dark theme | Upcoming | Filters |
 | :---: | :---: | :---: |
