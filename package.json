@@ -2,8 +2,22 @@
   "name": "after-bills",
   "version": "0.17.0",
   "private": true,
+  "description": "After Bills: see what you can spend before payday after covering your bills. A buildless, offline-first PWA.",
+  "keywords": ["budget", "expense-tracker", "pwa", "offline-first"],
+  "homepage": "https://sathvikc.github.io/after-bills/",
+  "bugs": {
+    "url": "https://github.com/sathvikc/after-bills/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sathvikc/after-bills.git"
+  },
+  "license": "MIT",
+  "author": "Sathvik C (https://github.com/sathvikc)",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node scripts/serve.js",
     "test": "node --test",
