@@ -9,7 +9,7 @@ import {
 
 const handlers = [
   stringAttr('aria-label'), stringAttr('aria-current'), ariaAttr('pressed'),
-  classToggle('shortfall'), classToggle('done'), on('click', 'submit')
+  classToggle('shortfall'), classToggle('done'), classToggle('toast-error'), on('click', 'submit', 'change')
 ];
 
 /**

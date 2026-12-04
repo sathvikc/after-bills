@@ -101,7 +101,6 @@ export function mountApp() {
       current.page = page;
     }
 
-    current.update?.(data.ledger);
   }, [[ui, 'page', 'pageTitle'], [data, 'ledger']]);
 
   function applyTheme() {

@@ -24,7 +24,9 @@ export const ui = state({
   setupHidden: false, noSetup: true, cashDone: false, cashPending: true, paydayDone: false, paydayPending: true,
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
   isActivity: true, isUpcoming: false, isRecurring: false, typeHidden: false, tagOptions: [], noTags: true, hasTags: false,
-  filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: ''
+  filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
+  openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
+  toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: ''
 });
 
 // Hiding the setup card is a display preference for this device, so it stays out of the ledger and backups.
