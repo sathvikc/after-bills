@@ -2,6 +2,7 @@ import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
+import { deleteChart, saveChart } from '../domain/charts.js';
 import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
@@ -17,7 +18,7 @@ const scope = new URL('../../../', import.meta.url).pathname;
  */
 export const ui = state({
   today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tags: /** @type {string[]} */ ([]),
-  page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navSettings: null, loading: true,
+  page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navCharts: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
   available: '', isShort: false, cash: '', reserved: '', notShort: true, shortfallText: '',
   recentRows: [], hasRecent: false, billRows: [], hasBills: false,
@@ -27,10 +28,13 @@ export const ui = state({
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
   toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: '',
-  lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: ''
+  lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '',
+  chartId: '', chartMonth: '', chartChoices: [], hasCharts: false, noCharts: true, singleChart: true,
+  chartMonthLabel: '', chartAtLatest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
+  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: ''
 });
 
-// Hiding the setup card and the last export date belong to this device, so they stay out of the ledger and backups.
+// Hiding the setup card, the last export date and the chart on screen belong to this device, so they stay out of the ledger and backups.
 const legacySetupKey = `after-bills-setup:${scope}`;
 
 try {
@@ -40,7 +44,7 @@ try {
   }
 } catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
 
-persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn'] });
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId'] });
 
 const database = createDatabase(() => {
   data.ledger = null;
@@ -116,6 +120,8 @@ export const actions = {
   deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
   deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),
   changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
+  saveChart: input => write(ledger => saveChart(ledger, input)),
+  deleteChart: id => write(ledger => deleteChart(ledger, id)),
   /** Merge a backup file and report how many entries and schedules it added. */
   importBackup: async file => {
     const backup = parseBackup(await file.text());

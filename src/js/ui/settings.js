@@ -27,10 +27,11 @@ function appearance() {
 }
 
 /** Say what an import added, or that the ledger already had everything in the file. */
-function importMessage({ entries, schedules, openingBalance }) {
+function importMessage({ entries, schedules, charts, openingBalance }) {
   const parts = [
     entries && (entries === 1 ? '1 entry' : `${entries} entries`),
     schedules && (schedules === 1 ? '1 schedule' : `${schedules} schedules`),
+    charts && (charts === 1 ? '1 chart' : `${charts} charts`),
     openingBalance && 'the opening balance'
   ].filter(Boolean);
 

@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.28.0';
+export const APP_VERSION = '0.29.0';
 
 export const APP_SHELL = [
   './',
@@ -11,6 +11,7 @@ export const APP_SHELL = [
   './assets/after-bills-wallet.svg',
   './src/js/app.js',
   './src/js/domain/backup.js',
+  './src/js/domain/charts.js',
   './src/js/domain/dates.js',
   './src/js/domain/ledger.js',
   './src/js/domain/money.js',
@@ -22,12 +23,14 @@ export const APP_SHELL = [
   './src/js/state/store.js',
   './src/js/state/view-state.js',
   './src/js/ui/app-view.js',
+  './src/js/ui/charts.js',
   './src/js/ui/components.js',
   './src/js/ui/editor.js',
   './src/js/ui/settings.js',
   './src/js/ui/toast.js',
   './src/js/ui/views.js',
   './src/styles/base.css',
+  './src/styles/charts.css',
   './src/styles/components.css',
   './src/styles/dialog.css',
   './src/styles/forms.css',

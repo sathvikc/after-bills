@@ -87,7 +87,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
     background: var(--rail);
     border-top: 1px solid var(--line);
   }
-  .app-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .14rem; }
+  .app-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .14rem; }
   .nav-link { flex-direction: column; gap: .15rem; min-height: 48px; padding: .17rem .13rem; font-size: .7rem; }
   .nav-link .icon { width: 1.24rem; height: 1.24rem; }
   #add-entry {

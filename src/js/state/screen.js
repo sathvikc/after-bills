@@ -1,5 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
+import { spendingBreakdown } from '../domain/charts.js';
 import { daysBetween } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -7,7 +8,7 @@ import { ledgerTags, tagKey } from '../domain/records.js';
 import { data, ui } from './store.js';
 import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, UNTAGGED } from './view-state.js';
 
-const titles = { home: 'Home', ledger: 'Ledger', settings: 'Settings' };
+const titles = { home: 'Home', ledger: 'Ledger', charts: 'Charts', settings: 'Settings' };
 
 function shell() {
   const page = ui.page;
@@ -17,6 +18,7 @@ function shell() {
     ui.pageTitle = titles[page];
     ui.navHome = page === 'home' ? 'page' : null;
     ui.navLedger = page === 'ledger' ? 'page' : null;
+    ui.navCharts = page === 'charts' ? 'page' : null;
     ui.navSettings = page === 'settings' ? 'page' : null;
     ui.loading = loading;
     ui.noStorageError = !ui.storageError;
@@ -103,6 +105,89 @@ function ledgerScreen() {
   });
 }
 
+const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+
+/** A share of the month's spending as a whole percent, with "<1%" for a sliver rather than "0%". */
+function percent(amount, total) {
+  const value = Math.round(amount / total * 100);
+
+  return value === 0 && amount > 0 ? '<1%' : `${value}%`;
+}
+
+/**
+ * Donut stops as a conic-gradient, slices in list order with a thin surface gap between them.
+ * @param {{amount: number, color: string}[]} rows
+ * @param {number} total
+ */
+function donutGradient(rows, total) {
+  if (rows.length === 1) return `conic-gradient(${rows[0].color} 0 360deg)`;
+
+  const gap = 1.5;
+  let start = 0;
+
+  const stops = rows.map(row => {
+    const end = start + row.amount / total * 360;
+    const stop = `${row.color} ${start.toFixed(2)}deg ${Math.max(start, end - gap).toFixed(2)}deg, var(--paper) 0 ${end.toFixed(2)}deg`;
+
+    start = end;
+
+    return stop;
+  });
+
+  return `conic-gradient(${stops.join(', ')})`;
+}
+
+/** The chosen chart for the chosen month: income, spending, the donut and its rows. Runs only while Charts is open. */
+function chartsScreen() {
+  if (ui.page !== 'charts') return;
+
+  const ledger = data.ledger;
+  const view = ui.dashboard;
+
+  if (!ledger || !view) return;
+
+  const charts = ledger.charts;
+  const latest = ui.today.slice(0, 7);
+  const month = ui.chartMonth && ui.chartMonth <= latest ? ui.chartMonth : latest;
+  const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
+  const { currency } = ledger.settings;
+  const breakdown = spendingBreakdown(view.history, chart?.tags ?? [], month);
+  const net = breakdown.received - breakdown.spent;
+
+  // Colors follow each tag's place in the chart, so sorting by amount never repaints a tag.
+  const rows = [
+    ...breakdown.slices.map((slice, index) => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: `var(--series-${index + 1})` }))
+      .filter(row => row.amount > 0).sort((a, b) => b.amount - a.amount),
+    ...(breakdown.other > 0 ? [{ key: 'other', label: 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+  ].map(row => ({
+    ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, breakdown.spent),
+    width: `${(row.amount / largestAmount(breakdown) * 100).toFixed(2)}%`
+  }));
+
+  batch(() => {
+    ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
+    ui.hasCharts = charts.length > 0;
+    ui.noCharts = !charts.length;
+    ui.singleChart = charts.length < 2;
+    ui.chartMonthLabel = monthName.format(new Date(`${month}-01T00:00`));
+    ui.chartAtLatest = month === latest;
+    ui.chartReceived = formatMoney(breakdown.received, currency);
+    ui.chartSpent = formatMoney(breakdown.spent, currency);
+    ui.chartNet = formatMoney(net, currency);
+    ui.chartNetNegative = net < 0;
+    ui.chartRows = rows;
+    ui.chartGradient = rows.length ? donutGradient(rows, breakdown.spent) : '';
+    ui.hasSpending = rows.length > 0;
+    ui.noSpending = !rows.length;
+    ui.chartSummary = rows.map(row => `${row.label} ${row.money}, ${row.share}`).join('; ');
+  });
+}
+
+/** The largest row, which fills the bar track; every other bar is relative to it. */
+function largestAmount(breakdown) {
+  return Math.max(breakdown.other, ...breakdown.slices.map(slice => slice.amount));
+}
+
 /** The Home reminder after two weeks without an export, and the last export line in Settings. */
 function backupReminder() {
   const ledger = data.ledger;
@@ -124,7 +209,7 @@ function backupReminder() {
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(backupReminder)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder)];
 
   return () => stops.forEach(stop => stop());
 }

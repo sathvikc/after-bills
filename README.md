@@ -24,6 +24,7 @@ Screenshots use demo data.
 - **One-tap Mark paid / Mark received**, with Undo and Change amount in the confirmation. Skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Patel) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, and any number of tags (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
+- **Charts**: name a chart and pick its tags in order. Each month shows what you received, spent and have left, and a donut with a row per tag. An expense counts once, toward the first of the chart's tags it carries, and everything else is Other, so the rows add up to the month's spending. Keep several charts (spending types, people) and switch between them.
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backup reminder** on Home when you haven't exported for two weeks.
 - **Light, dark or system theme.**
@@ -43,7 +44,7 @@ The Home Screen app keeps its own storage, separate from browser tabs. Import an
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
 - **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail.
 - **Import JSON** checks the whole file before saving anything, adds its records and keeps your local copy when IDs match. Importing an older backup brings back records deleted since. An empty ledger takes the backup's currency and opening balance.
-- Backups are format 6 (tags, no categories). App versions before 0.26.0 can't read them. Older backups still import, with their categories turned into tags.
+- Backups are format 7 and include your charts. App versions before 0.29.0 can't read them. Older backups still import, with their categories turned into tags.
 - Export before clearing site data or switching browsers or devices.
 
 ## Development

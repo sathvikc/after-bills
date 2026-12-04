@@ -47,7 +47,7 @@ test('malformed records, unsupported formats and duplicate identifiers reject th
   const source = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
 
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 7 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 8 })), /not supported/);
   source.ledger.entries.push({ ...source.ledger.entries[0], id: 'invalid', amount: '2.00' });
   assert.throws(() => parseBackup(JSON.stringify(source)), /positive amount/);
   source.ledger.entries[1] = source.ledger.entries[0];
@@ -92,9 +92,9 @@ test('backup files are named by local date and time, and an import reports what 
   const merged = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
   const more = withEntry(emptyLedger(), 'two', 300);
 
-  assert.deepEqual(importCounts(emptyLedger(), merged), { entries: 1, schedules: 0, openingBalance: true });
-  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(source)))), { entries: 0, schedules: 0, openingBalance: false });
-  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(more)))), { entries: 1, schedules: 0, openingBalance: false });
+  assert.deepEqual(importCounts(emptyLedger(), merged), { entries: 1, schedules: 0, charts: 0, openingBalance: true });
+  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(source)))), { entries: 0, schedules: 0, charts: 0, openingBalance: false });
+  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(more)))), { entries: 1, schedules: 0, charts: 0, openingBalance: false });
 });
 
 test('the backup reminder shows for a ledger with records after two weeks or with no export', () => {

@@ -31,7 +31,7 @@ export function requireValid(condition, message) {
 /** @typedef {EntryDetails & {anchor: string, frequency: string, endsOn: string|null, paycheck: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
-/** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[]}} Ledger */
+/** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Ledger */
 
 /** @returns {Ledger} */
 export function emptyLedger() {
@@ -39,7 +39,8 @@ export function emptyLedger() {
     revision: 0,
     settings: { currency: 'USD', openingBalance: 0, theme: 'system' },
     entries: [],
-    schedules: []
+    schedules: [],
+    charts: []
   };
 }
 
@@ -157,7 +158,9 @@ export function entryDetails(value) {
  * @param {Ledger} ledger
  * @returns {Ledger}
  */
-export function upgradeLedger(ledger) {
+export function upgradeLedger(stored) {
+  // Ledgers saved before charts existed have none.
+  const ledger = stored.charts ? stored : { ...stored, charts: [] };
   const legacy = record => record && Object.hasOwn(record, 'category');
 
   if (!ledger.entries.some(legacy) && !ledger.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return ledger;

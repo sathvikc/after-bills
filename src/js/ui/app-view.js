@@ -3,6 +3,7 @@ import { deriveScreen } from '../state/screen.js';
 import { data, refresh, ui } from '../state/store.js';
 import { icon } from './components.js';
 import { createEditor } from './editor.js';
+import { createChartsView } from './charts.js';
 import { settingsView } from './settings.js';
 import { createToast } from './toast.js';
 import { bindView, createHomeView, createLedgerView } from './views.js';
@@ -13,7 +14,7 @@ const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pa
 function route() {
   const hash = location.hash.slice(1);
   const filter = hash === 'upcoming' || hash === 'recurring' ? hash : 'activity';
-  const page = hash === 'settings' ? 'settings' : ['ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
+  const page = hash === 'settings' || hash === 'charts' ? hash : ['ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
 
   return { page, filter };
 }
@@ -62,7 +63,7 @@ export function mountApp() {
   function mount(page) {
     current?.dispose?.();
 
-    current = page === 'settings' ? settingsView(notify)
+    current = page === 'settings' ? settingsView(notify) : page === 'charts' ? createChartsView(notify)
       : page === 'ledger' ? createLedgerView(editor, selectFilter, notify) : createHomeView(editor, notify);
 
     view.replaceChildren(current.layout);

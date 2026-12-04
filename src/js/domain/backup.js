@@ -1,8 +1,9 @@
+import { chartDetails } from './charts.js';
 import { daysBetween, isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 6;
+const VERSION = 7;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -38,15 +39,16 @@ export function backupFileName(at) {
 }
 
 /**
- * How many entries and schedules an import added, and whether it took the backup's opening balance.
+ * How many entries, schedules and charts an import added, and whether it took the backup's opening balance.
  * @param {import('./records.js').Ledger} before
  * @param {import('./records.js').Ledger} after
- * @returns {{entries: number, schedules: number, openingBalance: boolean}}
+ * @returns {{entries: number, schedules: number, charts: number, openingBalance: boolean}}
  */
 export function importCounts(before, after) {
   return {
     entries: after.entries.length - before.entries.length,
     schedules: after.schedules.length - before.schedules.length,
+    charts: (after.charts ?? []).length - (before.charts ?? []).length,
     openingBalance: after.settings.openingBalance !== before.settings.openingBalance
   };
 }
@@ -69,13 +71,13 @@ export function exportBackup(ledger) {
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
-    ledger: { settings: settingsDetails(ledger.settings), entries, schedules }
+    ledger: { settings: settingsDetails(ledger.settings), entries, schedules, charts: (ledger.charts ?? []).map(chartDetails) }
   }, null, 2);
 }
 
 /**
  * Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them.
- * Version 6 has no categories; older files carry theirs into the tags when parsed.
+ * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -145,7 +147,7 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   const ledger = backup.ledger;
 
   requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
@@ -155,8 +157,12 @@ export function parseBackup(text) {
   const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds, backup.version));
 
   uniqueIds(entries);
+  requireValid(backup.version < 7 || Array.isArray(ledger.charts), invalid);
+  const charts = (ledger.charts ?? []).map(chartDetails);
 
-  return { settings, entries, schedules };
+  uniqueIds(charts);
+
+  return { settings, entries, schedules, charts };
 }
 
 function newRecords(current, imported) {
@@ -173,6 +179,7 @@ export function mergeBackup(ledger, backup) {
   const version = ledger.revision + 1;
   const addedSchedules = newRecords(ledger.schedules, backup.schedules);
   const addedEntries = newRecords(ledger.entries, backup.entries);
+  const addedCharts = newRecords(ledger.charts ?? [], backup.charts ?? []);
   const localSettings = settingsDetails(ledger.settings);
 
   const settings = hasAmounts ? localSettings : {
@@ -182,12 +189,13 @@ export function mergeBackup(ledger, backup) {
 
   const changedSettings = Object.keys(settings).some(key => settings[key] !== localSettings[key]);
 
-  if (!addedSchedules.length && !addedEntries.length && !changedSettings) return ledger;
+  if (!addedSchedules.length && !addedEntries.length && !addedCharts.length && !changedSettings) return ledger;
 
   return {
     ...ledger,
     settings,
     entries: [...ledger.entries, ...addedEntries.map(entry => ({ ...entry, version }))],
+    charts: [...(ledger.charts ?? []), ...addedCharts],
     schedules: [...ledger.schedules, ...addedSchedules.map(schedule => ({
       ...schedule, version, periods: schedule.periods.map(period => ({ ...period, version }))
     }))]
