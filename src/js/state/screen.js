@@ -155,8 +155,10 @@ function chartsScreen() {
   if (!ledger || !view) return;
 
   const charts = ledger.charts;
-  const latest = ui.today.slice(0, 7);
-  const month = ui.chartMonth && ui.chartMonth <= latest ? ui.chartMonth : latest;
+  const { chartYear: year, chartMonth: monthPart, today } = ui;
+  // A month, or the whole year when no month is chosen; never later than now.
+  const month = monthPart ? `${year}-${monthPart}` : year;
+  const latest = monthPart ? today.slice(0, 7) : today.slice(0, 4);
   const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
   const { currency } = ledger.settings;
   const breakdown = spendingBreakdown(view.history, chart?.tags ?? [], month);
@@ -177,8 +179,9 @@ function chartsScreen() {
     ui.hasCharts = charts.length > 0;
     ui.noCharts = !charts.length;
     ui.singleChart = charts.length < 2;
-    ui.chartMonthLabel = monthName.format(new Date(`${month}-01T00:00`));
-    ui.chartAtLatest = month === latest;
+    ui.chartMonthLabel = monthPart ? monthName.format(new Date(`${month}-01T00:00`)) : year;
+    ui.chartAtLatest = month >= latest;
+    ui.chartYearOptions = [...new Set([...recordYears(view.history, today), year])].sort().reverse().map(value => ({ value, label: value }));
     ui.chartReceived = formatMoney(breakdown.received, currency);
     ui.chartSpent = formatMoney(breakdown.spent, currency);
     ui.chartNet = formatMoney(net, currency);

@@ -7,12 +7,23 @@ import { actions, data, ui } from '../state/store.js';
 import { emptyState, icon, node } from './components.js';
 import { bindView } from './views.js';
 
-/** One month earlier or later than "YYYY-MM". */
-function shiftMonth(month, by) {
-  const [year, number] = month.split('-').map(Number);
-  const date = new Date(year, number - 1 + by, 1);
+// Short names keep both selects readable between the arrows on a phone.
+const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2026, index, 1)));
 
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+/** Step the chosen month, or the year when the whole year is shown. */
+function step(by) {
+  const year = Number(ui.chartYear);
+
+  if (!ui.chartMonth) {
+    ui.chartYear = String(year + by);
+
+    return;
+  }
+
+  const date = new Date(year, Number(ui.chartMonth) - 1 + by, 1);
+
+  ui.chartYear = String(date.getFullYear());
+  ui.chartMonth = String(date.getMonth() + 1).padStart(2, '0');
 }
 
 function iconButton(label, symbol, handler, attributes = {}) {
@@ -169,6 +180,7 @@ export function createChartsView(notify) {
   const sheet = chartSheet(notify);
   const choices = node('div', { className: 'chart-choices', role: 'radiogroup', 'aria-label': 'Chart' });
   const rows = node('ul', { className: 'chart-rows' });
+  const years = node('select', { 'data-bind': 'chartYear', 'aria-label': 'Year' });
   const donut = node('div', { className: 'donut', role: 'img', 'data-aria-label': 'chartSummary' },
     node('div', { className: 'donut-hole' }, node('strong', { 'data-bind': 'chartSpent' }), node('span', { text: 'spent' })));
 
@@ -179,10 +191,15 @@ export function createChartsView(notify) {
 
   const layout = node('div', { className: 'stack charts-view' },
     node('section', { className: 'panel chart-panel', 'aria-labelledby': 'chart-month' },
+      node('h2', { id: 'chart-month', className: 'visually-hidden', 'data-bind': 'chartMonthLabel' }),
       node('div', { className: 'month-switcher' },
-        iconButton('Previous month', 'back', 'chartPrevious'),
-        node('h2', { id: 'chart-month', 'data-bind': 'chartMonthLabel' }),
-        iconButton('Next month', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
+        iconButton('Previous', 'back', 'chartPrevious'),
+        node('div', { className: 'period-filter' },
+          node('span', { className: 'select-shell' }, years),
+          node('span', { className: 'select-shell' }, node('select', { 'data-bind': 'chartMonth', 'aria-label': 'Month' },
+            node('option', { value: '', text: 'Full year' }),
+            ...monthNames.map((name, index) => node('option', { value: String(index + 1).padStart(2, '0'), text: name }))))),
+        iconButton('Next', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
       summary,
       node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
         node('div', { className: 'chart-toolbar' }, node('div', { 'data-hidden': 'singleChart' }, choices),
@@ -191,15 +208,15 @@ export function createChartsView(notify) {
             node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'newChart' }, icon('plus'), 'New'))),
         node('div', { 'data-hidden': 'noSpending' }, donut, rows),
         node('div', { 'data-hidden': 'hasSpending' },
-          emptyState('activity', 'No spending this month', 'Expenses you record in this month appear here.'))),
+          emptyState('activity', 'No spending', 'Expenses you record in this period appear here.'))),
       node('div', { 'data-hidden': 'hasCharts' },
         emptyState('charts', 'No charts yet', 'Pick tags in the order they should count, and see where each month went.'),
         node('div', { className: 'empty-action' },
           node('button', { type: 'button', className: 'button primary', 'data-onclick': 'newChart' }, icon('plus'), 'New chart')))));
 
   Object.assign(ui, {
-    chartPrevious: () => { ui.chartMonth = shiftMonth(ui.chartMonth || ui.today.slice(0, 7), -1); },
-    chartNext: () => { ui.chartMonth = shiftMonth(ui.chartMonth || ui.today.slice(0, 7), 1); },
+    chartPrevious: () => step(-1),
+    chartNext: () => step(1),
     newChart: () => sheet.open(),
     editChart() {
       const charts = data.ledger?.charts ?? [];
@@ -222,6 +239,18 @@ export function createChartsView(notify) {
       element.querySelector('span').textContent = choice.label;
     }
   }));
+
+  group.add(repeat(years, ui, 'chartYearOptions', {
+    key: option => option.value,
+    element: 'option',
+    create(option, element) {
+      element.value = option.value;
+      element.textContent = option.label;
+    }
+  }));
+
+  // Options added after binding can leave the select showing another value; put the chosen year back.
+  group.add(ui.$subscribe('chartYearOptions', () => queueMicrotask(() => { years.value = ui.chartYear; })));
 
   group.add(repeat(rows, ui, 'chartRows', {
     key: row => row.key,

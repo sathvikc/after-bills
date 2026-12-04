@@ -1,6 +1,10 @@
 .chart-panel { display: grid; gap: 1rem; padding: 1rem 1.1rem 1.2rem; }
-.month-switcher { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; }
-.month-switcher h2 { margin: 0; font-size: 1.15rem; text-align: center; }
+.month-switcher { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .35rem; }
+.month-switcher .period-filter { grid-template-columns: auto minmax(0, 1fr); }
+@media (max-width: 359px) {
+  .month-switcher { grid-template-columns: 1fr; }
+  .month-switcher > .icon-button { display: none; }
+}
 
 .chart-totals { display: grid; margin: 0; padding: .2rem .8rem; border-radius: .7rem; background: var(--subtle); }
 .chart-totals div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .4rem 0; }
