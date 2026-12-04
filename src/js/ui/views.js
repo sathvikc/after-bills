@@ -139,7 +139,7 @@ export function createHomeView(editor, notify) {
 function filterSheet() {
   const view = segmentedChoice('ledger-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
-  const tags = node('select', { 'data-bind': 'tag', 'aria-label': 'Tag' });
+  const tags = node('div', { className: 'tag-filter' });
 
   return {
     tags,
@@ -150,9 +150,10 @@ function filterSheet() {
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
         node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
         node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
-        node('div', { className: 'filter-group' },
-          node('p', { className: 'filter-label', text: 'Tag' }),
-          node('span', { className: 'select-shell', 'data-hidden': 'noTags' }, tags),
+        node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'tag-filter-label' },
+          node('p', { id: 'tag-filter-label', className: 'filter-label', text: 'Tags' }),
+          node('p', { className: 'muted', 'data-hidden': 'noTags', text: 'Shows entries with any chosen tag.' }),
+          node('div', { 'data-hidden': 'noTags' }, tags),
           node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to entries to filter by them.' })),
         node('div', { className: 'sheet-actions' },
           node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearFilters', 'data-disabled': 'noFilters', text: 'Clear' }),
@@ -244,7 +245,7 @@ export function createLedgerView(editor, selectFilter, notify) {
     clearFilters() {
       ui.filter = 'activity';
       ui.activityKind = 'all';
-      ui.tag = '';
+      ui.tags = [];
     }
   });
 
@@ -259,10 +260,18 @@ export function createLedgerView(editor, selectFilter, notify) {
 
   group.add(repeat(sheet.tags, ui, 'tagOptions', {
     key: option => option.value,
-    element: 'option',
-    render(option, element) {
-      element.value = option.value;
-      element.textContent = option.label;
+    element: 'label',
+    create(option, element) {
+      const input = node('input', { type: 'checkbox', value: option.value });
+
+      input.addEventListener('change', () => {
+        ui.tags = input.checked ? [...ui.tags, input.value] : ui.tags.filter(tag => tag !== input.value);
+      });
+      element.append(input, node('span'));
+    },
+    update(option, element) {
+      element.querySelector('input').checked = option.checked;
+      element.querySelector('span').textContent = option.label;
     }
   }));
 
@@ -288,8 +297,6 @@ export function createLedgerView(editor, selectFilter, notify) {
   // The view lives in the address, so Back and the Home links land on it.
   group.add(watch(ui, 'filter', filter => selectFilter(filter), { immediate: false }));
 
-  // The select can lose its value when its options change; put the chosen tag back.
-  group.add(ui.$subscribe('tagOptions', () => queueMicrotask(() => { sheet.tags.value = ui.tag; })));
 
   return { layout, dispose: () => group.dispose() };
 }

@@ -77,18 +77,20 @@ function ledgerScreen() {
 
   const ledger = data.ledger;
   const view = ui.dashboard;
-  const { today, filter, search, activityKind: kind, tag } = ui;
+  const { today, filter, search, activityKind: kind, tags: chosen } = ui;
 
   if (!ledger || !view) return;
 
   const tags = ledgerTags(ledger);
-  const active = tag === UNTAGGED ? 'Untagged' : tags.find(item => tagKey(item) === tag);
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tag: active ? tag : '' });
-  const filters = filterSummary({ filter, kind, tag: active ? tag : '', tagLabel: active ?? '' });
+  const options = [...tags.map(item => ({ value: tagKey(item), label: `#${item}` })), { value: UNTAGGED, label: 'Untagged' }];
+  // A chosen tag that no record carries any more stops filtering.
+  const active = options.filter(option => chosen.includes(option.value));
+  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value) });
+  const filters = filterSummary({ filter, kind, tagLabels: active.map(option => option.label) });
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
-    ui.tagOptions = [{ value: '', label: 'All tags' }, ...tags.map(item => ({ value: tagKey(item), label: `#${item}` })), { value: UNTAGGED, label: 'Untagged' }];
+    ui.tagOptions = options.map(option => ({ ...option, checked: active.includes(option) }));
     ui.noTags = !tags.length;
     ui.hasTags = tags.length > 0;
     ui.filterCount = filters.count ? String(filters.count) : '';

@@ -4,7 +4,7 @@ import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.
 import { deriveLedger, saveEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
-import { entryName, searchRecords, tagDetail, UNTAGGED, withTag } from '../src/js/state/view-state.js';
+import { entryName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
 
 const today = '2026-04-01';
 
@@ -125,7 +125,7 @@ test('a stored ledger moves categories into tags, in one spelling, and an upgrad
   assert.equal(findEntry(upgraded, 'r:tv:2026-05-01').tags[0], 'Subscriptions');
 });
 
-test('names fall back to the first tag, details skip it, and Untagged finds entries without tags', () => {
+test('names fall back to the first tag, details skip it, and the tag filter keeps records with any chosen tag', () => {
   const plain = { kind: 'expense', description: '', tags: ['Groceries', 'Patel'] };
 
   assert.equal(entryName(plain), 'Groceries');
@@ -133,5 +133,11 @@ test('names fall back to the first tag, details skip it, and Untagged finds entr
   assert.equal(tagDetail({ ...plain, description: 'Weekly shop' }), '#Groceries · #Patel');
   assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Patel');
   assert.equal(entryName({ kind: 'income', description: '', tags: [] }), 'Income');
-  assert.deepEqual(withTag([plain, { kind: 'expense', description: 'Cash', tags: [] }, { description: 'Old' }], UNTAGGED).map(entryName), ['Cash', 'Old']);
+  const records = [plain, { kind: 'expense', description: 'Cash', tags: [] }, { description: 'Old' }, { kind: 'expense', description: 'Fuel', tags: ['Car'] }];
+
+  assert.deepEqual(withTags(records, [UNTAGGED]).map(entryName), ['Cash', 'Old']);
+  assert.deepEqual(withTags(records, ['patel', 'car']).map(entryName), ['Groceries', 'Fuel']);
+  assert.deepEqual(withTags(records, ['car', UNTAGGED]).map(entryName), ['Cash', 'Old', 'Fuel']);
+  assert.deepEqual(withTags(records, ['gone']), []);
+  assert.equal(withTags(records, []), records);
 });

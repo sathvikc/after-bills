@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterSummary, groupByMonth, nextPerSchedule } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -36,8 +36,26 @@ test('upcoming keeps every overdue and one-time entry but only the next date of 
   assert.deepEqual(nextPerSchedule([], '2026-12-03'), []);
 });
 
-test('the filter summary names a non-default view, a type on Activity only, and a tag', () => {
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tag: '', tagLabel: '' }), { count: 0, summary: '' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tag: 'car', tagLabel: 'Car' }), { count: 2, summary: 'Expenses · #Car' });
-  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tag: '', tagLabel: '' }), { count: 1, summary: 'Upcoming' });
+test('the filter summary names a non-default view, a type on Activity only, and the tags as one choice', () => {
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [] }), { count: 0, summary: '' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: ['#Car'] }), { count: 2, summary: 'Expenses · #Car' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: ['#Car', 'Untagged'] }), { count: 1, summary: '#Car · Untagged' });
+  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: ['#Car', '#EMI', '#Rent'] }), { count: 2, summary: 'Recurring · #Car +2' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
+});
+
+test('every ledger view keeps records with any chosen tag', () => {
+  const fuel = { id: 'fuel', kind: 'expense', amount: 4820, description: 'Fuel', tags: ['Car'], settledOn: '2026-11-21' };
+  const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: ['Housing'], settledOn: '2026-12-01' };
+  const cash = { id: 'cash', kind: 'expense', amount: 500, description: 'Cash', tags: [], settledOn: '2026-12-02' };
+  const emi = { id: 'emi', kind: 'expense', amount: 38900, description: 'Car EMI', tags: ['EMI'], date: '2026-12-10', anchor: '2026-12-10', paused: false };
+  const ledger = { schedules: [emi] };
+  const view = { history: [cash, rent, fuel], pending: [emi] };
+  const options = { today: '2026-12-03', search: '', kind: 'all' };
+  const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
+
+  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'activity', tags: ['car', '#untagged'] })), ['cash', 'fuel']);
+  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'upcoming', tags: ['emi'] })), ['emi']);
+  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] })), []);
+  assert.equal(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or tags.');
 });

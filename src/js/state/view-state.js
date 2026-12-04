@@ -73,17 +73,21 @@ export function tagDetail(record) {
 export const UNTAGGED = '#untagged';
 
 /**
- * Records carrying the tag, matched by its case-insensitive key; with UNTAGGED, records without tags;
- * all records without a tag.
+ * Records carrying any of the tags, matched by their case-insensitive keys; UNTAGGED among them also keeps
+ * records without tags. No tags keeps every record.
  * @template {{tags?: string[]}} T
  * @param {T[]} records
- * @param {string} tag
+ * @param {string[]} tags
  * @returns {T[]}
  */
-export function withTag(records, tag) {
-  if (tag === UNTAGGED) return records.filter(record => !record.tags?.length);
+export function withTags(records, tags) {
+  if (!tags.length) return records;
 
-  return tag ? records.filter(record => (record.tags ?? []).some(item => item.toLocaleLowerCase() === tag)) : records;
+  const keys = new Set(tags);
+
+  return records.filter(record => record.tags?.length
+    ? record.tags.some(item => keys.has(item.toLocaleLowerCase()))
+    : keys.has(UNTAGGED));
 }
 
 /**
@@ -135,25 +139,25 @@ const emptyStates = {
  * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
- * @param {{today: string, filter: string, search: string, kind: string, tag: string}} options
+ * @param {{today: string, filter: string, search: string, kind: string, tags: string[]}} options
  */
-export function ledgerListing(ledger, view, { today, filter, search, kind, tag }) {
+export function ledgerListing(ledger, view, { today, filter, search, kind, tags }) {
   let groups;
 
   if (filter === 'upcoming') {
-    const items = searchRecords(withTag(nextPerSchedule(view.pending, today), tag), search);
+    const items = searchRecords(withTags(nextPerSchedule(view.pending, today), tags), search);
 
     groups = [
       { key: 'h:overdue', type: 'pending', title: 'Overdue', rows: items.filter(entry => entry.date < today).map(entry => row('u', entry, today)) },
       { key: 'h:scheduled', type: 'pending', title: 'Scheduled', rows: items.filter(entry => entry.date >= today).map(entry => row('u', entry, today)) }
     ];
   } else if (filter === 'recurring') {
-    const schedules = [...searchRecords(withTag(ledger.schedules, tag), search)].sort((a, b) =>
+    const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) =>
       Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
 
     groups = [{ key: 'h:recurring', type: 'schedule', title: '', rows: schedules.map(schedule => row('s', schedule, today)) }];
   } else {
-    const entries = searchRecords(withTag(kind === 'all' ? view.history : view.history.filter(entry => entry.kind === kind), tag), search);
+    const entries = searchRecords(withTags(kind === 'all' ? view.history : view.history.filter(entry => entry.kind === kind), tags), search);
 
     groups = groupByMonth(entries).map(({ month, spent, received, entries: items }) => ({
       key: `m:${month}`, type: 'record', title: monthLabel.format(new Date(`${month}-01`)), month, spent, received,
@@ -163,10 +167,10 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tag }
 
   groups = groups.filter(group => group.rows.length);
   const count = groups.reduce((total, group) => total + group.rows.length, 0);
-  const filtered = Boolean(search.trim() || tag);
+  const filtered = Boolean(search.trim() || tags.length);
 
   const empty = count ? null : filtered
-    ? ['search', 'No matching entries', tag ? 'Try a different search or tag.' : 'Try a different search.']
+    ? ['search', 'No matching entries', tags.length ? 'Try a different search or tags.' : 'Try a different search.']
     : emptyStates[filter === 'activity' && kind !== 'all' ? kind : filter];
 
   return { count, groups, empty: empty && { key: empty.join('|'), symbol: empty[0], title: empty[1], text: empty[2] } };
@@ -174,14 +178,15 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tag }
 
 /**
  * How many choices differ from Activity with everything, and a short summary of them. The type applies to Activity only.
- * @param {{filter: string, kind: string, tag: string, tagLabel: string}} options
+ * The chosen tags count as one choice; past two, the summary names the first and how many more.
+ * @param {{filter: string, kind: string, tagLabels: string[]}} options
  * @returns {{count: number, summary: string}}
  */
-export function filterSummary({ filter, kind, tag, tagLabel }) {
+export function filterSummary({ filter, kind, tagLabels }) {
   const parts = [
     filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
-    tag === UNTAGGED ? 'Untagged' : tag ? `#${tagLabel}` : ''
+    tagLabels.length > 2 ? `${tagLabels[0]} +${tagLabels.length - 1}` : tagLabels.join(' · ')
   ].filter(Boolean);
 
   return { count: parts.length, summary: parts.join(' · ') };

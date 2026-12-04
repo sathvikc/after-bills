@@ -12,7 +12,7 @@ There's no account, server or tracking. Everything is stored on your device, and
 
 | Dark theme | Upcoming | Filters |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-dark.png" alt="Home in the dark theme" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to expenses tagged Car" width="240"> |
+| <img src="docs/screenshots/home-dark.png" alt="Home in the dark theme" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to expenses tagged Car or EMI" width="240"> |
 
 Screenshots use demo data.
 
@@ -23,7 +23,7 @@ Screenshots use demo data.
 - **Repeating bills and income**: weekly, every 2 weeks or monthly, with an optional end date (good for EMIs). Pause, resume, edit or delete a schedule from the Recurring view; changes apply from today and keep past history.
 - **One-tap Mark paid / Mark received**, with Undo and Change amount in the confirmation. Skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Patel) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
-- **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, and a tag. Activity groups by month with spent and received totals that follow the filters.
+- **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, and any number of tags (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backup reminder** on Home when you haven't exported for two weeks.
 - **Light, dark or system theme.**

@@ -16,7 +16,7 @@ const scope = new URL('../../../', import.meta.url).pathname;
  * derived from the ledger in `screen.js`. Bindings need every key to exist from the start.
  */
 export const ui = state({
-  today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tag: '',
+  today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tags: /** @type {string[]} */ ([]),
   page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
   available: '', isShort: false, cash: '', reserved: '', notShort: true, shortfallText: '',
