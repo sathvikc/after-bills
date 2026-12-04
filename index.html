@@ -74,7 +74,7 @@
       <div id="editor-fields" class="form-stack"></div>
       <p id="editor-error" class="notice danger" role="alert" hidden data-hidden="noError" data-bind="error"></p>
       <div class="sheet-actions">
-        <button type="button" id="remove-editor" class="button ghost remove-action" hidden data-hidden="noRemove" data-bind="removeLabel" data-onclick="removeRecord" data-disabled="busy"></button>
+        <button type="button" id="remove-editor" class="button ghost remove-action" hidden data-hidden="noRemove" data-class-icon-only="removeIconOnly" data-onclick="removeRecord" data-disabled="busy"><span id="remove-icon" class="remove-icon" aria-hidden="true"></span><span class="remove-label" data-bind="removeLabel"></span></button>
         <button type="button" id="cancel-editor" class="button secondary" data-onclick="closeSheet" data-disabled="busy">Cancel</button>
         <button type="submit" id="save-editor" class="button primary" data-bind="saveLabel" data-class-destructive="destructive" data-disabled="busy">Save</button>
       </div>

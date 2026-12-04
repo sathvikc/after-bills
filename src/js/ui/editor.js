@@ -8,7 +8,7 @@ import { actions, data } from '../state/store.js';
 import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
-  stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), on('click', 'keydown')
+  stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), on('click', 'keydown')
 ];
 
 /**
@@ -17,7 +17,7 @@ const handlers = [
  */
 const sheet = state({
   mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
-  error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
+  removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
   descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
@@ -143,6 +143,7 @@ export function createEditor(notify) {
   let submit, onRemove, opened;
 
   document.querySelector('#close-editor').append(icon('close'));
+  document.querySelector('#remove-icon').append(icon('trash'));
 
   Object.assign(sheet, {
     closeSheet: () => dialog.close(),
@@ -232,7 +233,8 @@ export function createEditor(notify) {
   /** `removal` fills the sheet's left action, used to delete or skip the record being edited. */
   function show(label, content, onSubmit, { mode = 'entry', action, destructive = false, removal } = {}) {
     Object.assign(sheet, {
-      mode, title: label, destructive, noRemove: !removal, removeLabel: removal?.label ?? '', error: '', noError: true
+      mode, title: label, destructive, noRemove: !removal, removeLabel: removal?.label ?? '', removeIconOnly: removal?.label === 'Delete',
+      error: '', noError: true
     });
 
     if (action) sheet.saveLabel = action;
