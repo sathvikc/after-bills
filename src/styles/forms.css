@@ -9,8 +9,21 @@ input:not([type="radio"], [type="checkbox"]), select {
 }
 input::placeholder { color: var(--muted); }
 input:disabled, select:disabled { opacity: .64; }
-input[type="date"] { display: block; }
-input[type="date"]::-webkit-date-and-time-value { text-align: start; }
+/* iOS runs every browser and home screen app on WebKit, which styles date inputs natively: centered
+   text, its own height, a blue value, a width that ignores the grid, and no height at all when empty.
+   Drop the native look and pin the inner value so filled and empty fields match the other inputs. */
+input[type="date"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: start;
+  line-height: 1.5;
+}
+input[type="date"]::-webkit-date-and-time-value { min-height: 1.5em; margin: 0; text-align: start; color: var(--ink); }
+input[type="date"]::-webkit-datetime-edit { padding: 0; }
+input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: auto; }
 .form-stack { display: grid; gap: .82rem; }
 .form-grid, .timing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .field {
