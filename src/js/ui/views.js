@@ -136,13 +136,20 @@ export function createHomeView(editor, notify) {
   return { layout, dispose: () => group.dispose() };
 }
 
+const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
+
 function filterSheet() {
   const view = segmentedChoice('ledger-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
   const tags = node('div', { className: 'tag-filter' });
+  const years = node('select', { 'data-bind': 'ledgerYear', 'aria-label': 'Year' });
+  const months = node('select', { 'data-bind': 'ledgerMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
+    node('option', { value: '', text: 'All months' }),
+    ...monthNames.map((name, index) => node('option', { value: String(index + 1).padStart(2, '0'), text: name })));
 
   return {
     tags,
+    years,
     dialog: node('dialog', { id: 'ledger-filters', className: 'sheet filter-sheet', 'aria-labelledby': 'filter-title' },
       node('div', { className: 'filter-sheet-body' },
         node('div', { className: 'sheet-header' },
@@ -150,10 +157,16 @@ function filterSheet() {
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
         node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
         node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
-        node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'tag-filter-label' },
-          node('p', { id: 'tag-filter-label', className: 'filter-label', text: 'Tags' }),
-          node('p', { className: 'muted', 'data-hidden': 'noTags', text: 'Shows entries with any chosen tag.' }),
-          node('div', { 'data-hidden': 'noTags' }, tags),
+        node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'period-filter-label', 'data-hidden': 'periodHidden' },
+          node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
+          node('div', { className: 'period-filter' },
+            node('span', { className: 'select-shell' }, years), node('span', { className: 'select-shell' }, months))),
+        node('div', { className: 'filter-group' },
+          node('p', { className: 'filter-label', text: 'Tags' }),
+          node('details', { className: 'tag-dropdown', 'data-hidden': 'noTags' },
+            node('summary', {}, node('span', { 'data-bind': 'tagChoiceLabel' })),
+            node('p', { className: 'muted', text: 'Shows entries with any chosen tag.' }),
+            tags),
           node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to entries to filter by them.' })),
         node('div', { className: 'sheet-actions' },
           node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearFilters', 'data-disabled': 'noFilters', text: 'Clear' }),
@@ -246,6 +259,8 @@ export function createLedgerView(editor, selectFilter, notify) {
       ui.filter = 'activity';
       ui.activityKind = 'all';
       ui.tags = [];
+      ui.ledgerYear = '';
+      ui.ledgerMonth = '';
     }
   });
 
@@ -274,6 +289,18 @@ export function createLedgerView(editor, selectFilter, notify) {
       element.querySelector('span').textContent = option.label;
     }
   }));
+
+  group.add(repeat(sheet.years, ui, 'yearOptions', {
+    key: option => option.value,
+    element: 'option',
+    create(option, element) {
+      element.value = option.value;
+      element.textContent = option.label;
+    }
+  }));
+
+  // Options added after binding can leave the select showing another value; put the chosen year back.
+  group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.ledgerYear; })));
 
   group.add(repeat(results, ui, 'groups', groupList(editor, notify)));
 

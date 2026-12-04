@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -57,5 +57,24 @@ test('every ledger view keeps records with any chosen tag', () => {
   assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'activity', tags: ['car', '#untagged'] })), ['cash', 'fuel']);
   assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'upcoming', tags: ['emi'] })), ['emi']);
   assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] })), []);
-  assert.equal(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or tags.');
+  assert.equal(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or filter.');
+});
+
+test('a year or month keeps Activity and Upcoming to that period and names it in the summary', () => {
+  const fuel = { id: 'fuel', kind: 'expense', amount: 4820, description: 'Fuel', tags: ['Car'], settledOn: '2026-11-21', date: '2026-11-21' };
+  const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: ['Housing'], settledOn: '2026-12-01', date: '2026-12-01' };
+  const emi = { id: 'emi-1', kind: 'expense', amount: 38900, description: 'Car EMI', tags: ['EMI'], date: '2026-12-10', seriesId: 'emi' };
+  const later = { ...emi, id: 'emi-2', date: '2027-01-10' };
+  const view = { history: [rent, fuel], pending: [emi, later] };
+  const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+  const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
+
+  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026-11' })), ['fuel']);
+  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026' })), ['rent', 'fuel']);
+  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming', period: '2027-01' })), ['emi-2']);
+  assert.equal(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2025' }).empty.text, 'Try a different search or filter.');
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'November 2026' }), { count: 1, summary: 'November 2026' });
+  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: [], periodLabel: '2026' }), { count: 1, summary: 'Recurring' });
+  assert.deepEqual(recordYears([...view.history, ...view.pending], '2026-12-04'), ['2027', '2026']);
+  assert.equal(tagsLabel([]), 'All tags');
 });

@@ -6,7 +6,9 @@ import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
+
+const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
 const titles = { home: 'Home', ledger: 'Ledger', charts: 'Charts', settings: 'Settings' };
 
@@ -79,7 +81,8 @@ function ledgerScreen() {
 
   const ledger = data.ledger;
   const view = ui.dashboard;
-  const { today, filter, search, activityKind: kind, tags: chosen } = ui;
+  const { today, filter, search, activityKind: kind, tags: chosen, ledgerYear: year } = ui;
+  const month = year ? ui.ledgerMonth : '';
 
   if (!ledger || !view) return;
 
@@ -87,12 +90,19 @@ function ledgerScreen() {
   const options = [...tags.map(item => ({ value: tagKey(item), label: `#${item}` })), { value: UNTAGGED, label: 'Untagged' }];
   // A chosen tag that no record carries any more stops filtering.
   const active = options.filter(option => chosen.includes(option.value));
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value) });
-  const filters = filterSummary({ filter, kind, tagLabels: active.map(option => option.label) });
+  const tagLabels = active.map(option => option.label);
+  const period = month ? `${year}-${month}` : year;
+  const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
+  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
     ui.tagOptions = options.map(option => ({ ...option, checked: active.includes(option) }));
+    ui.tagChoiceLabel = tagsLabel(tagLabels);
+    ui.yearOptions = [{ value: '', label: 'All years' }, ...recordYears([...view.history, ...view.pending], today).map(value => ({ value, label: value }))];
+    ui.monthLocked = !year;
+    ui.periodHidden = filter === 'recurring';
     ui.noTags = !tags.length;
     ui.hasTags = tags.length > 0;
     ui.filterCount = filters.count ? String(filters.count) : '';
@@ -104,8 +114,6 @@ function ledgerScreen() {
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
   });
 }
-
-const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
 /** A share of the month's spending as a whole percent, with "<1%" for a sliver rather than "0%". */
 function percent(amount, total) {
