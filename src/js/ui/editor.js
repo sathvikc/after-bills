@@ -5,7 +5,7 @@ import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
-import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { bankAmount, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), on('click', 'keydown')
@@ -25,10 +25,10 @@ const sheet = state({
 
 /** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
 function amountField(currency, value, autofocus = value == null) {
-  return field(`Amount (${currency})`, node('input', {
-    name: 'amount', className: 'amount-input', inputmode: 'decimal', placeholder: moneyInput(0, currency),
+  return field(`Amount (${currency})`, bankAmount(node('input', {
+    name: 'amount', className: 'amount-input', placeholder: moneyInput(0, currency),
     maxlength: 24, required: true, autofocus, value: value == null ? '' : moneyInput(value, currency)
-  }));
+  }), () => currency));
 }
 
 function dateField(name, latest) {

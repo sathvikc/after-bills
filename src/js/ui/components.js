@@ -1,5 +1,5 @@
 import { backupFileName } from '../domain/backup.js';
-import { formatMoney } from '../domain/money.js';
+import { formatMoney, typedMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencies, tagKey } from '../domain/records.js';
 import { dateLabel, entryName, tagDetail } from '../state/view-state.js';
@@ -71,6 +71,23 @@ const paths = {
   savings: 'M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 7v5c0 1.7 3.6 3 8 3s8-1.3 8-3V7 M4 12v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5',
   investments: 'M3 17l6-6 4 4 8-8 M15 7h6v6 M3 21h18'
 };
+
+/**
+ * Make a field take amounts like a banking app: digits fill from the right and the decimal point
+ * places itself. Attach it before the field is bound, so bindings read the formatted text.
+ * @param {HTMLInputElement} input
+ * @param {() => string} currency
+ * @param {{signed?: boolean}} [options]
+ * @returns {HTMLInputElement}
+ */
+export function bankAmount(input, currency, options) {
+  input.inputMode = 'numeric';
+  input.addEventListener('input', () => {
+    input.value = typedMoney(input.value, currency(), options);
+  });
+
+  return input;
+}
 
 /**
  * A decorative inline SVG icon, hidden from assistive technology.

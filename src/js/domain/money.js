@@ -51,6 +51,23 @@ export function parseMoney(input, currency, { signed = false } = {}) {
 }
 
 /**
+ * Amount text as banking apps take it: digits fill from the right, so typing 1, 2, 3, 4 reads 12.34
+ * and no decimal point is needed. Anything but digits (and a minus sign when signed) is dropped.
+ * @param {string} text What the field holds after the keystroke.
+ * @param {string} currency
+ * @param {{signed?: boolean}} [options]
+ * @returns {string}
+ */
+export function typedMoney(text, currency, { signed = false } = {}) {
+  const negative = signed && text.includes('-');
+  const digits = text.replace(/\D/g, '').replace(/^0+/, '').slice(0, 12);
+
+  if (!digits) return negative ? '-' : '';
+
+  return moneyInput(Number(digits) * (negative ? -1 : 1), currency);
+}
+
+/**
  * Minor units as the plain decimal text an amount field accepts back.
  * @param {number} minor
  * @param {string} currency

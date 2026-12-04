@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { changeSettings, deleteEntry, deriveLedger, saveEntry, settleEntry, undoSettle } from '../src/js/domain/ledger.js';
-import { formatMoney, moneyInput, parseMoney } from '../src/js/domain/money.js';
+import { formatMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
 
@@ -205,4 +205,19 @@ test('undoing a payment refuses a payment that changed in another tab', () => {
 
   ledger = { ...saveEntry(ledger, { ...posted, expectedVersion: posted.version, amount: 35, date: today }, today), revision: 3 };
   assert.throws(() => undoSettle(ledger, { id: 'phone', expectedVersion: posted.version, previous, stored: true }), /changed in another tab/);
+});
+
+test('amount fields fill from the right like banking apps, with no decimal point to type', () => {
+  assert.equal(typedMoney('1', 'USD'), '0.01');
+  assert.equal(typedMoney('0.012', 'USD'), '0.12');
+  assert.equal(typedMoney('1.234', 'USD'), '12.34');
+  assert.equal(typedMoney('12.3', 'USD'), '1.23');
+  assert.equal(typedMoney('0.0', 'USD'), '');
+  assert.equal(typedMoney('$1,250.00', 'USD'), '1250.00');
+  assert.equal(typedMoney('-5', 'USD'), '0.05');
+  assert.equal(typedMoney('-5', 'USD', { signed: true }), '-0.05');
+  assert.equal(typedMoney('-', 'USD', { signed: true }), '-');
+  assert.equal(typedMoney('1234', 'JPY'), '1234');
+  assert.equal(typedMoney('1234', 'KWD'), '1.234');
+  assert.equal(parseMoney(typedMoney('9'.repeat(20), 'USD'), 'USD'), 999999999999);
 });

@@ -4,14 +4,14 @@ import { moneyInput, parseMoney } from '../domain/money.js';
 import { settingsDetails } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions, data, ui } from '../state/store.js';
-import { exportBackupFile, node, panel, segmentedChoice } from './components.js';
+import { bankAmount, exportBackupFile, node, panel, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 function balanceForm() {
   return node('form', { className: 'panel-body form-stack', 'data-onsubmit': 'saveOpening' },
     node('label', { className: 'field' },
       node('span', { 'data-bind': 'openingLabel' }),
-      node('input', { name: 'openingBalance', inputmode: 'decimal', required: true, maxlength: 24, 'data-bind': 'openingInput' }),
+      bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.ledger.settings.currency, { signed: true }),
       node('small', { className: 'muted', text: 'Cash you started with, before the entries in this ledger.' })),
     node('div', { className: 'inline-actions' }, node('button', { className: 'button primary', type: 'submit', text: 'Save ledger' })));
 }

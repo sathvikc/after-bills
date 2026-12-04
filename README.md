@@ -27,6 +27,7 @@ Screenshots use demo data.
 - **Charts**: name a chart and pick its tags in order. Each month shows what you received, spent and have left, and a donut with a row per tag. An expense counts once, toward the first of the chart's tags it carries, and everything else is Other, so the rows add up to the month's spending. Keep several charts (spending types, people) and switch between them.
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backup reminder** on Home when you haven't exported for two weeks.
+- **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
 - **Light, dark or system theme.**
 - **Works offline** and installs to your Home Screen.
 

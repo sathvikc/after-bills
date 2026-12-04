@@ -4,7 +4,7 @@ import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { formatMoney, parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
 import {
-  emptyState, exportBackupFile, icon, node, panel, pendingRows, previewRows, recordRows, scheduleRows, segmentedChoice
+  bankAmount, emptyState, exportBackupFile, icon, node, panel, pendingRows, previewRows, recordRows, scheduleRows, segmentedChoice
 } from './components.js';
 
 const handlers = [
@@ -48,10 +48,9 @@ function setupStep(key, title, text, action) {
 /** The first-run steps. The cash step saves the opening balance in place, as Settings does. */
 function setupCard() {
   const cash = node('form', { className: 'setup-cash', 'data-onsubmit': 'saveCash' },
-    node('input', {
-      inputmode: 'decimal', placeholder: '0.00', maxlength: 24, required: true, 'data-bind': 'cashInput',
-      'aria-label': 'Cash you have now (USD)'
-    }),
+    bankAmount(node('input', {
+      placeholder: '0.00', maxlength: 24, required: true, 'data-bind': 'cashInput', 'aria-label': 'Cash you have now (USD)'
+    }), () => data.ledger.settings.currency, { signed: true }),
     node('button', { type: 'submit', className: 'button primary small', text: 'Save' }),
     node('p', { className: 'setup-error', role: 'alert', 'data-hidden': 'noCashError', 'data-bind': 'cashError' }));
 
