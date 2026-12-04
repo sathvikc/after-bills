@@ -29,6 +29,12 @@
 }
 .sheet-actions .remove-action { margin-right: auto; color: var(--danger); }
 .sheet .notice { margin: 0; }
+.filter-sheet-body { display: grid; gap: .9rem; padding: 1.1rem 1.15rem 0; }
+.filter-group { display: grid; gap: .4rem; }
+.filter-label { margin: 0; font-size: .86rem; font-weight: 650; }
+.filter-group .segmented { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.filter-group select { width: 100%; }
+.filter-sheet .sheet-actions { justify-content: space-between; }
 
 @media (max-width: 640px) {
   .sheet {
@@ -42,7 +48,7 @@
     border-width: 1px 0 0;
     border-radius: 1.2rem 1.2rem 0 0;
   }
-  .sheet form {
+  .sheet form, .filter-sheet-body {
     padding: .65rem max(1rem, env(safe-area-inset-right, 0px)) 0 max(1rem, env(safe-area-inset-left, 0px));
   }
   .sheet-actions {

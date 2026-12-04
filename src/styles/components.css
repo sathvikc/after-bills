@@ -156,6 +156,7 @@
 .setup-step:not(.done) .setup-mark::before { content: counter(setup); color: var(--muted); font-size: .78rem; font-weight: 700; }
 .setup-step.done .setup-mark { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .setup-mark .icon { width: .85rem; height: .85rem; }
+.setup-step:not(.done) .setup-mark .icon { display: none; }
 .setup-text { display: grid; gap: .3rem; justify-items: start; min-width: 0; }
 .setup-text p { margin: 0; font-size: .86rem; }
 .setup-step.done .setup-text strong { color: var(--muted); text-decoration: line-through; }
@@ -163,27 +164,27 @@
 .setup-cash .button { min-width: 44px; }
 .setup-error { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: .84rem; }
 .activity-footer { display: flex; justify-content: flex-end; padding: 0 1.1rem; border-top: 1px solid var(--line-soft); }
-.activity-filter .segmented {
-  position: relative;
-  isolation: isolate;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .25rem;
-  padding: 0 .23rem;
-  background: transparent;
-}
-.activity-filter .segmented::before {
-  content: '';
+.search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.button.filter-toggle { position: relative; width: 44px; padding: 0; border-color: var(--line); background: var(--subtle); color: var(--muted); }
+.button.filter-toggle:hover { color: var(--ink); }
+.filter-toggle .icon { width: 1.1rem; height: 1.1rem; }
+.filter-count {
   position: absolute;
-  z-index: -1;
-  inset: .3rem 0;
-  border-radius: .6rem;
-  background: var(--subtle);
+  top: -.3rem;
+  right: -.3rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 .25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: .7rem;
+  font-weight: 750;
 }
-.activity-filter .segmented span {
-  align-self: center;
-  min-height: 2rem;
-  font-size: .8rem;
-}
+.filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; margin: 0; font-size: .86rem; font-weight: 650; }
+.filter-summary .button { margin-left: auto; min-height: 36px; }
 .search-box { position: relative; display: flex; align-items: center; width: 100%; }
 .search-box .icon {
   position: absolute;
@@ -208,7 +209,6 @@
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
 }
-.tag-filter select { width: 100%; min-height: 44px; background: var(--subtle); font-size: .88rem; }
 .filter-button { padding-inline: .5rem; border-radius: .5rem; color: var(--muted); background: transparent; font-size: .88rem; }
 .filter-button:hover { color: var(--ink); }
 .filter-button:focus-visible { outline-offset: 1px; }

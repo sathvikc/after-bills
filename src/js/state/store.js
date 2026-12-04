@@ -1,4 +1,5 @@
 import { state } from 'lume-js';
+import { persist } from 'lume-js/addons';
 import { exportBackup, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
@@ -8,29 +9,35 @@ import { createDatabase, storageName } from './database.js';
 
 export const data = state({ ledger: null });
 
-const setupKey = 'after-bills-setup:' + new URL('../../../', import.meta.url).pathname;
+const scope = new URL('../../../', import.meta.url).pathname;
 
-function storedSetupHidden() {
-  try {
-    return localStorage.getItem(setupKey) === 'hidden';
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * Everything the UI binds to: the inputs it writes (search, filters, form fields) and the flat keys
+ * derived from the ledger in `screen.js`. Bindings need every key to exist from the start.
+ */
 export const ui = state({
   today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tag: '',
-  setupHidden: storedSetupHidden()
+  page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navSettings: null, loading: true,
+  noStorageError: true, noOfflineError: true, dashboard: null,
+  available: '', isShort: false, caption: '', cash: '', reserved: '', notShort: true, shortfallText: '', hintHidden: true,
+  recentRows: [], hasRecent: false, billRows: [], hasBills: false,
+  setupHidden: false, noSetup: true, cashDone: false, cashPending: true, paydayDone: false, paydayPending: true,
+  billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
+  isActivity: true, isUpcoming: false, isRecurring: false, typeHidden: false, tagOptions: [], noTags: true, hasTags: false,
+  filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: ''
 });
 
-/** Hide the Home setup card on this device. It is a display preference, so it stays out of the ledger and backups. */
-export function hideSetup() {
-  ui.setupHidden = true;
+// Hiding the setup card is a display preference for this device, so it stays out of the ledger and backups.
+const legacySetupKey = `after-bills-setup:${scope}`;
 
-  try {
-    localStorage.setItem(setupKey, 'hidden');
-  } catch { /* The card stays hidden for this session. */ }
-}
+try {
+  if (localStorage.getItem(legacySetupKey) === 'hidden') {
+    ui.setupHidden = true;
+    localStorage.removeItem(legacySetupKey);
+  }
+} catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
+
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden'] });
 
 const database = createDatabase(() => {
   data.ledger = null;

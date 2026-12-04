@@ -1,398 +1,284 @@
+import { bindDom, state } from 'lume-js';
+import { createCleanupGroup, repeat } from 'lume-js/addons';
+import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
-import { frequencies, ledgerTags, tagKey } from '../domain/records.js';
-import { actions, hideSetup, ui } from '../state/store.js';
-import { groupByMonth, searchRecords } from '../state/view-state.js';
-import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice, selection, tagDetail } from './components.js';
+import { actions, data, ui } from '../state/store.js';
+import {
+  button, emptyState, icon, node, panel, pendingRows, previewRows, recordRows, scheduleRows, segmentedChoice
+} from './components.js';
 
-const filters = [
-  ['activity', 'Activity'],
-  ['upcoming', 'Upcoming'],
-  ['recurring', 'Recurring']
+const handlers = [
+  stringAttr('aria-label'), stringAttr('aria-current'), ariaAttr('pressed'),
+  classToggle('shortfall'), classToggle('done'), on('click', 'submit')
 ];
 
-function balanceMetric(label, amount, currency) {
-  return node('div', { className: 'balance-metric' },
-    node('dt', { text: label }), node('dd', { text: formatMoney(amount, currency) }));
+/**
+ * Bind a view to `ui` once, with the extra handlers every view uses.
+ * @param {HTMLElement} root
+ * @returns {() => void}
+ */
+export function bindView(root) {
+  return bindDom(root, ui, { immediate: true, handlers });
 }
 
-/** Say how short the cash is, how many bills cause it, and where to review them. */
-function shortfallNote(view, currency, today) {
-  const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
-  const count = bills === 1 ? '1 bill is due' : `${bills} bills are due`;
-
-  return node('p', { className: 'shortfall-note' },
-    `Short ${formatMoney(-view.available, currency)} before ${dateLabel(view.through, today)}. ${count}. `,
-    node('a', { href: '#upcoming', text: 'Review bills' }));
+function balanceMetric(label, key) {
+  return node('div', { className: 'balance-metric' }, node('dt', { text: label }), node('dd', { 'data-bind': key }));
 }
 
-/** Without a paycheck the window is a flat 30 days; say so and offer the fix. The setup card covers this until hidden. */
-function paydayHint(view, editor) {
-  if (view.hasPayday || !ui.setupHidden) return null;
-
-  const add = button('Add paycheck', () => editor.addPaycheck(), { className: 'payday-hint-action' });
-
-  return node('p', { className: 'payday-hint' }, 'No payday set, so bills are reserved 30 days ahead. ', add);
-}
-
-function balanceSummary(view, currency, today, editor) {
-  const cutoff = dateLabel(view.through, today);
-  const short = view.available < 0n;
-
+function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-      node('p', { className: `hero-amount${short ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
-      node('p', { className: 'balance-caption', text: view.hasPayday ? `After bills through payday, ${cutoff}` : `After bills due through ${cutoff}` }),
-      paydayHint(view, editor), short ? shortfallNote(view, currency, today) : null),
+      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
+      node('p', { className: 'balance-caption', 'data-bind': 'caption' }),
+      node('p', { className: 'payday-hint', 'data-hidden': 'hintHidden' }, 'No payday set, so bills are reserved 30 days ahead. ',
+        node('button', { type: 'button', className: 'button payday-hint-action', 'data-onclick': 'addPaycheck', text: 'Add paycheck' })),
+      node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
+        node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
     node('dl', { className: 'balance-metrics' },
-      balanceMetric('Cash balance', view.cash, currency),
-      balanceMetric('Reserved for bills', view.reserved, currency)));
+      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')));
 }
 
-function setupStep(done, title, text, action) {
-  return node('li', { className: `setup-step${done ? ' done' : ''}` },
-    node('span', { className: 'setup-mark', 'aria-hidden': 'true' }, done ? icon('check') : null),
+function setupStep(key, title, text, action) {
+  return node('li', { className: 'setup-step', 'data-class-done': `${key}Done` },
+    node('span', { className: 'setup-mark', 'aria-hidden': 'true' }, icon('check')),
     node('div', { className: 'setup-text' },
-      node('strong', {}, title, done ? node('span', { className: 'visually-hidden', text: ' (done)' }) : null),
-      node('p', { className: 'muted', text }), done ? null : action));
+      node('strong', {}, title, node('span', { className: 'visually-hidden', text: ' (done)', 'data-hidden': `${key}Pending` })),
+      node('p', { className: 'muted', text }),
+      node('div', { className: 'setup-action', 'data-hidden': `${key}Done` }, action)));
 }
 
-/** The cash on hand step saves the opening balance in place, as Settings does. */
-function cashForm(settings) {
-  const input = node('input', {
-    inputmode: 'decimal', placeholder: moneyInput(0, settings.currency), maxlength: 24, required: true,
-    'aria-label': `Cash you have now (${settings.currency})`
-  });
+/** The first-run steps. The cash step saves the opening balance in place, as Settings does. */
+function setupCard() {
+  const cash = node('form', { className: 'setup-cash', 'data-onsubmit': 'saveCash' },
+    node('input', {
+      inputmode: 'decimal', placeholder: '0.00', maxlength: 24, required: true, 'data-bind': 'cashInput',
+      'aria-label': 'Cash you have now (USD)'
+    }),
+    node('button', { type: 'submit', className: 'button primary small', text: 'Save' }),
+    node('p', { className: 'setup-error', role: 'alert', 'data-hidden': 'noCashError', 'data-bind': 'cashError' }));
 
-  const error = node('p', { className: 'setup-error', role: 'alert', hidden: true });
-  const save = node('button', { type: 'submit', className: 'button primary small', text: 'Save' });
-  const form = node('form', { className: 'setup-cash' }, input, save, error);
-
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    save.disabled = true;
-
-    try {
-      const openingBalance = parseMoney(input.value, settings.currency, { signed: true });
-
-      await actions.changeSettings({ ...settings, openingBalance }, settings);
-    } catch (failure) {
-      error.textContent = failure.message;
-      error.hidden = false;
-      save.disabled = false;
-    }
-  });
-
-  return form;
-}
-
-/**
- * First-run steps: cash on hand, the paycheck and the bills already owed. The card leaves once all
- * three are done or the user hides it.
- */
-function setupCard(ledger, view, editor) {
-  const cash = ledger.settings.openingBalance !== 0;
-  const bills = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
-
-  if (ui.setupHidden || (cash && view.hasPayday && bills)) return null;
-
-  const card = panel('Set up After Bills', node('ol', { className: 'setup-steps' },
-    setupStep(cash, 'Enter the cash you have now',
-      'The money in the account you spend from today. Leave out credit limits and pay you have not received.',
-      cashForm(ledger.settings)),
-    setupStep(view.hasPayday, 'Add your paycheck',
-      'A repeating income marked as your paycheck. Bills are then reserved until payday.',
-      button('Add paycheck', () => editor.addPaycheck(), { className: 'secondary small' })),
-    setupStep(bills, 'Add the bills you already owe',
+  return panel('Set up After Bills', node('ol', { className: 'setup-steps' },
+    setupStep('cash', 'Enter the cash you have now',
+      'The money in the account you spend from today. Leave out credit limits and pay you have not received.', cash),
+    setupStep('payday', 'Add your paycheck', 'A repeating income marked as your paycheck. Bills are then reserved until payday.',
+      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addPaycheck', text: 'Add paycheck' })),
+    setupStep('bills', 'Add the bills you already owe',
       'Loan payments, subscriptions and card balances, on their due dates. Choose a repeat for the ones that come back.',
-      button('Add a bill', () => editor.editEntry(), { className: 'secondary small' }))
+      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addBill', text: 'Add a bill' }))
   ), {
     className: 'setup-panel',
-    action: button('Hide', () => {
-      hideSetup();
-      card.remove();
-      document.querySelector('.balance-caption')?.after(paydayHint(view, editor) ?? '');
-      document.querySelector('#balance-label')?.focus();
-    }, { className: 'ghost small' })
+    attributes: { 'data-hidden': 'noSetup' },
+    action: node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'hideSetup', text: 'Hide' })
   });
-
-  return card;
-}
-
-function filterActivity(entries, kind) {
-  return kind === 'all' ? entries : entries.filter(entry => entry.kind === kind);
-}
-
-function withTag(records, tag) {
-  return tag ? records.filter(record => (record.tags ?? []).some(item => tagKey(item) === tag)) : records;
-}
-
-/** A tag picker that appears once any record has a tag. Its values are case-insensitive tag keys. */
-function tagFilter() {
-  const select = selection('tag', [['', 'All tags']], '');
-  let shown = '';
-
-  select.addEventListener('change', () => { ui.tag = select.value; });
-
-  const layout = node('label', { className: 'tag-filter' },
-    node('span', { className: 'visually-hidden', text: 'Filter by tag' }), node('span', { className: 'select-shell' }, select));
-
-  return {
-    layout,
-    update(tags, active) {
-      const signature = JSON.stringify(tags);
-
-      if (signature !== shown) {
-        shown = signature;
-        select.replaceChildren(...[['', 'All tags'], ...tags.map(tag => [tagKey(tag), `#${tag}`])].map(([value, text]) =>
-          node('option', { value, text })));
-      }
-
-      select.value = active;
-      layout.hidden = !tags.length;
-    }
-  };
-}
-
-function activityFilter() {
-  const layout = segmentedChoice('activity-kind', 'Filter activity by type', [
-    ['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']
-  ], ui.activityKind);
-
-  layout.classList.add('activity-filter');
-  const controls = [...layout.querySelectorAll('input')];
-
-  layout.addEventListener('change', event => { ui.activityKind = event.target.value; });
-
-  return {
-    layout,
-    select(kind) {
-      for (const control of controls) control.checked = control.value === kind;
-    }
-  };
-}
-
-function previewBills(view, currency, today) {
-  const bills = view.pending.filter(entry => entry.kind === 'expense').slice(0, 3);
-  const link = node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron'));
-
-  const list = bills.length ? node('ul', { className: 'item-list bill-preview' }, ...bills.map(entry =>
-    node('li', { className: 'preview-row' },
-      node('div', { className: 'item-label' },
-        node('strong', { text: entryName(entry) }),
-        node('p', { className: 'muted item-detail', text: entry.date < today ? `Overdue · ${dateLabel(entry.date, today)}` : dateLabel(entry.date, today) })),
-      node('strong', { className: 'item-amount', text: formatMoney(entry.amount, currency) }))))
-    : node('p', { className: 'muted panel-body preview-empty', text: 'No unpaid bills scheduled.' });
-
-  return panel('Upcoming bills', list, { action: link, className: 'preview-panel' });
 }
 
 /**
- * Home: the balance card, recent activity and upcoming bills.
+ * Home: the balance card, the setup steps, recent activity and upcoming bills.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function createHomeView(editor) {
-  const summary = node('div', { className: 'home-summary' });
-  const setup = node('div', { className: 'home-setup' });
-  const upcoming = node('div');
-  const activity = node('div');
-  const activityLink = node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron'));
+  const group = createCleanupGroup();
+  const recent = node('ul', { className: 'item-list' });
+  const bills = node('ul', { className: 'item-list bill-preview' });
 
-  const activityPanel = panel('Activity', node('div', {},
-    activity, node('div', { className: 'activity-footer' }, activityLink)), { className: 'activity-panel' });
+  const layout = node('div', { className: 'home-view' },
+    node('div', { className: 'home-summary' }, balanceSummary()),
+    setupCard(),
+    panel('Activity', node('div', {},
+      recent,
+      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest entries will appear here.' }),
+      node('div', { className: 'activity-footer' }, node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron')))),
+    { className: 'activity-panel' }),
+    panel('Upcoming bills', node('div', {}, bills,
+      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasBills', text: 'No unpaid bills scheduled.' })), {
+      action: node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron')),
+      className: 'preview-panel'
+    }));
 
-  const layout = node('div', { className: 'home-view' }, summary, setup, activityPanel, upcoming);
-  let previous;
+  Object.assign(ui, {
+    addPaycheck: () => editor.addPaycheck(),
+    addBill: () => editor.editEntry(),
+    hideSetup() {
+      ui.setupHidden = true;
+      layout.querySelector('#balance-label').focus();
+    },
+    async saveCash(event) {
+      event.preventDefault();
+      const settings = data.ledger.settings;
+
+      try {
+        await actions.changeSettings({ ...settings, openingBalance: parseMoney(ui.cashInput, settings.currency, { signed: true }) }, settings);
+        ui.cashInput = '';
+        ui.cashError = '';
+        ui.noCashError = true;
+      } catch (failure) {
+        ui.cashError = failure.message;
+        ui.noCashError = false;
+      }
+    }
+  });
+
+  group.add(repeat(recent, ui, 'recentRows', recordRows(editor)));
+  group.add(repeat(bills, ui, 'billRows', previewRows()));
+  group.add(bindView(layout));
+
+  return { layout, dispose: () => group.dispose() };
+}
+
+function filterSheet() {
+  const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
+  const tags = node('select', { 'data-bind': 'tag', 'aria-label': 'Tag' });
 
   return {
-    layout,
-    update(ledger, view, today) {
-      if (view === previous) return;
+    tags,
+    dialog: node('dialog', { id: 'ledger-filters', className: 'sheet filter-sheet', 'aria-labelledby': 'filter-title' },
+      node('div', { className: 'filter-sheet-body' },
+        node('div', { className: 'sheet-header' },
+          node('h2', { id: 'filter-title', text: 'Filters' }),
+          node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
+        node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
+        node('div', { className: 'filter-group' },
+          node('p', { className: 'filter-label', text: 'Tag' }),
+          node('span', { className: 'select-shell', 'data-hidden': 'noTags' }, tags),
+          node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to entries to filter by them.' })),
+        node('div', { className: 'sheet-actions' },
+          node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearFilters', 'data-disabled': 'noFilters', text: 'Clear' }),
+          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'closeFilters', text: 'Done' }))))
+  };
+}
 
-      previous = view;
-      const { currency } = ledger.settings;
+function groupList(editor, notify) {
+  const rows = { record: () => recordRows(editor), pending: () => pendingRows(editor), schedule: () => scheduleRows(editor, notify) };
 
-      summary.replaceChildren(balanceSummary(view, currency, today, editor));
-      setup.replaceChildren(...[setupCard(ledger, view, editor)].filter(Boolean));
-      upcoming.replaceChildren(previewBills(view, currency, today));
-      const recent = view.history.slice(0, 3);
+  return {
+    key: group => group.key,
+    element: 'section',
+    create(group, element) {
+      const title = node('span');
+      const totals = node('span', { className: 'month-totals' });
+      const list = node('ul', { className: 'item-list' });
 
-      if (activity.contains(document.activeElement)) activityLink.focus({ preventScroll: true });
+      element.heading = node('h2', { className: group.type === 'record' ? 'month-heading' : '' }, title, totals);
+      element.className = 'ledger-group';
+      element.append(element.heading, list);
+      element.parts = { title, totals };
+      element.rows = createRows(list, rows[group.type]());
+    },
+    update(group, element) {
+      const { currency } = data.ledger.settings;
 
-      activity.replaceChildren(recent.length ? entryRows(recent, { currency, today, editor })
-        : node('p', { className: 'muted panel-body preview-empty', text: 'Your latest entries will appear here.' }));
+      element.heading.hidden = !group.title;
+      element.parts.title.textContent = group.title;
+
+      element.parts.totals.textContent = [
+        group.spent ? `${formatMoney(group.spent, currency)} spent` : null,
+        group.received ? `${formatMoney(group.received, currency)} received` : null
+      ].filter(Boolean).join(' · ');
+
+      element.rows.rows = group.rows;
     }
   };
 }
 
-const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** Each group keeps its own keyed row list, fed by the group's own small store. */
+function createRows(list, options) {
+  const rows = state({ rows: [] });
 
-/** A month of activity under a heading with what was spent and received in it. */
-function monthGroup({ month, spent, received, entries }, context) {
-  const { currency } = context;
+  repeat(list, rows, 'rows', options);
 
-  const totals = [
-    spent ? `${formatMoney(spent, currency)} spent` : null,
-    received ? `${formatMoney(received, currency)} received` : null
-  ].filter(Boolean).join(' · ');
-
-  return node('section', { className: 'ledger-group' },
-    node('h2', { className: 'month-heading' },
-      node('span', { text: monthLabel.format(new Date(`${month}-01`)) }),
-      node('span', { className: 'month-totals', text: totals })),
-    entryRows(entries, context));
-}
-
-function scheduleRow(schedule, currency, today, editor, notify) {
-  const income = schedule.kind === 'income';
-  const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
-  const status = ended ? 'Ended' : schedule.paused ? 'Paused' : 'Active';
-
-  const pause = button(schedule.paused ? 'Resume' : 'Pause', async () => {
-    pause.disabled = true;
-
-    try {
-      await actions.changeSchedule({
-        ...schedule, currency, expectedVersion: schedule.version, paused: !schedule.paused
-      });
-
-      notify(schedule.paused ? 'Schedule resumed.' : 'Schedule paused.');
-    } catch (failure) {
-      notify(failure.message, { error: true });
-    } finally {
-      pause.disabled = false;
-    }
-  }, { className: 'secondary small' });
-
-  const edit = button('Edit', () => editor.editSchedule(schedule), { className: 'ghost small' });
-
-  edit.setAttribute('aria-label', `Edit schedule for ${entryName(schedule)}`);
-  pause.setAttribute('aria-label', `${pause.textContent} schedule for ${entryName(schedule)}`);
-  const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
-
-  const dates = schedule.endsOn
-    ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
-
-  const detail = [frequency, schedule.paycheck && 'Paycheck', categoryDetail(schedule), tagDetail(schedule), dates].filter(Boolean).join(' · ');
-
-  return node('li', { className: 'item-row schedule-row' },
-    node('span', { className: `tile ${income ? 'income' : 'expense'}` }, icon('recurring')),
-    node('div', { className: 'item-label' },
-      node('strong', { text: entryName(schedule) }),
-      node('p', { className: 'muted item-detail', text: detail }),
-      node('span', { className: `badge${status === 'Active' ? ' active' : ''}`, text: status })),
-    node('strong', { className: 'item-amount', text: formatMoney(schedule.amount, currency) }),
-    node('div', { className: 'row-actions' }, ended ? null : pause, edit));
-}
-
-function ledgerResults(ledger, view, context, filter, search, kind, tag) {
-  const { currency, today, editor, notify } = context;
-
-  switch (filter) {
-    case 'upcoming': {
-      const items = searchRecords(withTag(view.pending, tag), search);
-
-      const groups = [
-        ['Overdue', items.filter(entry => entry.date < today)],
-        ['Scheduled', items.filter(entry => entry.date >= today)]
-      ];
-
-      return [
-        items.length,
-        ...groups.filter(([, entries]) => entries.length).map(([title, entries]) =>
-          node('section', { className: 'ledger-group' }, node('h2', { text: title }),
-            entryRows(entries, { ...context, scheduled: true }))),
-        !items.length ? emptyState('upcoming', 'Nothing upcoming', 'Entries with future dates appear here.') : null
-      ];
-    }
-
-    case 'recurring': {
-      const schedules = [...searchRecords(withTag(ledger.schedules, tag), search)].sort((a, b) =>
-        Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
-
-      return [schedules.length, schedules.length
-        ? node('ul', { className: 'item-list' }, ...schedules.map(schedule => scheduleRow(schedule, currency, today, editor, notify)))
-        : emptyState('recurring', 'No recurring schedules', 'Choose a repeat option when you add an entry.')];
-    }
-
-    default: {
-      const entries = searchRecords(withTag(filterActivity(view.history, kind), tag), search);
-
-      return [entries.length, ...(entries.length
-        ? groupByMonth(entries).map(group => monthGroup(group, context))
-        : [emptyState('activity', 'No activity yet', kind === 'all' ? 'Add an expense or income to start your ledger.'
-          : kind === 'income' ? 'No income has been recorded.' : 'No expenses have been recorded.')])];
-    }
-  }
+  return rows;
 }
 
 /**
- * Ledger: search with Activity, Upcoming and Recurring filters, a type toggle and a tag filter.
+ * Ledger: search, the view track, a filter sheet for type and tag, and the grouped results.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
 export function createLedgerView(editor, selectFilter, notify) {
+  const group = createCleanupGroup();
   const results = node('div', { id: 'ledger-results' });
-  const status = node('p', { className: 'visually-hidden', role: 'status' });
+  const empty = node('div');
+  const sheet = filterSheet();
 
-  const search = node('input', {
-    type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', value: ui.search
+  const track = (value, label) => node('button', {
+    type: 'button', className: 'button filter-button', text: label, 'aria-controls': results.id,
+    'data-aria-pressed': `is${label}`, 'data-onclick': `show${label}`
   });
 
-  search.addEventListener('input', () => { ui.search = search.value; });
-  const searchBox = node('div', { className: 'search-box' }, icon('search'), search);
+  const filterButton = node('button', {
+    type: 'button', className: 'button filter-toggle', 'aria-haspopup': 'dialog', 'data-aria-label': 'filterLabel', 'data-onclick': 'openFilters'
+  }, icon('filter'), node('span', { className: 'filter-count', 'data-bind': 'filterCount', 'data-hidden': 'noFilters', 'aria-hidden': 'true' }));
 
-  const choices = filters.map(([value, label]) => [
-    value, button(label, () => selectFilter(value), { className: 'filter-button' })
-  ]);
-
-  for (const [, choice] of choices) choice.setAttribute('aria-controls', results.id);
-
-  const filterGroup = node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Filter ledger' },
-    ...choices.map(([, choice]) => choice));
-
-  const typeFilter = activityFilter();
-  const tags = tagFilter();
+  const tools = node('div', { className: 'ledger-tools' },
+    node('div', { className: 'search-row' },
+      node('div', { className: 'search-box' }, icon('search'),
+        node('input', { type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', 'data-bind': 'search' })),
+      filterButton),
+    node('div', { className: 'ledger-filters', role: 'group', 'aria-label': 'Ledger view' },
+      track('activity', 'Activity'), track('upcoming', 'Upcoming'), track('recurring', 'Recurring')),
+    node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
+      node('span', { className: 'muted', text: 'Filtered: ' }), node('span', { 'data-bind': 'filterSummary' }),
+      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })));
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
-    node('div', { className: 'ledger-tools' }, searchBox, filterGroup, typeFilter.layout, tags.layout), status, results);
+    tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty);
 
-  const layout = node('div', { className: 'ledger-view' }, listing);
-  let previous, lastFilter, lastQuery, lastKind, lastTag;
+  const layout = node('div', { className: 'ledger-view' }, listing, sheet.dialog);
+  let focusedResults = false;
 
-  return {
-    layout,
-    update(ledger, view, today, filter, query, kind, tag) {
-      if (view === previous && filter === lastFilter && query === lastQuery && kind === lastKind && tag === lastTag) return;
-
-      previous = view;
-      lastFilter = filter;
-      lastQuery = query;
-      lastKind = kind;
-      lastTag = tag;
-      const known = ledgerTags(ledger);
-      const active = known.some(item => tagKey(item) === tag) ? tag : '';
-
-      tags.update(known, active);
-      typeFilter.layout.hidden = filter !== 'activity';
-      typeFilter.select(kind);
-
-      if (search.value !== query) search.value = query;
-
-      for (const [value, choice] of choices) choice.setAttribute('aria-pressed', String(value === filter));
-      const context = { currency: ledger.settings.currency, today, editor, notify };
-      const [count, ...content] = ledgerResults(ledger, view, context, filter, query, kind, active);
-
-      if (results.contains(document.activeElement)) {
-        choices.find(([value]) => value === filter)[1].focus({ preventScroll: true });
-      }
-
-      results.replaceChildren(...(!count && (query.trim() || active)
-        ? [emptyState('search', 'No matching entries', active ? 'Try a different search or tag.' : 'Try a different search.')]
-        : content.filter(Boolean)));
-
-      status.textContent = count === 1 ? '1 result' : `${count} results`;
+  Object.assign(ui, {
+    showActivity: () => selectFilter('activity'),
+    showUpcoming: () => selectFilter('upcoming'),
+    showRecurring: () => selectFilter('recurring'),
+    openFilters: () => sheet.dialog.showModal(),
+    closeFilters: () => sheet.dialog.close(),
+    clearFilters() {
+      ui.activityKind = 'all';
+      ui.tag = '';
     }
-  };
+  });
+
+  // Tapping the backdrop closes the sheet, like other bottom sheets.
+  sheet.dialog.addEventListener('click', event => {
+    if (event.target === sheet.dialog) sheet.dialog.close();
+  });
+
+  sheet.dialog.addEventListener('close', () => filterButton.focus());
+  results.addEventListener('focusin', () => { focusedResults = true; });
+  tools.addEventListener('focusin', () => { focusedResults = false; });
+
+  group.add(repeat(sheet.tags, ui, 'tagOptions', {
+    key: option => option.value,
+    element: 'option',
+    render(option, element) {
+      element.value = option.value;
+      element.textContent = option.label;
+    }
+  }));
+
+  group.add(repeat(results, ui, 'groups', groupList(editor, notify)));
+
+  group.add(repeat(empty, ui, 'emptyStates', {
+    key: state => state.key,
+    element: 'div',
+    create(state, element) {
+      element.append(emptyState(state.symbol, state.title, state.text));
+    }
+  }));
+
+  group.add(bindView(layout));
+
+  // A row that held focus can leave the list (paid, skipped, filtered out); keep focus on the active view.
+  group.add(ui.$subscribe('groups', () => setTimeout(() => {
+    if (focusedResults && (document.activeElement === document.body || !document.activeElement)) {
+      layout.querySelector('.filter-button[aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+  })));
+
+  // The select can lose its value when its options change; put the chosen tag back.
+  group.add(ui.$subscribe('tagOptions', () => queueMicrotask(() => { sheet.tags.value = ui.tag; })));
+
+  return { layout, dispose: () => group.dispose() };
 }

@@ -38,7 +38,7 @@
   <script type="module" src="./src/js/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main" data-onclick="skipToContent">Skip to content</a>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#home" aria-label="After Bills home">
@@ -46,18 +46,23 @@
       </a>
       <div class="toolbar">
         <nav class="app-nav" aria-label="Main">
-          <a href="#home" class="nav-link" data-page="home" aria-current="page">Home</a>
-          <a href="#ledger" class="nav-link" data-page="ledger">Ledger</a>
-          <a href="#settings" class="nav-link" data-page="settings">Settings</a>
+          <a href="#home" class="nav-link" data-page="home" data-aria-current="navHome" data-onclick="scrollTop">Home</a>
+          <a href="#ledger" class="nav-link" data-page="ledger" data-aria-current="navLedger" data-onclick="scrollTop">Ledger</a>
+          <a href="#settings" class="nav-link" data-page="settings" data-aria-current="navSettings" data-onclick="scrollTop">Settings</a>
         </nav>
-        <button id="add-entry" type="button" class="button primary" disabled><span aria-hidden="true">+</span> Add<span class="visually-hidden"> entry</span></button>
+        <button id="add-entry" type="button" class="button primary" disabled data-disabled="loading" data-onclick="addEntry"><span aria-hidden="true">+</span> Add<span class="visually-hidden"> entry</span></button>
       </div>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <h1 id="page-title" class="visually-hidden" tabindex="-1">Home</h1>
-    <div id="storage-error" class="notice danger" role="alert" hidden></div>
-    <p id="offline-error" class="notice" role="status" hidden></p>
+    <div id="page-status">
+      <h1 id="page-title" class="visually-hidden" tabindex="-1" data-bind="pageTitle">Home</h1>
+      <div id="storage-error" class="notice danger" role="alert" hidden data-hidden="noStorageError">
+        <span data-bind="storageError"></span>
+        <button type="button" class="button secondary small" data-onclick="retryStorage">Retry storage</button>
+      </div>
+      <p id="offline-error" class="notice" role="status" hidden data-hidden="noOfflineError" data-bind="offlineError"></p>
+    </div>
     <div id="view"><p>Opening your ledger…</p></div>
   </main>
   <dialog id="editor" class="sheet" aria-labelledby="editor-title">

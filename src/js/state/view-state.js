@@ -34,3 +34,134 @@ export function groupByMonth(entries) {
 
   return groups;
 }
+
+const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const longDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * A short date, with the year only when it differs from this year.
+ * @param {string} date
+ * @param {string} today
+ * @returns {string}
+ */
+export function dateLabel(date, today) {
+  return (date.slice(0, 4) === today.slice(0, 4) ? shortDate : longDate).format(new Date(date));
+}
+
+/**
+ * The description, then the category, then the type.
+ * @param {{description: string, category: string, kind: string}} entry
+ * @returns {string}
+ */
+export function entryName(entry) {
+  return entry.description || entry.category || (entry.kind === 'income' ? 'Income' : 'Expense');
+}
+
+/**
+ * The category, shown in the details only when it is not already the name.
+ * @param {{description: string, category: string}} entry
+ * @returns {string}
+ */
+export function categoryDetail(entry) {
+  return entry.description ? entry.category : '';
+}
+
+/**
+ * Tags as "#Car #EMI", or an empty string without any.
+ * @param {{tags?: string[]}} record
+ * @returns {string}
+ */
+export function tagDetail(record) {
+  return (record.tags ?? []).map(tag => `#${tag}`).join(' ');
+}
+
+/**
+ * Records carrying the tag, matched by its case-insensitive key; all records without one.
+ * @template {{tags?: string[]}} T
+ * @param {T[]} records
+ * @param {string} tag
+ * @returns {T[]}
+ */
+export function withTag(records, tag) {
+  return tag ? records.filter(record => (record.tags ?? []).some(item => item.toLocaleLowerCase() === tag)) : records;
+}
+
+const rows = new WeakMap();
+
+/**
+ * One stable row object per record, list and day, so a keyed list skips rows that did not change
+ * and still redraws date labels and overdue badges when the day turns.
+ */
+function row(prefix, record, today) {
+  let byPrefix = rows.get(record);
+
+  if (!byPrefix) rows.set(record, byPrefix = {});
+  if (byPrefix[prefix]?.today !== today) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today };
+
+  return byPrefix[prefix];
+}
+
+const emptyStates = {
+  activity: ['activity', 'No activity yet', 'Add an expense or income to start your ledger.'],
+  income: ['activity', 'No activity yet', 'No income has been recorded.'],
+  expense: ['activity', 'No activity yet', 'No expenses have been recorded.'],
+  upcoming: ['upcoming', 'Nothing upcoming', 'Entries with future dates appear here.'],
+  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add an entry.']
+};
+
+/**
+ * The ledger list as keyed groups of keyed rows, the result count and the empty state to show.
+ * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
+ * @param {import('../domain/records.js').Ledger} ledger
+ * @param {{pending: any[], history: any[]}} view
+ * @param {{today: string, filter: string, search: string, kind: string, tag: string}} options
+ */
+export function ledgerListing(ledger, view, { today, filter, search, kind, tag }) {
+  let groups;
+
+  if (filter === 'upcoming') {
+    const items = searchRecords(withTag(view.pending, tag), search);
+
+    groups = [
+      { key: 'h:overdue', type: 'pending', title: 'Overdue', rows: items.filter(entry => entry.date < today).map(entry => row('u', entry, today)) },
+      { key: 'h:scheduled', type: 'pending', title: 'Scheduled', rows: items.filter(entry => entry.date >= today).map(entry => row('u', entry, today)) }
+    ];
+  } else if (filter === 'recurring') {
+    const schedules = [...searchRecords(withTag(ledger.schedules, tag), search)].sort((a, b) =>
+      Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
+
+    groups = [{ key: 'h:recurring', type: 'schedule', title: '', rows: schedules.map(schedule => row('s', schedule, today)) }];
+  } else {
+    const entries = searchRecords(withTag(kind === 'all' ? view.history : view.history.filter(entry => entry.kind === kind), tag), search);
+
+    groups = groupByMonth(entries).map(({ month, spent, received, entries: items }) => ({
+      key: `m:${month}`, type: 'record', title: monthLabel.format(new Date(`${month}-01`)), month, spent, received,
+      rows: items.map(entry => row('a', entry, today))
+    }));
+  }
+
+  groups = groups.filter(group => group.rows.length);
+  const count = groups.reduce((total, group) => total + group.rows.length, 0);
+  const filtered = Boolean(search.trim() || tag);
+
+  const empty = count ? null : filtered
+    ? ['search', 'No matching entries', tag ? 'Try a different search or tag.' : 'Try a different search.']
+    : emptyStates[filter === 'activity' && kind !== 'all' ? kind : filter];
+
+  return { count, groups, empty: empty && { key: empty.join('|'), symbol: empty[0], title: empty[1], text: empty[2] } };
+}
+
+/**
+ * How many filters narrow the list and a short summary of them. The type applies to Activity only.
+ * @param {{filter: string, kind: string, tag: string, tagLabel: string}} options
+ * @returns {{count: number, summary: string}}
+ */
+export function filterSummary({ filter, kind, tag, tagLabel }) {
+  const parts = [
+    filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
+    tag ? `#${tagLabel}` : ''
+  ].filter(Boolean);
+
+  return { count: parts.length, summary: parts.join(' · ') };
+}
