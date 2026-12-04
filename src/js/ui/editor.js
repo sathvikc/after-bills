@@ -19,7 +19,8 @@ const handlers = [
 const sheet = state({
   mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
   error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
-  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, paycheckHidden: true,
+  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, paycheckHidden: true, today: '', firstHidden: true,
+  firstLabel: 'Already paid on the first date',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
 });
 
@@ -39,6 +40,14 @@ function dateField(name, latest) {
 function endField(value = '') {
   return node('label', { className: 'field', 'data-hidden': 'endHidden' }, node('span', { text: 'Repeat through (optional)' }),
     node('input', { name: 'endsOn', type: 'date', value, 'data-min': 'endMin', 'data-disabled': 'endHidden' }));
+}
+
+/** A new schedule starting on or before today can record that first date as done, so it shows in Activity. */
+function firstField() {
+  return node('label', { className: 'check-field', 'data-hidden': 'firstHidden' },
+    node('input', { type: 'checkbox', name: 'recordFirst', checked: true, 'data-disabled': 'firstHidden' }),
+    node('span', { 'data-bind': 'firstLabel' }),
+    node('small', { className: 'muted', text: 'Records it in Activity now. Later dates stay in Upcoming.' }));
 }
 
 /** A paycheck schedule sets payday, so the option appears only for recurring income. */
@@ -110,7 +119,7 @@ function commitTags(values) {
 }
 
 function deriveSheet() {
-  const { mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known } = sheet;
+  const { mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known, today } = sheet;
   const repeating = mode === 'schedule' || Boolean(frequency);
   const typed = tagKey(tagText.trim().replace(/^#+/, ''));
   const chosen = new Set(tags.map(tagKey));
@@ -121,6 +130,8 @@ function deriveSheet() {
   sheet.endHidden = !repeating;
   sheet.paycheckHidden = !(repeating && kind === 'income');
   sheet.endMin = anchor || '0001-01-01';
+  sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
+  sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
   sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : repeating ? 'First date' : 'Date';
   sheet.suggestions = offered.map(tag => ({ key: tagKey(tag), label: tag, full: tags.length >= MAX_TAGS }));
   sheet.noSuggestions = !offered.length;
@@ -255,7 +266,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, known: ledgerTags(data.ledger), tags: [...(record?.tags ?? [])], tagText: ''
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: ledgerTags(data.ledger), tags: [...(record?.tags ?? [])], tagText: ''
     });
   }
 
@@ -304,7 +315,7 @@ export function createEditor(notify) {
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
 
     if (entry?.seriesId) content.push(scheduleNote(entry));
-    if (!entry) content.splice(3, 0, endField(), paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null));
+    if (!entry) content.splice(3, 0, endField(), firstField(), paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null));
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
@@ -314,7 +325,9 @@ export function createEditor(notify) {
       if (frequency) {
         const paycheck = values.get('paycheck') === 'on';
 
-        await actions.changeSchedule({ ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, paycheck });
+        await actions.changeSchedule({
+          ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, paycheck, recordFirst: values.get('recordFirst') === 'on'
+        });
 
         return paycheck ? 'Paycheck schedule added.' : 'Recurring schedule added.';
       }

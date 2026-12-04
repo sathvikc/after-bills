@@ -120,6 +120,22 @@ function closePeriods(periods, today) {
   );
 }
 
+/**
+ * A new schedule whose first date has passed can record that date as already paid or received, so it
+ * shows in Activity. It is stored under the occurrence's own identifier, which also replaces a pending
+ * occurrence generated for today.
+ */
+function firstOccurrence(schedule, today) {
+  const { anchor, id, version } = schedule;
+
+  requireValid(anchor <= today, 'Only a first date on or before today can be recorded as paid.');
+
+  return {
+    ...entryDetails(schedule), id: occurrenceId(id, anchor), date: anchor, status: 'posted', settledOn: anchor,
+    seriesId: id, occurrenceOn: anchor, version
+  };
+}
+
 /** Creating, editing and pausing take effect today. An active period never rewrites prior dates. */
 export function changeSchedule(ledger, input, today) {
   const { id, expectedVersion, paused = false } = input;
@@ -139,9 +155,11 @@ export function changeSchedule(ledger, input, today) {
   if (!paused) periods.push({ ...details, from: laterDate(today, details.anchor), until: null, version });
 
   const schedule = { ...details, id, paused, periods, version };
+  const entries = input.recordFirst && !existing ? [...ledger.entries, firstOccurrence(schedule, today)] : ledger.entries;
 
   return {
     ...ledger,
+    entries,
     schedules: [...ledger.schedules.filter(item => item.id !== id), schedule]
   };
 }

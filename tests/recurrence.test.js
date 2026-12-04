@@ -4,7 +4,7 @@ import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
 import { deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, findEntry, scheduledEntries } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry, scheduledEntries } from '../src/js/domain/recurrence.js';
 
 const details = { id: 'rent', kind: 'expense', amount: 100, description: 'Rent', category: 'Housing', anchor: '2024-01-31', frequency: 'monthly' };
 
@@ -135,4 +135,25 @@ test('an every-2-weeks schedule matches a biweekly paycheck', () => {
     [['2026-01-02', 100], ['2026-01-16', 100], ['2026-01-30', 200]]);
 
   assert.equal(parseBackup(exportBackup(ledger)).schedules[0].frequency, 'biweekly');
+});
+
+test('a new schedule can record its first date as paid, once, without a pending copy', () => {
+  const base = { id: 'rent', expectedVersion: null, kind: 'expense', amount: 1500, description: 'Rent', category: 'Housing', frequency: 'monthly', tags: ['Home'] };
+  const past = changeSchedule(emptyLedger(), { ...base, anchor: '2026-04-01', recordFirst: true }, '2026-04-10');
+  const [first] = past.entries;
+
+  assert.deepEqual([first.id, first.status, first.settledOn, first.seriesId, first.tags], ['r:rent:2026-04-01', 'posted', '2026-04-01', 'rent', ['Home']]);
+  assert.equal(deriveLedger(past, '2026-04-10').cash, -1500n);
+  assert.equal(findEntry(past, 'r:rent:2026-05-01').status, 'pending');
+
+  const today = changeSchedule(emptyLedger(), { ...base, anchor: '2026-04-10', recordFirst: true }, '2026-04-10');
+
+  assert.equal(scheduledEntries(today, '2026-04-30').filter(entry => entry.occurrenceOn === '2026-04-10').length, 1);
+  assert.equal(findEntry(today, 'r:rent:2026-04-10').status, 'posted');
+
+  const edited = changeSchedule(past, { ...base, amount: 1600, anchor: '2026-04-01', recordFirst: true, expectedVersion: past.schedules[0].version }, '2026-04-12');
+
+  assert.equal(edited.entries.length, 1);
+  assert.throws(() => changeSchedule(emptyLedger(), { ...base, anchor: '2026-05-01', recordFirst: true }, '2026-04-10'), /on or before today/);
+  assert.equal(deleteSchedule(past, { id: 'rent', expectedVersion: past.schedules[0].version }).entries[0].status, 'posted');
 });
