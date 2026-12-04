@@ -4,7 +4,7 @@ import { moneyInput, parseMoney } from '../domain/money.js';
 import { settingsDetails } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions, data, ui } from '../state/store.js';
-import { node, panel, segmentedChoice } from './components.js';
+import { exportBackupFile, node, panel, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 function balanceForm() {
@@ -26,13 +26,25 @@ function appearance() {
   return panel('Appearance', node('div', { className: 'panel-body form-stack' }, choices), { symbol: 'light' });
 }
 
+/** Say what an import added, or that the ledger already had everything in the file. */
+function importMessage({ entries, schedules, openingBalance }) {
+  const parts = [
+    entries && (entries === 1 ? '1 entry' : `${entries} entries`),
+    schedules && (schedules === 1 ? '1 schedule' : `${schedules} schedules`),
+    openingBalance && 'the opening balance'
+  ].filter(Boolean);
+
+  return parts.length ? `Imported ${parts.join(', ')}.` : 'Nothing new to import. This ledger already has every record in the backup.';
+}
+
 function backups() {
   return node('div', { className: 'panel-body form-stack' },
     node('p', { className: 'muted', text: 'Export a copy of your ledger or import a backup. Matching records already on this device are kept.' }),
+    node('p', { className: 'muted', 'data-bind': 'backupInfo' }),
     node('div', { className: 'backup-actions' },
       node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportLedger', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Import JSON', 'data-onclick': 'chooseBackup', 'data-disabled': 'backupBusy' })),
-    node('input', { type: 'file', accept: '.json,application/json', hidden: true, 'data-onchange': 'importLedger' }));
+    node('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true, 'data-onchange': 'importLedger' }));
 }
 
 /**
@@ -54,7 +66,9 @@ export function settingsView(notify) {
     ui.backupBusy = true;
 
     try {
-      notify(await run());
+      const message = await run();
+
+      if (message) notify(message);
     } catch (failure) {
       notify(failure.message, { error: true });
     } finally {
@@ -74,24 +88,13 @@ export function settingsView(notify) {
       }
     },
     chooseBackup: () => layout.querySelector('input[type="file"]').click(),
-    exportLedger: () => backup(async () => {
-      const url = URL.createObjectURL(new Blob([await actions.exportBackup()], { type: 'application/json' }));
-
-      node('a', { href: url, download: 'after-bills-backup.json' }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-      return 'Backup exported.';
-    }),
+    exportLedger: () => backup(exportBackupFile),
     importLedger(event) {
       const file = event.target.files[0];
 
       event.target.value = '';
 
-      if (file) void backup(async () => {
-        await actions.importBackup(file);
-
-        return 'Backup imported.';
-      });
+      if (file) void backup(async () => importMessage(await actions.importBackup(file)));
     }
   });
 

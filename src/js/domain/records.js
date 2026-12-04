@@ -2,7 +2,7 @@ import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 
 /** Offered as tag suggestions before the ledger has tags of its own. */
-export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utilities', 'Transport', 'Health', 'EMI', 'Subscriptions', 'Salary'];
+export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utilities', 'Transport', 'Health', 'EMI', 'Subscriptions', 'Salary', 'Savings', 'Investments'];
 const themes = ['system', 'light', 'dark'];
 const kinds = ['expense', 'income'];
 

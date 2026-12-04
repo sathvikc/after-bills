@@ -63,7 +63,7 @@ export function mountApp() {
     current?.dispose?.();
 
     current = page === 'settings' ? settingsView(notify)
-      : page === 'ledger' ? createLedgerView(editor, selectFilter, notify) : createHomeView(editor);
+      : page === 'ledger' ? createLedgerView(editor, selectFilter, notify) : createHomeView(editor, notify);
 
     view.replaceChildren(current.layout);
   }

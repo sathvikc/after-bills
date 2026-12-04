@@ -271,6 +271,9 @@
   color: var(--ink);
   font-size: .88rem;
 }
+.backup-notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.backup-notice[hidden] { display: none; }
+.backup-notice p { margin: .1rem 0 0; color: var(--muted); font-size: .84rem; }
 .notice.danger { background: var(--danger-bg); color: var(--danger); }
 .notice .button { white-space: normal; }
 

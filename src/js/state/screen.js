@@ -1,4 +1,6 @@
 import { batch, effect } from 'lume-js';
+import { backupDue } from '../domain/backup.js';
+import { daysBetween } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
@@ -99,12 +101,28 @@ function ledgerScreen() {
   });
 }
 
+/** The Home reminder after two weeks without an export, and the last export line in Settings. */
+function backupReminder() {
+  const ledger = data.ledger;
+  const { today, lastExportOn } = ui;
+
+  if (!ledger) return;
+
+  const days = lastExportOn ? daysBetween(lastExportOn, today) : 0;
+
+  batch(() => {
+    ui.noBackupDue = !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
+    ui.backupTitle = !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
+    ui.backupInfo = lastExportOn ? `Last export ${dateLabel(lastExportOn, today)}.` : 'Not exported yet on this device.';
+  });
+}
+
 /**
  * Derive every displayed value into `ui`, so the DOM only ever binds to flat keys and keyed lists.
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(backupReminder)];
 
   return () => stops.forEach(stop => stop());
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
+import { backupDue, backupFileName, exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
 import { saveEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
@@ -81,4 +81,25 @@ test('version 3 backups preserve installment cutoff dates and version 2 schedule
 
   assert.equal(legacy.schedules[0].endsOn, null);
   assert.equal(findEntry(legacy, 'r:laptop:2026-07-01').status, 'pending');
+});
+
+test('backup files are named by local date and time, and an import reports what it added', () => {
+  assert.equal(backupFileName(new Date(2026, 11, 3, 9, 5)), 'after-bills-backup-2026-12-03-0905.json');
+
+  const source = withEntry(emptyLedger(), 'one', 200);
+
+  source.settings = { ...source.settings, openingBalance: 5000 };
+  const merged = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
+  const more = withEntry(emptyLedger(), 'two', 300);
+
+  assert.deepEqual(importCounts(emptyLedger(), merged), { entries: 1, schedules: 0, openingBalance: true });
+  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(source)))), { entries: 0, schedules: 0, openingBalance: false });
+  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(more)))), { entries: 1, schedules: 0, openingBalance: false });
+});
+
+test('the backup reminder shows for a ledger with records after two weeks or with no export', () => {
+  assert.equal(backupDue('', '2026-12-03', true), true);
+  assert.equal(backupDue('', '2026-12-03', false), false);
+  assert.equal(backupDue('2026-11-20', '2026-12-03', true), false);
+  assert.equal(backupDue('2026-11-19', '2026-12-03', true), true);
 });

@@ -1,3 +1,4 @@
+import { backupFileName } from '../domain/backup.js';
 import { formatMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencies, tagKey } from '../domain/records.js';
@@ -60,7 +61,9 @@ const paths = {
   shopping: 'M5 8h14l-1 13H6z M9 8V6a3 3 0 0 1 6 0v2',
   loan: 'M3 6h18v12H3z M3 10h18 M7 15h4',
   subscriptions: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
-  tag: 'M3 12V4h8l10 10-8 8z M7.5 7.5h.01'
+  tag: 'M3 12V4h8l10 10-8 8z M7.5 7.5h.01',
+  savings: 'M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 7v5c0 1.7 3.6 3 8 3s8-1.3 8-3V7 M4 12v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5',
+  investments: 'M3 17l6-6 4 4 8-8 M15 7h6v6 M3 21h18'
 };
 
 /**
@@ -184,7 +187,9 @@ const tagIcons = new Map(Object.entries({
   shopping: ['shopping', 'clothes', 'gifts'],
   loan: ['emi', 'loan', 'credit card', 'card'],
   subscriptions: ['subscriptions', 'subscription', 'streaming'],
-  wallet: ['salary', 'pay', 'paycheck', 'bonus', 'income']
+  wallet: ['salary', 'pay', 'paycheck', 'bonus', 'income'],
+  savings: ['savings', 'saving', 'emergency fund', 'deposit', 'fd', 'rd'],
+  investments: ['investments', 'investment', 'invest', 'stocks', 'mutual funds', 'sip', 'retirement', '401k', 'ira', 'brokerage', 'crypto']
 }).flatMap(([symbol, names]) => names.map(name => [name, symbol])));
 
 /** A tinted circle with the icon of the first tag that has one, the generic tag icon, or the income or expense arrow without tags. */
@@ -377,4 +382,41 @@ export function previewRows() {
       amount.textContent = formatMoney(record.amount, currency());
     }
   };
+}
+
+/**
+ * Export the ledger as a dated JSON file. The share sheet is how an iOS Home Screen app saves to Files;
+ * elsewhere the file downloads. The file is shared alone, because iOS saves a title or text as an extra
+ * .txt file; if sharing is refused, the file downloads instead. A finished export resets the backup reminder.
+ * @returns {Promise<string|null>} The message to show, or null when the user closed the share sheet.
+ */
+export async function exportBackupFile() {
+  const name = backupFileName(new Date());
+  const file = new File([await actions.exportBackup()], name, { type: 'application/json' });
+
+  let shared = false;
+
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      shared = true;
+    } catch (failure) {
+      // Closing the sheet cancels; any other refusal falls back to a download.
+      if (failure instanceof DOMException && failure.name === 'AbortError') return null;
+    }
+  }
+
+  if (!shared) {
+    const url = URL.createObjectURL(file);
+    const link = node('a', { href: url, download: name });
+
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  ui.lastExportOn = ui.today;
+
+  return `Backup exported as ${name}.`;
 }

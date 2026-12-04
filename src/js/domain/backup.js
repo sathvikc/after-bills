@@ -1,4 +1,4 @@
-import { isDate } from './dates.js';
+import { daysBetween, isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
@@ -9,6 +9,46 @@ function omitVersion(record) {
   const { version, ...fields } = record;
 
   return fields;
+}
+
+/** Days without an export before Home reminds the user to back up. */
+export const BACKUP_REMINDER_DAYS = 14;
+
+/**
+ * A ledger with records needs a backup when it was never exported or not for BACKUP_REMINDER_DAYS.
+ * @param {string} lastExportOn Local date of the last export, or '' if never.
+ * @param {string} today
+ * @param {boolean} hasRecords
+ * @returns {boolean}
+ */
+export function backupDue(lastExportOn, today, hasRecords) {
+  return hasRecords && (!lastExportOn || daysBetween(lastExportOn, today) >= BACKUP_REMINDER_DAYS);
+}
+
+const pad = number => String(number).padStart(2, '0');
+
+/**
+ * The backup file name with the local date and time, e.g. "after-bills-backup-2026-12-03-2114.json",
+ * so several exports a day do not overwrite each other.
+ * @param {Date} at
+ * @returns {string}
+ */
+export function backupFileName(at) {
+  return `after-bills-backup-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.json`;
+}
+
+/**
+ * How many entries and schedules an import added, and whether it took the backup's opening balance.
+ * @param {import('./records.js').Ledger} before
+ * @param {import('./records.js').Ledger} after
+ * @returns {{entries: number, schedules: number, openingBalance: boolean}}
+ */
+export function importCounts(before, after) {
+  return {
+    entries: after.entries.length - before.entries.length,
+    schedules: after.schedules.length - before.schedules.length,
+    openingBalance: after.settings.openingBalance !== before.settings.openingBalance
+  };
 }
 
 /**

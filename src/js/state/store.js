@@ -1,6 +1,6 @@
 import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
-import { exportBackup, mergeBackup, parseBackup } from '../domain/backup.js';
+import { exportBackup, importCounts, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { changeSettings, deleteEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
@@ -26,10 +26,11 @@ export const ui = state({
   typeHidden: false, tagOptions: [], noTags: true, hasTags: false,
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
-  toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: ''
+  toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: '',
+  lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: ''
 });
 
-// Hiding the setup card is a display preference for this device, so it stays out of the ledger and backups.
+// Hiding the setup card and the last export date belong to this device, so they stay out of the ledger and backups.
 const legacySetupKey = `after-bills-setup:${scope}`;
 
 try {
@@ -39,7 +40,7 @@ try {
   }
 } catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
 
-persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden'] });
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn'] });
 
 const database = createDatabase(() => {
   data.ledger = null;
@@ -115,10 +116,20 @@ export const actions = {
   deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
   deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),
   changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
+  /** Merge a backup file and report how many entries and schedules it added. */
   importBackup: async file => {
     const backup = parseBackup(await file.text());
+    let counts;
 
-    return write(ledger => mergeBackup(ledger, backup));
+    await write(ledger => {
+      const merged = mergeBackup(ledger, backup);
+
+      counts = importCounts(ledger, merged);
+
+      return merged;
+    });
+
+    return counts;
   },
   exportBackup: async () => exportBackup(await database.read())
 };

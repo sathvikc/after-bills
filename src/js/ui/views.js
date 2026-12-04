@@ -4,7 +4,7 @@ import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { formatMoney, parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
 import {
-  emptyState, icon, node, panel, pendingRows, previewRows, recordRows, scheduleRows, segmentedChoice
+  emptyState, exportBackupFile, icon, node, panel, pendingRows, previewRows, recordRows, scheduleRows, segmentedChoice
 } from './components.js';
 
 const handlers = [
@@ -71,15 +71,19 @@ function setupCard() {
 }
 
 /**
- * Home: the balance card, the setup steps, recent activity and upcoming bills.
+ * Home: the backup reminder, the balance card, the setup steps, recent activity and upcoming bills.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
+ * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
-export function createHomeView(editor) {
+export function createHomeView(editor, notify) {
   const group = createCleanupGroup();
   const recent = node('ul', { className: 'item-list' });
   const bills = node('ul', { className: 'item-list bill-preview' });
 
   const layout = node('div', { className: 'home-view' },
+    node('div', { className: 'notice backup-notice', 'data-hidden': 'noBackupDue' },
+      node('div', {}, node('strong', { 'data-bind': 'backupTitle' }), node('p', { text: 'Your ledger lives only on this device.' })),
+      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'exportFromHome', text: 'Export' })),
     node('div', { className: 'home-summary' }, balanceSummary()),
     setupCard(),
     panel('Activity', node('div', {},
@@ -95,6 +99,15 @@ export function createHomeView(editor) {
 
   Object.assign(ui, {
     addIncome: () => editor.addIncome(),
+    async exportFromHome() {
+      try {
+        const message = await exportBackupFile();
+
+        if (message) notify(message);
+      } catch (failure) {
+        notify(failure.message, { error: true });
+      }
+    },
     addBill: () => editor.editEntry(),
     hideSetup() {
       ui.setupHidden = true;
