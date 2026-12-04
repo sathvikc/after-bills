@@ -1,9 +1,27 @@
+import { bindDom, effect, state } from 'lume-js';
+import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
+import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { categories, frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, tagKey } from '../domain/records.js';
 import { nextPaycheck } from '../domain/recurrence.js';
 import { actions, data } from '../state/store.js';
-import { button, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+
+const handlers = [
+  stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), on('click', 'keydown')
+];
+
+/**
+ * What the open sheet shows. `mode` is entry, schedule or confirm; the effect in createEditor derives
+ * labels and visibility from it and from the type, repeat, date and tags the user picks.
+ */
+const sheet = state({
+  mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
+  error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01', notExpense: false,
+  descriptionHint: 'e.g. Groceries', dateLabel: 'Date', endHidden: true, paycheckHidden: true,
+  known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
+});
 
 /** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
 function amountField(currency, value, autofocus = value == null) {
@@ -13,155 +31,54 @@ function amountField(currency, value, autofocus = value == null) {
   }));
 }
 
-function dateField(name, label, value, { latest, required = true } = {}) {
-  return field(label, node('input', {
-    name, type: 'date', value, required, min: '0001-01-01', max: latest ?? '9999-12-31'
-  }));
+function dateField(name, latest) {
+  return node('label', { className: 'field' }, node('span', { 'data-bind': 'dateLabel' }),
+    node('input', { name, type: 'date', required: true, min: '0001-01-01', max: latest ?? '9999-12-31', 'data-bind': 'anchor' }));
 }
 
-function scheduleEndField(anchorField, value = '') {
-  const anchor = anchorField.querySelector('input');
-  const end = dateField('endsOn', 'Repeat through (optional)', value, { required: false });
-  const input = end.querySelector('input');
+function endField(value = '') {
+  return node('label', { className: 'field', 'data-hidden': 'endHidden' }, node('span', { text: 'Repeat through (optional)' }),
+    node('input', { name: 'endsOn', type: 'date', value, 'data-min': 'endMin', 'data-disabled': 'endHidden' }));
+}
 
-  function updateMinimum() {
-    input.min = anchor.value || anchor.min;
-  }
-
-  anchor.addEventListener('change', updateMinimum);
-  updateMinimum();
-
-  return end;
+/** A paycheck schedule sets payday, so the option appears only for recurring income. */
+function paycheckField(checked) {
+  return node('label', { className: 'check-field', 'data-hidden': 'paycheckHidden' },
+    node('input', { type: 'checkbox', name: 'paycheck', checked, 'data-disabled': 'paycheckHidden' }),
+    node('span', { text: 'This is my paycheck' }),
+    node('small', { className: 'muted', text: 'Bills are reserved until its next date.' }));
 }
 
 /**
  * Tags typed into one box. Enter or a comma adds them, suggestions offer tags already in use, and a
  * hidden field carries the chips plus any unfinished text so nothing typed is lost on save.
  */
-function tagField(selected) {
-  const known = ledgerTags(data.ledger);
-  const hidden = node('input', { type: 'hidden', name: 'tags' });
-  const input = node('input', { autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Car, EMI' });
-  const chips = node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' });
-  const suggestions = node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used' });
-  let tags = [...selected];
-
-  const pending = () => input.value.split(',');
-
-  function sync() {
-    hidden.value = JSON.stringify([...tags, ...pending()]);
-  }
-
-  function render() {
-    chips.replaceChildren(...tags.map(tag => {
-      const remove = button('', () => {
-        tags = tags.filter(item => item !== tag);
-        render();
-        input.focus();
-      }, { className: 'tag-remove' });
-
-      remove.setAttribute('aria-label', `Remove tag ${tag}`);
-      remove.append(icon('close'));
-
-      return node('li', { className: 'tag-chip' }, node('span', { text: `#${tag}` }), remove);
-    }));
-
-    const typed = tagKey(input.value.trim().replace(/^#+/, ''));
-    const chosen = new Set(tags.map(tagKey));
-
-    const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
-
-    suggestions.replaceChildren(...offered.map(tag => button(`#${tag}`, () => {
-      commit([tag]);
-      input.value = '';
-      render();
-      input.focus();
-    }, { className: 'tag-suggestion', disabled: tags.length >= MAX_TAGS })));
-
-    suggestions.hidden = !offered.length;
-    sync();
-  }
-
-  function commit(values) {
-    try {
-      tags = matchTagSpelling([...tags, ...values], known);
-      input.setCustomValidity('');
-    } catch (failure) {
-      input.setCustomValidity(failure.message);
-      input.reportValidity();
-
-      return false;
-    }
-
-    return true;
-  }
-
-  input.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.isComposing) return;
-
-    event.preventDefault();
-
-    if (commit(pending())) input.value = '';
-
-    render();
-  });
-
-  input.addEventListener('input', () => {
-    input.setCustomValidity('');
-
-    if (input.value.includes(',')) {
-      const parts = pending();
-      const rest = parts.pop();
-
-      if (commit(parts)) input.value = rest.trimStart();
-    }
-
-    render();
-  });
-
-  render();
-
+function tagField() {
   return node('div', { className: 'tag-field' },
-    node('label', { className: 'field' }, node('span', { text: 'Tags (optional)' }), input,
+    node('label', { className: 'field' }, node('span', { text: 'Tags (optional)' }),
+      node('input', {
+        className: 'tag-input', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Car, EMI',
+        'data-bind': 'tagText', 'data-onkeydown': 'tagKeydown'
+      }),
       node('small', { className: 'muted', text: 'Group entries across categories, like Car or EMI. Enter or a comma adds a tag.' })),
-    chips, suggestions, hidden);
+    node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' }),
+    node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used', 'data-hidden': 'noSuggestions' }),
+    node('input', { type: 'hidden', name: 'tags', 'data-bind': 'tagsJson' }));
 }
 
-function detailFields(record, amount, date, kind, changeKind = false) {
-  const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '');
+function detailFields(record, amount, timing, changeKind) {
+  const category = selection('category', [['', 'None'], ...categories.map(value => [value, value])], record?.category ?? '', { 'data-disabled': 'notExpense' });
   const categoryField = field('Category (optional)', category);
-  const description = node('input', { name: 'description', maxlength: 120, value: record?.description ?? '' });
 
-  const updateType = value => {
-    category.disabled = value !== 'expense';
-    categoryField.hidden = category.disabled;
-    description.placeholder = value === 'income' ? 'e.g. Paycheck' : 'e.g. Groceries';
-  };
+  categoryField.setAttribute('data-hidden', 'notExpense');
 
   const type = changeKind
-    ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], kind)
-    : node('input', { type: 'hidden', name: 'kind', value: kind });
+    ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], sheet.kind, { bind: 'kind' })
+    : node('input', { type: 'hidden', name: 'kind', value: sheet.kind });
 
-  type.addEventListener('change', event => updateType(event.target.value));
-  updateType(kind);
-
-  return [amount, type, date, field('Description (optional)', description), categoryField, tagField(record?.tags ?? [])];
-}
-
-/** A paycheck schedule sets payday, so the option appears only for recurring income. */
-function paycheckField(checked) {
-  const input = node('input', { type: 'checkbox', name: 'paycheck', checked });
-
-  const layout = node('label', { className: 'check-field' }, input,
-    node('span', { text: 'This is my paycheck' }),
-    node('small', { className: 'muted', text: 'Bills are reserved until its next date.' }));
-
-  return {
-    layout,
-    update(visible) {
-      layout.hidden = input.disabled = !visible;
-    }
-  };
+  return [amount, type, timing,
+    field('Description (optional)', node('input', { name: 'description', maxlength: 120, value: record?.description ?? '', 'data-placeholder': 'descriptionHint' })),
+    categoryField, tagField()];
 }
 
 function details(values, currency) {
@@ -175,6 +92,43 @@ function details(values, currency) {
   };
 }
 
+/** Add tags to the sheet in the ledger's spelling; a limit error shows on the tag box. */
+function commitTags(values) {
+  const input = document.querySelector('#editor-fields .tag-input');
+
+  try {
+    sheet.tags = matchTagSpelling([...sheet.tags, ...values], sheet.known);
+    input?.setCustomValidity('');
+
+    return true;
+  } catch (failure) {
+    input?.setCustomValidity(failure.message);
+    input?.reportValidity();
+
+    return false;
+  }
+}
+
+function deriveSheet() {
+  const { mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known } = sheet;
+  const repeating = mode === 'schedule' || Boolean(frequency);
+  const typed = tagKey(tagText.trim().replace(/^#+/, ''));
+  const chosen = new Set(tags.map(tagKey));
+  const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
+
+  sheet.notExpense = kind !== 'expense';
+  sheet.descriptionHint = kind === 'income' ? 'e.g. Paycheck' : 'e.g. Groceries';
+  sheet.endHidden = !repeating;
+  sheet.paycheckHidden = !(repeating && kind === 'income');
+  sheet.endMin = anchor || '0001-01-01';
+  sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : repeating ? 'First date' : 'Date';
+  sheet.suggestions = offered.map(tag => ({ key: tagKey(tag), label: tag, full: tags.length >= MAX_TAGS }));
+  sheet.noSuggestions = !offered.length;
+  sheet.tagsJson = JSON.stringify([...tags, ...tagText.split(',')]);
+
+  if (mode !== 'confirm') sheet.saveLabel = repeating ? 'Save schedule' : 'Save entry';
+}
+
 /**
  * The shared entry and schedule sheet, plus one-tap settling.
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
@@ -182,36 +136,110 @@ function details(values, currency) {
 export function createEditor(notify) {
   const dialog = document.querySelector('#editor');
   const form = document.querySelector('#editor-form');
-  const title = document.querySelector('#editor-title');
   const fields = document.querySelector('#editor-fields');
-  const error = document.querySelector('#editor-error');
   const save = document.querySelector('#save-editor');
-  const close = document.querySelector('#close-editor');
   const cancel = document.querySelector('#cancel-editor');
-  const remove = document.querySelector('#remove-editor');
-  let submit, onRemove;
-  let busy = false;
+  let submit, onRemove, opened;
 
-  close.append(icon('close'));
-  close.addEventListener('click', () => dialog.close());
-  cancel.addEventListener('click', () => dialog.close());
-  remove.addEventListener('click', () => onRemove());
+  document.querySelector('#close-editor').append(icon('close'));
 
-  dialog.addEventListener('cancel', event => {
-    if (busy) event.preventDefault();
+  Object.assign(sheet, {
+    closeSheet: () => dialog.close(),
+    removeRecord: () => onRemove(),
+    tagKeydown(event) {
+      if (event.key !== 'Enter' || event.isComposing) return;
+
+      event.preventDefault();
+
+      if (commitTags(sheet.tagText.split(','))) sheet.tagText = '';
+    }
   });
 
+  bindDom(dialog, sheet, { immediate: true, handlers });
+  effect(deriveSheet);
+
+  // A comma ends a tag: everything before the last comma becomes chips, the rest stays in the box.
+  watch(sheet, 'tagText', text => {
+    if (!text.includes(',')) return;
+
+    const parts = text.split(',');
+    const rest = parts.pop();
+
+    if (commitTags(parts)) sheet.tagText = rest.trimStart();
+  }, { immediate: false });
+
+  dialog.addEventListener('cancel', event => {
+    if (sheet.busy) event.preventDefault();
+  });
+
+  /** Bind freshly built fields to the sheet, releasing the previous sheet's bindings first. */
+  function bindFields() {
+    opened?.dispose();
+    opened = createCleanupGroup();
+
+    const chips = fields.querySelector('.tag-chips');
+    const suggestions = fields.querySelector('.tag-suggestions');
+
+    if (chips) {
+      opened.add(repeat(chips, sheet, 'tags', {
+        key: tag => tagKey(tag),
+        element: 'li',
+        create(tag, element) {
+          const label = node('span');
+          const remove = node('button', { type: 'button', className: 'button tag-remove' }, icon('close'));
+
+          remove.addEventListener('click', () => {
+            sheet.tags = sheet.tags.filter(item => tagKey(item) !== tagKey(element.tag));
+            fields.querySelector('.tag-input').focus();
+          });
+
+          element.className = 'tag-chip';
+          element.append(label, remove);
+          element.parts = { label, remove };
+        },
+        update(tag, element) {
+          element.tag = tag;
+          element.parts.label.textContent = `#${tag}`;
+          element.parts.remove.setAttribute('aria-label', `Remove tag ${tag}`);
+        }
+      }));
+
+      opened.add(repeat(suggestions, sheet, 'suggestions', {
+        key: option => option.key,
+        element: 'button',
+        create(option, element) {
+          element.type = 'button';
+          element.className = 'button tag-suggestion';
+
+          element.addEventListener('click', () => {
+            commitTags([element.option.label]);
+            sheet.tagText = '';
+            fields.querySelector('.tag-input').focus();
+          });
+        },
+        update(option, element) {
+          element.option = option;
+          element.textContent = `#${option.label}`;
+          element.disabled = option.full;
+        }
+      }));
+    }
+
+    opened.add(bindDom(fields, sheet, { immediate: true, handlers }));
+  }
+
   /** `removal` fills the sheet's left action, used to delete or skip the record being edited. */
-  function show(label, content, action, onSubmit, { destructive = false, removal } = {}) {
-    title.textContent = label;
-    fields.replaceChildren(...content);
-    save.textContent = action;
-    save.classList.toggle('destructive', destructive);
-    remove.hidden = !removal;
-    remove.textContent = removal?.label ?? '';
+  function show(label, content, onSubmit, { mode = 'entry', action, destructive = false, removal } = {}) {
+    Object.assign(sheet, {
+      mode, title: label, destructive, noRemove: !removal, removeLabel: removal?.label ?? '', error: '', noError: true
+    });
+
+    if (action) sheet.saveLabel = action;
+
     onRemove = removal?.run;
-    error.hidden = true;
     submit = onSubmit;
+    fields.replaceChildren(...content);
+    bindFields();
 
     if (destructive) cancel.setAttribute('autofocus', '');
     if (dialog.open) {
@@ -224,23 +252,28 @@ export function createEditor(notify) {
     dialog.scrollTop = 0;
   }
 
+  /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
+  function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
+    Object.assign(sheet, {
+      recorded, kind, repeat: frequency, anchor, known: ledgerTags(data.ledger), tags: [...(record?.tags ?? [])], tagText: ''
+    });
+  }
+
   function confirmDelete(label, text, done, run) {
-    show(label, [node('p', { text })], 'Delete', async () => {
+    show(label, [node('p', { text })], async () => {
       await run();
 
       return done;
-    }, { destructive: true });
+    }, { mode: 'confirm', action: 'Delete', destructive: true });
   }
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
 
-    if (busy) return;
+    if (sheet.busy) return;
 
-    busy = true;
-    error.hidden = true;
-    for (const control of [save, cancel, close, remove]) control.disabled = true;
-    dialog.setAttribute('aria-busy', 'true');
+    sheet.busy = true;
+    sheet.noError = true;
 
     try {
       const message = await submit(new FormData(form));
@@ -248,12 +281,10 @@ export function createEditor(notify) {
       dialog.close();
       notify(message);
     } catch (failure) {
-      error.textContent = failure.message;
-      error.hidden = false;
+      sheet.error = failure.message;
+      sheet.noError = false;
     } finally {
-      for (const control of [save, cancel, close, remove]) control.disabled = false;
-      dialog.removeAttribute('aria-busy');
-      busy = false;
+      sheet.busy = false;
     }
   });
 
@@ -263,48 +294,32 @@ export function createEditor(notify) {
     const id = entry?.id ?? crypto.randomUUID();
     const kind = entry?.kind ?? (asPaycheck ? 'income' : 'expense');
     const recorded = entry?.status === 'posted';
-    const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
-    const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
-    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], asPaycheck ? 'monthly' : '');
-    const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
-    const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
+
+    prepare(entry, { kind, recorded, anchor: (recorded ? entry?.settledOn : entry?.date) ?? today, frequency: asPaycheck ? 'monthly' : '' });
+    const date = dateField('date', recorded ? today : undefined);
+
+    const timing = entry ? date
+      : node('div', { className: 'timing-grid' }, date, field('Repeat', selection('repeat', [['', 'One time'], ...frequencies], sheet.repeat, { 'data-bind': 'repeat' })));
+
+    const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
 
     if (entry?.seriesId) content.push(scheduleNote(entry));
-    if (repeat) {
-      const end = scheduleEndField(dateControl);
-      const endDate = end.querySelector('input');
-      const paycheck = paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null);
+    if (!entry) content.splice(3, 0, endField(), paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null));
 
-      content.splice(3, 0, end, paycheck.layout);
-
-      const applyRepeat = (currentKind = form.elements.kind.value) => {
-        const repeating = Boolean(repeat.value);
-
-        end.hidden = endDate.disabled = !repeating;
-        paycheck.update(repeating && currentKind === 'income');
-        dateControl.firstElementChild.textContent = repeating ? 'First date' : 'Date';
-        save.textContent = repeating ? 'Save schedule' : 'Save entry';
-      };
-
-      repeat.addEventListener('change', () => applyRepeat());
-      content[1].addEventListener('change', () => applyRepeat());
-      applyRepeat(kind);
-    }
-
-    show(entry ? `Edit ${kind}` : 'Add entry', content, repeat?.value ? 'Save schedule' : 'Save entry', async values => {
+    show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
       const frequency = values.get('repeat');
-      const date = values.get('date');
+      const when = values.get('date');
 
       if (frequency) {
         const paycheck = values.get('paycheck') === 'on';
 
-        await actions.changeSchedule({ ...input, anchor: date, frequency, endsOn: values.get('endsOn') || null, paycheck });
+        await actions.changeSchedule({ ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, paycheck });
 
         return paycheck ? 'Paycheck schedule added.' : 'Recurring schedule added.';
       }
 
-      const ledger = await actions.saveEntry({ ...input, date });
+      const ledger = await actions.saveEntry({ ...input, date: when });
 
       if (entry) return 'Changes saved.';
 
@@ -389,30 +404,27 @@ export function createEditor(notify) {
   function skip(entry) {
     show('Skip this occurrence?', [
       node('p', { text: `Skip ${entryName(entry)} on this date. Only this occurrence will be skipped.` })
-    ], 'Skip occurrence', async () => {
+    ], async () => {
       await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
 
       return 'Occurrence skipped.';
-    }, { destructive: true });
+    }, { mode: 'confirm', action: 'Skip occurrence', destructive: true });
   }
 
   function editSchedule(schedule) {
     const currency = data.ledger.settings.currency;
-    const anchor = dateField('anchor', 'First date', schedule.anchor);
-    const frequency = selection('frequency', frequencies, schedule.frequency);
-    const timing = node('div', { className: 'timing-grid' }, anchor, field('Repeat', frequency));
-    const content = detailFields(schedule, amountField(currency, schedule.amount), timing, schedule.kind, true);
-    const paycheck = paycheckField(schedule.paycheck ?? false);
 
-    content.splice(3, 0, scheduleEndField(anchor, schedule.endsOn ?? ''), paycheck.layout);
-    content[1].addEventListener('change', event => paycheck.update(event.target.value === 'income'));
-    paycheck.update(schedule.kind === 'income');
+    prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor });
+    const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('frequency', frequencies, schedule.frequency)));
+    const content = detailFields(schedule, amountField(currency, schedule.amount), timing, true);
+
+    content.splice(3, 0, endField(schedule.endsOn ?? ''), paycheckField(schedule.paycheck ?? false));
 
     content.push(node('p', {
       className: 'muted', text: 'Changes apply from today. Earlier dates and edited occurrences keep their details.'
     }));
 
-    show('Edit schedule', content, 'Save schedule', async values => {
+    show('Edit schedule', content, async values => {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
         anchor: values.get('anchor'), frequency: values.get('frequency'),
@@ -421,6 +433,7 @@ export function createEditor(notify) {
 
       return 'Schedule saved.';
     }, {
+      mode: 'schedule',
       removal: {
         label: 'Delete',
         run: () => confirmDelete('Delete schedule?',
@@ -429,7 +442,6 @@ export function createEditor(notify) {
       }
     });
   }
-
 
   /** The same Add sheet, filled in as monthly income marked as the paycheck. */
   const addPaycheck = () => editEntry(null, { paycheck: true });

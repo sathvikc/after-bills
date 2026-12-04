@@ -65,18 +65,18 @@
     </div>
     <div id="view"><p>Opening your ledger…</p></div>
   </main>
-  <dialog id="editor" class="sheet" aria-labelledby="editor-title">
+  <dialog id="editor" class="sheet" aria-labelledby="editor-title" data-aria-busy="busy">
     <form id="editor-form">
       <div class="sheet-header">
-        <h2 id="editor-title"></h2>
-        <button type="button" id="close-editor" class="button icon-button" aria-label="Close"></button>
+        <h2 id="editor-title" data-bind="title"></h2>
+        <button type="button" id="close-editor" class="button icon-button" aria-label="Close" data-onclick="closeSheet" data-disabled="busy"></button>
       </div>
       <div id="editor-fields" class="form-stack"></div>
-      <p id="editor-error" class="notice danger" role="alert" hidden></p>
+      <p id="editor-error" class="notice danger" role="alert" hidden data-hidden="noError" data-bind="error"></p>
       <div class="sheet-actions">
-        <button type="button" id="remove-editor" class="button ghost remove-action" hidden></button>
-        <button type="button" id="cancel-editor" class="button secondary">Cancel</button>
-        <button type="submit" id="save-editor" class="button primary">Save</button>
+        <button type="button" id="remove-editor" class="button ghost remove-action" hidden data-hidden="noRemove" data-bind="removeLabel" data-onclick="removeRecord" data-disabled="busy"></button>
+        <button type="button" id="cancel-editor" class="button secondary" data-onclick="closeSheet" data-disabled="busy">Cancel</button>
+        <button type="submit" id="save-editor" class="button primary" data-bind="saveLabel" data-class-destructive="destructive" data-disabled="busy">Save</button>
       </div>
     </form>
   </dialog>
