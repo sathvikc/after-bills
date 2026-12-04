@@ -130,28 +130,24 @@
 .activity-filter .segmented {
   position: relative;
   isolation: isolate;
-  display: flex;
-  flex-wrap: wrap;
-  gap: .12rem;
-  padding: 0 .22rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .25rem;
+  padding: 0 .23rem;
   background: transparent;
 }
 .activity-filter .segmented::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: .27rem 0;
-  border-radius: .64rem;
+  inset: .3rem 0;
+  border-radius: .6rem;
   background: var(--subtle);
 }
-.activity-filter label { min-width: 44px; }
 .activity-filter .segmented span {
   align-self: center;
-  min-height: 1.9rem;
-  padding: .15rem .43rem;
+  min-height: 2rem;
   font-size: .8rem;
 }
-.ledger-tools .activity-filter { justify-self: start; }
 .search-box { position: relative; display: flex; align-items: center; width: 100%; }
 .search-box .icon {
   position: absolute;
@@ -163,9 +159,12 @@
 }
 .search-box input { width: 100%; min-width: 0; padding-left: 2rem; background: var(--subtle); }
 .ledger-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .25rem;
+  padding: .23rem;
+  border-radius: .7rem;
+  background: var(--subtle);
 }
 .ledger-tools {
   display: grid;
@@ -173,8 +172,9 @@
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
 }
-.filter-button { color: var(--muted); background: var(--subtle); font-size: .82rem; }
-.filter-button:hover { color: var(--ink); border-color: var(--line); }
+.filter-button { padding-inline: .5rem; border-radius: .5rem; color: var(--muted); background: transparent; font-size: .88rem; }
+.filter-button:hover { color: var(--ink); }
+.filter-button:focus-visible { outline-offset: 1px; }
 .filter-button[aria-pressed="true"] { color: var(--ink); background: var(--paper); border-color: var(--line); }
 .ledger-group > h2 {
   margin: 0;
@@ -272,18 +272,12 @@
   .panel-header h2 { font-size: 1.1rem; }
   .panel-body, .preview-row { padding: .75rem; }
   .ledger-tools { padding: .75rem; }
-  .ledger-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .29rem; }
   .ledger-group > h2 { padding-inline: .75rem; }
-  .filter-button { padding-inline: .67rem; }
   .item-row, .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
   .item-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .item-row .row-actions { grid-column: 2 / -1; }
   .item-row .tile, .entry-control .tile { width: 2.1rem; height: 2.1rem; }
   .empty-state { padding-top: 1.2rem; padding-bottom: 1.3rem; }
-}
-
-@media (max-width: 330px) {
-  .filter-button { padding-inline: .52rem; }
 }
 
 .app-version { margin: 0; text-align: center; font-size: .8rem; }
