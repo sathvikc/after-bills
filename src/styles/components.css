@@ -67,6 +67,19 @@
 }
 .hero-amount.shortfall { color: var(--card-warning); }
 .balance-caption { color: var(--card-muted); font-size: .94rem; }
+.payday-hint { margin-top: .45rem; color: var(--card-muted); font-size: .86rem; }
+.button.payday-hint-action {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--card-heading);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  vertical-align: baseline;
+}
 .shortfall-note { margin-top: .45rem; color: var(--card-warning); font-size: .88rem; font-weight: 650; }
 .shortfall-note a { color: inherit; text-underline-offset: .2em; }
 .quiet-link {

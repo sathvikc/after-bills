@@ -25,7 +25,16 @@ function shortfallNote(view, currency, today) {
     node('a', { href: '#upcoming', text: 'Review bills' }));
 }
 
-function balanceSummary(view, currency, today) {
+/** Without a paycheck the window is a flat 30 days; say so and offer the fix. The setup card covers this until hidden. */
+function paydayHint(view, editor) {
+  if (view.hasPayday || !ui.setupHidden) return null;
+
+  const add = button('Add paycheck', () => editor.addPaycheck(), { className: 'payday-hint-action' });
+
+  return node('p', { className: 'payday-hint' }, 'No payday set, so bills are reserved 30 days ahead. ', add);
+}
+
+function balanceSummary(view, currency, today, editor) {
   const cutoff = dateLabel(view.through, today);
   const short = view.available < 0n;
 
@@ -34,7 +43,7 @@ function balanceSummary(view, currency, today) {
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
       node('p', { className: `hero-amount${short ? ' shortfall' : ''}`, text: formatMoney(view.available, currency) }),
       node('p', { className: 'balance-caption', text: view.hasPayday ? `After bills through payday, ${cutoff}` : `After bills due through ${cutoff}` }),
-      short ? shortfallNote(view, currency, today) : null),
+      paydayHint(view, editor), short ? shortfallNote(view, currency, today) : null),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', view.cash, currency),
       balanceMetric('Reserved for bills', view.reserved, currency)));
@@ -102,6 +111,7 @@ function setupCard(ledger, view, editor) {
     action: button('Hide', () => {
       hideSetup();
       card.remove();
+      document.querySelector('.balance-caption')?.after(paydayHint(view, editor) ?? '');
       document.querySelector('#balance-label')?.focus();
     }, { className: 'ghost small' })
   });
@@ -202,7 +212,7 @@ export function createHomeView(editor) {
       previous = view;
       const { currency } = ledger.settings;
 
-      summary.replaceChildren(balanceSummary(view, currency, today));
+      summary.replaceChildren(balanceSummary(view, currency, today, editor));
       setup.replaceChildren(...[setupCard(ledger, view, editor)].filter(Boolean));
       upcoming.replaceChildren(previewBills(view, currency, today));
       const recent = view.history.slice(0, 3);
