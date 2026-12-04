@@ -87,6 +87,27 @@ export function withTag(records, tag) {
   return tag ? records.filter(record => (record.tags ?? []).some(item => item.toLocaleLowerCase() === tag)) : records;
 }
 
+/**
+ * Unpaid entries as a person reads them: every overdue and one-time entry, but only the next date of
+ * each schedule, so a weekly bill does not fill the list. Input is in date order.
+ * @template {{date: string, seriesId: string|null}} T
+ * @param {T[]} pending
+ * @param {string} today
+ * @returns {T[]}
+ */
+export function nextPerSchedule(pending, today) {
+  const seen = new Set();
+
+  return pending.filter(entry => {
+    if (entry.date < today || !entry.seriesId) return true;
+    if (seen.has(entry.seriesId)) return false;
+
+    seen.add(entry.seriesId);
+
+    return true;
+  });
+}
+
 const rows = new WeakMap();
 
 /**
@@ -121,7 +142,7 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tag }
   let groups;
 
   if (filter === 'upcoming') {
-    const items = searchRecords(withTag(view.pending, tag), search);
+    const items = searchRecords(withTag(nextPerSchedule(view.pending, today), tag), search);
 
     groups = [
       { key: 'h:overdue', type: 'pending', title: 'Overdue', rows: items.filter(entry => entry.date < today).map(entry => row('u', entry, today)) },

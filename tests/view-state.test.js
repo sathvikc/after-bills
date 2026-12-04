@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupByMonth } from '../src/js/state/view-state.js';
+import { groupByMonth, nextPerSchedule } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -20,4 +20,18 @@ test('activity groups by settlement month, newest first, with exact totals per m
   ]);
 
   assert.deepEqual(groupByMonth([]), []);
+});
+
+test('upcoming keeps every overdue and one-time entry but only the next date of each schedule', () => {
+  const pending = [
+    { id: 'late', date: '2026-12-01', seriesId: 'gym' },
+    { id: 'gym-1', date: '2026-12-08', seriesId: 'gym' },
+    { id: 'card', date: '2026-12-09', seriesId: null },
+    { id: 'gym-2', date: '2026-12-15', seriesId: 'gym' },
+    { id: 'rent-1', date: '2027-01-01', seriesId: 'rent' },
+    { id: 'rent-2', date: '2027-02-01', seriesId: 'rent' }
+  ];
+
+  assert.deepEqual(nextPerSchedule(pending, '2026-12-03').map(entry => entry.id), ['late', 'gym-1', 'card', 'rent-1']);
+  assert.deepEqual(nextPerSchedule([], '2026-12-03'), []);
 });

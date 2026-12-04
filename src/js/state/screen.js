@@ -3,7 +3,7 @@ import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, ledgerListing } from './view-state.js';
+import { dateLabel, filterSummary, ledgerListing, nextPerSchedule } from './view-state.js';
 
 const titles = { home: 'Home', ledger: 'Ledger', settings: 'Settings' };
 
@@ -45,7 +45,7 @@ function home() {
   const cashDone = ledger.settings.openingBalance !== 0;
   const billsDone = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
   const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record }));
-  const upcoming = view.pending.filter(entry => entry.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
+  const upcoming = nextPerSchedule(view.pending, today).filter(entry => entry.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
 
   batch(() => {
     ui.available = formatMoney(view.available, currency);
