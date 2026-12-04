@@ -88,9 +88,10 @@ export function createHomeView(editor, notify) {
     setupCard(),
     panel('Activity', node('div', {},
       recent,
-      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest entries will appear here.' }),
-      node('div', { className: 'activity-footer' }, node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron')))),
-    { className: 'activity-panel' }),
+      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest entries will appear here.' })), {
+      action: node('a', { href: '#ledger', className: 'quiet-link', 'aria-label': 'View ledger' }, 'View ledger', icon('chevron')),
+      className: 'activity-panel'
+    }),
     panel('Upcoming bills', node('div', {}, bills,
       node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasBills', text: 'No unpaid bills scheduled.' })), {
       action: node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron')),
@@ -130,7 +131,7 @@ export function createHomeView(editor, notify) {
   });
 
   group.add(repeat(recent, ui, 'recentRows', recordRows(editor)));
-  group.add(repeat(bills, ui, 'billRows', previewRows()));
+  group.add(repeat(bills, ui, 'billRows', previewRows(editor)));
   group.add(bindView(layout));
 
   return { layout, dispose: () => group.dispose() };

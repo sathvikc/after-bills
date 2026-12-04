@@ -363,7 +363,7 @@ export function scheduleRows(editor, notify) {
 }
 
 /** Repeat options for the Home preview of unpaid bills. */
-export function previewRows() {
+export function previewRows(editor) {
   return {
     key: row => row.key,
     element: 'li',
@@ -372,20 +372,26 @@ export function previewRows() {
       const detail = node('p', { className: 'muted item-detail' });
       const amount = node('strong', { className: 'item-amount' });
       const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
+      const edit = button('', () => editor.editEntry(element.record), { className: 'entry-control' });
 
-      element.className = 'preview-row';
-      element.append(tile, node('div', { className: 'item-label' }, name, detail), amount);
-      element.parts = { name, detail, amount, tile };
+      element.className = 'record-row';
+      edit.append(tile, node('span', { className: 'item-label' }, name, detail), amount);
+      element.append(edit);
+      element.parts = { name, detail, amount, tile, edit };
     },
     update({ record }, element) {
-      const { name, detail, amount, tile } = element.parts;
+      const { name, detail, amount, tile, edit } = element.parts;
 
       recordTile(tile, record);
       const today = ui.today;
+      const when = record.date < today ? `Overdue · ${dateLabel(record.date, today)}` : dateLabel(record.date, today);
+      const money = formatMoney(record.amount, currency());
 
+      element.record = record;
       name.textContent = entryName(record);
-      detail.textContent = record.date < today ? `Overdue · ${dateLabel(record.date, today)}` : dateLabel(record.date, today);
-      amount.textContent = formatMoney(record.amount, currency());
+      detail.textContent = when;
+      amount.textContent = money;
+      edit.setAttribute('aria-label', `${entryName(record)}, ${money}, ${when}. Edit`);
     }
   };
 }
