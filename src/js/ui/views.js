@@ -1,6 +1,6 @@
-import { formatMoney } from '../domain/money.js';
+import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
 import { frequencies, ledgerTags, tagKey } from '../domain/records.js';
-import { actions, ui } from '../state/store.js';
+import { actions, hideSetup, ui } from '../state/store.js';
 import { groupByMonth, searchRecords } from '../state/view-state.js';
 import { button, categoryDetail, dateLabel, emptyState, entryName, entryRows, icon, node, panel, segmentedChoice, selection, tagDetail } from './components.js';
 
@@ -38,6 +38,75 @@ function balanceSummary(view, currency, today) {
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', view.cash, currency),
       balanceMetric('Reserved for bills', view.reserved, currency)));
+}
+
+function setupStep(done, title, text, action) {
+  return node('li', { className: `setup-step${done ? ' done' : ''}` },
+    node('span', { className: 'setup-mark', 'aria-hidden': 'true' }, done ? icon('check') : null),
+    node('div', { className: 'setup-text' },
+      node('strong', {}, title, done ? node('span', { className: 'visually-hidden', text: ' (done)' }) : null),
+      node('p', { className: 'muted', text }), done ? null : action));
+}
+
+/** The cash on hand step saves the opening balance in place, as Settings does. */
+function cashForm(settings) {
+  const input = node('input', {
+    inputmode: 'decimal', placeholder: moneyInput(0, settings.currency), maxlength: 24, required: true,
+    'aria-label': `Cash you have now (${settings.currency})`
+  });
+
+  const error = node('p', { className: 'setup-error', role: 'alert', hidden: true });
+  const save = node('button', { type: 'submit', className: 'button primary small', text: 'Save' });
+  const form = node('form', { className: 'setup-cash' }, input, save, error);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = true;
+
+    try {
+      const openingBalance = parseMoney(input.value, settings.currency, { signed: true });
+
+      await actions.changeSettings({ ...settings, openingBalance }, settings);
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+
+  return form;
+}
+
+/**
+ * First-run steps: cash on hand, the paycheck and the bills already owed. The card leaves once all
+ * three are done or the user hides it.
+ */
+function setupCard(ledger, view, editor) {
+  const cash = ledger.settings.openingBalance !== 0;
+  const bills = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
+
+  if (ui.setupHidden || (cash && view.hasPayday && bills)) return null;
+
+  const card = panel('Set up After Bills', node('ol', { className: 'setup-steps' },
+    setupStep(cash, 'Enter the cash you have now',
+      'The money in the account you spend from today. Leave out credit limits and pay you have not received.',
+      cashForm(ledger.settings)),
+    setupStep(view.hasPayday, 'Add your paycheck',
+      'A repeating income marked as your paycheck. Bills are then reserved until payday.',
+      button('Add paycheck', () => editor.addPaycheck(), { className: 'secondary small' })),
+    setupStep(bills, 'Add the bills you already owe',
+      'Loan payments, subscriptions and card balances, on their due dates. Choose a repeat for the ones that come back.',
+      button('Add a bill', () => editor.editEntry(), { className: 'secondary small' }))
+  ), {
+    className: 'setup-panel',
+    action: button('Hide', () => {
+      hideSetup();
+      card.remove();
+      document.querySelector('#balance-label')?.focus();
+    }, { className: 'ghost small' })
+  });
+
+  return card;
 }
 
 function filterActivity(entries, kind) {
@@ -114,6 +183,7 @@ function previewBills(view, currency, today) {
  */
 export function createHomeView(editor) {
   const summary = node('div', { className: 'home-summary' });
+  const setup = node('div', { className: 'home-setup' });
   const upcoming = node('div');
   const activity = node('div');
   const activityLink = node('a', { href: '#ledger', className: 'quiet-link' }, 'View ledger', icon('chevron'));
@@ -121,7 +191,7 @@ export function createHomeView(editor) {
   const activityPanel = panel('Activity', node('div', {},
     activity, node('div', { className: 'activity-footer' }, activityLink)), { className: 'activity-panel' });
 
-  const layout = node('div', { className: 'home-view' }, summary, activityPanel, upcoming);
+  const layout = node('div', { className: 'home-view' }, summary, setup, activityPanel, upcoming);
   let previous;
 
   return {
@@ -133,6 +203,7 @@ export function createHomeView(editor) {
       const { currency } = ledger.settings;
 
       summary.replaceChildren(balanceSummary(view, currency, today));
+      setup.replaceChildren(...[setupCard(ledger, view, editor)].filter(Boolean));
       upcoming.replaceChildren(previewBills(view, currency, today));
       const recent = view.history.slice(0, 3);
 

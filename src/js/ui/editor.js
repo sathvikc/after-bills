@@ -257,15 +257,15 @@ export function createEditor(notify) {
     }
   });
 
-  function editEntry(entry = null, { focusAmount = false } = {}) {
+  function editEntry(entry = null, { focusAmount = false, paycheck: asPaycheck = false } = {}) {
     const today = localToday();
     const currency = data.ledger.settings.currency;
     const id = entry?.id ?? crypto.randomUUID();
-    const kind = entry?.kind ?? 'expense';
+    const kind = entry?.kind ?? (asPaycheck ? 'income' : 'expense');
     const recorded = entry?.status === 'posted';
     const date = (recorded ? entry?.settledOn : entry?.date) ?? today;
     const dateControl = dateField('date', recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : 'Date', date, { latest: recorded ? today : undefined });
-    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], '');
+    const repeat = entry ? null : selection('repeat', [['', 'One time'], ...frequencies], asPaycheck ? 'monthly' : '');
     const timing = repeat ? node('div', { className: 'timing-grid' }, dateControl, field('Repeat', repeat)) : dateControl;
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, kind, !entry);
 
@@ -273,7 +273,7 @@ export function createEditor(notify) {
     if (repeat) {
       const end = scheduleEndField(dateControl);
       const endDate = end.querySelector('input');
-      const paycheck = paycheckField(nextPaycheck(data.ledger, today) === null);
+      const paycheck = paycheckField(asPaycheck || nextPaycheck(data.ledger, today) === null);
 
       content.splice(3, 0, end, paycheck.layout);
 
@@ -431,5 +431,8 @@ export function createEditor(notify) {
   }
 
 
-  return { editEntry, settle, skip, editSchedule };
+  /** The same Add sheet, filled in as monthly income marked as the paycheck. */
+  const addPaycheck = () => editEntry(null, { paycheck: true });
+
+  return { editEntry, addPaycheck, settle, skip, editSchedule };
 }

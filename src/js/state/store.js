@@ -8,7 +8,29 @@ import { createDatabase, storageName } from './database.js';
 
 export const data = state({ ledger: null });
 
-export const ui = state({ today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tag: '' });
+const setupKey = 'after-bills-setup:' + new URL('../../../', import.meta.url).pathname;
+
+function storedSetupHidden() {
+  try {
+    return localStorage.getItem(setupKey) === 'hidden';
+  } catch {
+    return false;
+  }
+}
+
+export const ui = state({
+  today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tag: '',
+  setupHidden: storedSetupHidden()
+});
+
+/** Hide the Home setup card on this device. It is a display preference, so it stays out of the ledger and backups. */
+export function hideSetup() {
+  ui.setupHidden = true;
+
+  try {
+    localStorage.setItem(setupKey, 'hidden');
+  } catch { /* The card stays hidden for this session. */ }
+}
 
 const database = createDatabase(() => {
   data.ledger = null;
