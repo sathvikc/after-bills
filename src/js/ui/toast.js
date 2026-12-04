@@ -23,6 +23,7 @@ export function createToast() {
   // SVG elements have no hidden property, so each symbol sits in a span that bindDom can hide.
   document.querySelector('#toast-symbol').append(
     node('span', { 'data-hidden': 'toastError' }, icon('check')), node('span', { 'data-hidden': 'toastOk' }, icon('warning')));
+
   document.querySelector('#dismiss-toast').append(icon('close'));
 
   function close() {

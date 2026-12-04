@@ -33,6 +33,7 @@ export function mountApp() {
   const notify = createToast();
   const editor = createEditor(notify);
   let current;
+  let navigated = false;
 
   Object.assign(ui, route(), {
     addEntry: () => editor.editEntry(),
@@ -61,8 +62,10 @@ export function mountApp() {
   /** A page is built when it opens and its bindings are disposed when it closes. */
   function mount(page) {
     current?.dispose?.();
+
     current = page === 'settings' ? settingsView(notify)
       : page === 'ledger' ? createLedgerView(editor, selectFilter, notify) : createHomeView(editor);
+
     view.replaceChildren(current.layout);
   }
 
@@ -72,11 +75,8 @@ export function mountApp() {
     if (page === 'ledger') ui.filter = filter;
     if (page === ui.page) return;
 
+    navigated = true;
     ui.page = page;
-    queueMicrotask(() => {
-      (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    });
   });
 
   // Mount the page once the ledger is readable and again whenever the route changes. Explicit
@@ -99,6 +99,13 @@ export function mountApp() {
     if (current?.page !== page) {
       mount(page);
       current.page = page;
+    }
+
+    // After a route change, focus the new page's heading once it exists; the first load keeps focus.
+    if (navigated) {
+      navigated = false;
+      (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
     }
 
   }, [[ui, 'page', 'pageTitle'], [data, 'ledger']]);

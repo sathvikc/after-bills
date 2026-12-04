@@ -72,7 +72,7 @@ test('format 5 backups round-trip tags, records saved before tags export, and fo
   assert.deepEqual(restored.entries[0].tags, ['Car']);
   assert.deepEqual(restored.schedules[0].tags, ['Car', 'EMI']);
 
-  const strip = ({ tags, ...record }) => record;
+  const strip = ({ tags: _tags, ...record }) => record;
 
   const old = {
     ...ledger,
