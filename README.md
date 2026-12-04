@@ -6,13 +6,13 @@ There's no account, server or tracking. Everything is stored on your device, and
 
 ## Screenshots
 
-| Home | Ledger | Add an entry |
+| Home | Ledger | Charts |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with tag suggestions" width="240"> |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: December spending by tag as a donut and a list, with year and month pickers" width="240"> |
 
-| Dark theme | Upcoming | Filters |
+| Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-dark.png" alt="Home in the dark theme" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to expenses tagged Car or EMI" width="240"> |
+| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
 
 Screenshots use demo data.
 
