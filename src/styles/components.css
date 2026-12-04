@@ -175,7 +175,7 @@
 }
 .filter-button { color: var(--muted); background: var(--subtle); font-size: .82rem; }
 .filter-button:hover { color: var(--ink); border-color: var(--line); }
-.filter-button[aria-pressed="true"] { color: var(--accent); background: var(--selection); border-color: var(--focus); }
+.filter-button[aria-pressed="true"] { color: var(--ink); background: var(--paper); border-color: var(--line); }
 .ledger-group > h2 {
   margin: 0;
   letter-spacing: normal;
