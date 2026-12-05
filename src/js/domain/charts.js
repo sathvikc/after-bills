@@ -1,10 +1,10 @@
-import { normalizeTags, requireValid, tagKey, validId } from './records.js';
+import { ledgerTags, normalizeTags, requireValid, tagKey, validId } from './records.js';
 
 export const MAX_CHART_NAME = 40;
 
 /**
  * What a chart does with spending outside its tags: 'other' sums it into one Other row; 'tags' gives each
- * remaining expense to its highest tag in chartOrder (listed tags, then the rest most used first);
+ * remaining expense to its highest tag in chartOrder (listed tags, then the rest in usualTagOrder);
  * 'hide' leaves that spending out of the donut and the percentages, which cover only the chart's tags.
  * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide'}} Chart
  */
@@ -79,10 +79,51 @@ export function deleteChart(ledger, id) {
 }
 
 /**
+ * The order tags count in when you have not set one: for each pair of tags, the one you usually type first on
+ * entries that carry both goes higher. Entries with only one of the two say nothing about that pair. Pairs that
+ * never meet, ties and loops fall back to how many entries use each tag.
+ * @param {{entries: {tags?: string[]}[], schedules: {tags?: string[]}[]}} ledger
+ * @returns {string[]}
+ */
+export function usualTagOrder(ledger) {
+  const tags = ledgerTags(ledger);
+  const index = new Map(tags.map((tag, at) => [tagKey(tag), at]));
+  // votes[a][b] > 0: a is typed before b more often than after it.
+  const votes = tags.map(() => new Int32Array(tags.length));
+
+  for (const record of [...ledger.entries, ...ledger.schedules]) {
+    const order = [...new Set((record.tags ?? []).map(tag => index.get(tagKey(tag))))];
+
+    for (let i = 0; i < order.length; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        votes[order[i]][order[j]]++;
+        votes[order[j]][order[i]]--;
+      }
+    }
+  }
+
+  // Each pair keeps its usual order: take the most used tag that no remaining tag usually comes before. Only when
+  // the pairs loop (A before B before C before A) is a pair broken, at the tag winning most pairs still left.
+  const left = tags.map((_, at) => at);
+  const result = [];
+
+  while (left.length) {
+    const free = left.find(at => left.every(other => votes[other][at] <= 0));
+    const score = at => left.reduce((total, other) => total + Math.sign(votes[at][other]), 0);
+    const next = free ?? left.reduce((top, at) => score(at) > score(top) ? at : top);
+
+    result.push(tags[next]);
+    left.splice(left.indexOf(next), 1);
+  }
+
+  return result;
+}
+
+/**
  * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the ledger's tags in
- * the order given (the ledger lists them most used first). The chart editor shows exactly this order.
+ * the order given (usualTagOrder). The chart editor shows exactly this order.
  * @param {{tags: string[], rest: string}} chart
- * @param {string[]} allTags Every tag in the ledger, most used first.
+ * @param {string[]} allTags Every tag in the ledger, in usualTagOrder.
  * @returns {string[]}
  */
 export function chartOrder({ tags, rest }, allTags) {
@@ -97,7 +138,7 @@ export function chartOrder({ tags, rest }, allTags) {
  * A function giving the tag each expense counts toward on a chart: whichever of its tags comes first in the
  * chart's order (chartOrder), never the order the entry was tagged in. Undefined means it falls outside the chart.
  * @param {{tags: string[], rest: string}} chart
- * @param {string[]} [allTags] Every tag in the ledger, most used first; needed when the chart shows every tag.
+ * @param {string[]} [allTags] Every tag in the ledger in usualTagOrder; needed when the chart shows every tag.
  * @returns {(entry: {tags?: string[]}) => string|undefined}
  */
 export function chartCounter(chart, allTags = []) {
@@ -115,7 +156,7 @@ export function chartCounter(chart, allTags = []) {
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
  * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
- * @param {string[]} [allTags] Every tag in the ledger, most used first; needed when the chart shows every tag.
+ * @param {string[]} [allTags] Every tag in the ledger in usualTagOrder; needed when the chart shows every tag.
  * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], other: number}}
  */
 export function spendingBreakdown(history, chart, range, allTags = []) {

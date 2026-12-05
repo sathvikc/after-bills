@@ -73,9 +73,9 @@
 .chart-picked { display: grid; gap: .3rem; margin: .2rem 0 0; padding: 0; list-style: none; }
 .chart-picked:empty { display: none; }
 .chart-picked li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: .35rem; padding: .15rem .2rem .15rem .6rem; border: 1px solid var(--line); border-radius: .7rem; }
-/* On an every-tag chart, the tags you have not moved start here, most used first. */
+/* On an every-tag chart, the tags you have not moved start here, in the order you usually type them. */
 .chart-picked li.auto-start { position: relative; margin-top: 1.5rem; }
-.chart-picked li.auto-start::before { content: 'Not moved yet, most used first'; position: absolute; bottom: calc(100% + .3rem); left: .1rem; color: var(--muted); font-size: .77rem; font-weight: 600; }
+.chart-picked li.auto-start::before { content: 'Not moved yet, in the order you usually type them'; position: absolute; bottom: calc(100% + .3rem); left: .1rem; color: var(--muted); font-size: .77rem; font-weight: 600; }
 .chart-picked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-picked .button.icon-button { width: 40px; min-height: 40px; }
 

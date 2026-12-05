@@ -1,7 +1,7 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { on } from 'lume-js/handlers';
-import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME } from '../domain/charts.js';
+import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME, usualTagOrder } from '../domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
@@ -49,7 +49,7 @@ const restChoices = [
 /** The sheet that names a chart and orders its tags. Its draft lives in its own store until Save. */
 function chartSheet(notify) {
   const draft = state({
-    id: '', name: '', picked: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, error: '', noError: true, busy: false,
+    id: '', name: '', picked: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, noDelete: true, error: '', noError: true, busy: false,
     pickedRows: [], availableRows: [], pickHint: '', noPickHint: false, tagsLabel: '', tagsHint: ''
   });
 
@@ -78,7 +78,7 @@ function chartSheet(notify) {
           available)),
       node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
       node('div', { className: 'sheet-actions' },
-        node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'isNew', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
+        node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'noDelete', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
         node('button', { type: 'button', className: 'button secondary', 'data-onclick': 'close', 'data-disabled': 'busy', text: 'Cancel' }),
         node('button', { type: 'submit', className: 'button primary', 'data-disabled': 'busy', text: 'Save chart' }))));
 
@@ -116,10 +116,10 @@ function chartSheet(notify) {
   group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
 
   group.add(effect(() => {
-    const tags = data.ledger ? ledgerTags(data.ledger) : [];
+    const tags = data.ledger ? (draft.rest === 'tags' ? usualTagOrder(data.ledger) : ledgerTags(data.ledger)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
-    // Showing every tag, the list is the chart's whole counting order: tags you moved, then the rest most used first.
+    // Showing every tag, the list is the chart's whole counting order: tags you moved, then the rest in your usual order.
     const order = chartOrder({ tags: draft.picked, rest: draft.rest }, tags);
 
     draft.pickedRows = order.map((tag, index) => ({
@@ -129,7 +129,7 @@ function chartSheet(notify) {
     draft.availableRows = everyTag ? [] : tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
     draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
     draft.tagsHint = everyTag
-      ? 'An expense with several tags counts toward the one highest here. Tags you have not moved are listed most used first.'
+      ? 'An expense with several tags counts toward the one highest here. Tags you have not moved follow the order you usually type them in.'
       : 'An expense with several of these tags counts toward the one highest here.';
     draft.pickHint = draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
     draft.noPickHint = everyTag;
@@ -168,13 +168,13 @@ function chartSheet(notify) {
       element.tag = row.tag;
       element.classList.toggle('auto-start', row.autoStart);
       element.querySelector('.chart-swatch').style.setProperty('--swatch', seriesColor(row.index));
-      // A tag you have not moved has nothing to remove; on an every-tag chart, removing returns a tag to most-used order.
+      // A tag you have not moved has nothing to remove; on an every-tag chart, removing returns a tag to your usual order.
       remove.hidden = row.auto;
       element.querySelector('.chart-picked-name').textContent = `#${row.tag}`;
       up.disabled = row.first;
       down.disabled = row.last;
       for (const [button, verb] of [[up, 'up'], [down, 'down'], [remove, 'Remove']]) {
-        button.setAttribute('aria-label', verb === 'Remove' ? (draft.rest === 'tags' ? `Put #${row.tag} back in most-used order` : `Remove #${row.tag}`) : `Move #${row.tag} ${verb}`);
+        button.setAttribute('aria-label', verb === 'Remove' ? (draft.rest === 'tags' ? `Put #${row.tag} back in your usual order` : `Remove #${row.tag}`) : `Move #${row.tag} ${verb}`);
       }
     }
   }));
@@ -199,8 +199,8 @@ function chartSheet(notify) {
     /** @param {{id: string, name: string, tags: string[]}} [chart] */
     open(chart) {
       Object.assign(draft, chart
-        ? { id: chart.id, name: chart.name, picked: [...chart.tags], rest: chart.rest, title: 'Edit chart', isNew: false }
-        : { id: crypto.randomUUID(), name: '', picked: [], rest: 'other', title: 'New chart', isNew: true });
+        ? { id: chart.id, name: chart.name, picked: [...chart.tags], rest: chart.rest, title: 'Edit chart', isNew: false, noDelete: chart.id === ALL_TAGS_CHART.id }
+        : { id: crypto.randomUUID(), name: '', picked: [], rest: 'other', title: 'New chart', isNew: true, noDelete: true });
       draft.error = '';
       dialog.showModal();
     }

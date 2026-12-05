@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartCounter, chartOrder, spendingBreakdown } from '../domain/charts.js';
+import { chartCounter, chartOrder, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
 import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -97,7 +97,7 @@ function ledgerScreen() {
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
   const opened = ui.chartFocus;
   const focusChart = opened && ledger.charts.find(chart => chart.id === opened.chartId);
-  const focus = focusChart && filter === 'activity' ? { count: chartCounter(focusChart, tags), key: opened.key } : null;
+  const focus = focusChart && filter === 'activity' ? { count: chartCounter(focusChart, usualTagOrder(ledger)), key: opened.key } : null;
   const focusLabel = focus ? `${opened.label} (${focusChart.name} chart)` : '';
   const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, focus });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel, focusLabel });
@@ -179,7 +179,7 @@ function chartsScreen() {
   const earliest = periodStart(unit, first);
   const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
   const { currency } = ledger.settings;
-  const allTags = ledgerTags(ledger);
+  const allTags = usualTagOrder(ledger);
   const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) }, allTags);
   const everyTag = chart?.rest === 'tags';
   const hidden = chart?.rest === 'hide';

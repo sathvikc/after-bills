@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -171,4 +171,38 @@ test('a chart that hides the rest survives a backup', () => {
 
   assert.equal(parseBackup(exportBackup(source)).charts.at(-1).rest, 'hide');
   assert.deepEqual(parseBackup(exportBackup(source)).charts, source.charts);
+});
+
+test('unmoved tags follow the order you usually type them in, judged only on entries carrying both', () => {
+  const entry = tags => ({ tags });
+  const ledger = {
+    schedules: [],
+    entries: [
+      ...Array(3).fill(['Whole Foods', 'Groceries']), ...Array(7).fill(['Groceries', 'Whole Foods']),
+      // Single-tag entries make Whole Foods the most used, but say nothing about the pair.
+      ...Array(20).fill(['Whole Foods']),
+      ['Costco', 'Groceries'], ['Costco', 'Groceries', 'Household']
+    ].map(entry)
+  };
+  const order = usualTagOrder(ledger);
+
+  assert.ok(order.indexOf('Groceries') < order.indexOf('Whole Foods'));
+  assert.ok(order.indexOf('Costco') < order.indexOf('Groceries'));
+  assert.equal(chartCounter(ALL_TAGS_CHART, order)({ tags: ['Whole Foods', 'Groceries'] }), 'Groceries');
+
+  // A loop (A before B, B before C, C before A) still gives every tag one place.
+  const loop = usualTagOrder({ schedules: [], entries: [['A', 'B'], ['B', 'C'], ['C', 'A']].map(entry) });
+
+  assert.deepEqual([...loop].sort(), ['A', 'B', 'C']);
+  assert.deepEqual(usualTagOrder({ schedules: [], entries: [] }), []);
+});
+
+test('a pair keeps its usual order even when the other tag beats more tags', () => {
+  const entries = [
+    ...Array(2).fill(['Whole Foods', 'Groceries']), ['Groceries', 'Whole Foods'],
+    ['Groceries', 'India'], ['Groceries', 'Trader Joes'], ['Groceries', 'Household']
+  ].map(tags => ({ tags }));
+  const order = usualTagOrder({ schedules: [], entries });
+
+  assert.ok(order.indexOf('Whole Foods') < order.indexOf('Groceries'));
 });
