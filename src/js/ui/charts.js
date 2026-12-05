@@ -1,9 +1,9 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { on } from 'lume-js/handlers';
-import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME, usualTagOrder } from '../domain/charts.js';
+import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME, spendingTags, usualTagOrder } from '../domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
-import { ledgerTags, tagKey } from '../domain/records.js';
+import { tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
 import { closeOnBackdrop, emptyState, icon, node } from './components.js';
@@ -123,7 +123,7 @@ function chartSheet(notify) {
   group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
 
   group.add(effect(() => {
-    const tags = data.ledger ? (draft.rest === 'tags' ? usualTagOrder(data.ledger) : ledgerTags(data.ledger)) : [];
+    const tags = data.ledger ? (draft.rest === 'tags' ? usualTagOrder(data.ledger) : spendingTags(data.ledger)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
     // Showing every tag, the list is the chart's whole counting order: the saved order, then new tags in your usual order.

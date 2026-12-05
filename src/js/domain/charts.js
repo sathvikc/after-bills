@@ -82,19 +82,30 @@ export function deleteChart(ledger, id) {
 }
 
 /**
+ * The tags used on expenses, most used first. Charts count only spending, so an income-only tag never gets a row.
+ * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} ledger
+ * @returns {string[]}
+ */
+export function spendingTags(ledger) {
+  const spending = records => records.filter(record => record.kind === 'expense');
+
+  return ledgerTags({ entries: spending(ledger.entries), schedules: spending(ledger.schedules) });
+}
+
+/**
  * The order tags count in when you have not set one: for each pair of tags, the one you usually type first on
  * entries that carry both goes higher. Entries with only one of the two say nothing about that pair. Pairs that
- * never meet, ties and loops fall back to how many entries use each tag.
- * @param {{entries: {tags?: string[]}[], schedules: {tags?: string[]}[]}} ledger
+ * never meet, ties and loops fall back to how many entries use each tag. Only expenses take part.
+ * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} ledger
  * @returns {string[]}
  */
 export function usualTagOrder(ledger) {
-  const tags = ledgerTags(ledger);
+  const tags = spendingTags(ledger);
   const index = new Map(tags.map((tag, at) => [tagKey(tag), at]));
   // votes[a][b] > 0: a is typed before b more often than after it.
   const votes = tags.map(() => new Int32Array(tags.length));
 
-  for (const record of [...ledger.entries, ...ledger.schedules]) {
+  for (const record of [...ledger.entries, ...ledger.schedules].filter(item => item.kind === 'expense')) {
     const order = [...new Set((record.tags ?? []).map(tag => index.get(tagKey(tag))))];
 
     for (let i = 0; i < order.length; i++) {

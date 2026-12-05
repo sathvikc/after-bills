@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -174,7 +174,7 @@ test('a chart that hides the rest survives a backup', () => {
 });
 
 test('unmoved tags follow the order you usually type them in, judged only on entries carrying both', () => {
-  const entry = tags => ({ tags });
+  const entry = tags => ({ kind: 'expense', tags });
   const ledger = {
     schedules: [],
     entries: [
@@ -201,7 +201,7 @@ test('a pair keeps its usual order even when the other tag beats more tags', () 
   const entries = [
     ...Array(2).fill(['Whole Foods', 'Groceries']), ['Groceries', 'Whole Foods'],
     ['Groceries', 'India'], ['Groceries', 'Trader Joes'], ['Groceries', 'Household']
-  ].map(tags => ({ tags }));
+  ].map(tags => ({ kind: 'expense', tags }));
   const order = usualTagOrder({ schedules: [], entries });
 
   assert.ok(order.indexOf('Whole Foods') < order.indexOf('Groceries'));
@@ -219,4 +219,13 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
   assert.equal(count({ tags: ['Costco', 'Groceries', 'Household'] }), 'Groceries');
   assert.equal(count({ tags: ['Costco'] }), undefined);
   assert.equal(chartDetails({ id: 'c', name: 'C', tags: ['Car'], rest: 'other', hidden: ['Costco'] }).hidden, undefined);
+});
+
+test('charts list only tags used on expenses', () => {
+  const ledger = { schedules: [{ kind: 'income', tags: ['Salary'] }], entries: [
+    { kind: 'income', tags: ['Salary', 'Bonus'] }, { kind: 'income', tags: ['Groceries'] }, { kind: 'expense', tags: ['Groceries', 'Costco'] }
+  ] };
+
+  assert.deepEqual(spendingTags(ledger).sort(), ['Costco', 'Groceries']);
+  assert.deepEqual(usualTagOrder(ledger), ['Groceries', 'Costco']);
 });
