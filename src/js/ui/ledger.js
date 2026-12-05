@@ -36,7 +36,7 @@ function filterSheet() {
           node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
           node('div', { className: 'period-filter' },
             node('span', { className: 'select-shell' }, years), node('span', { className: 'select-shell' }, months))),
-        node('div', { className: 'filter-group' },
+        node('div', { className: 'filter-group tag-group' },
           node('p', { className: 'filter-label', text: 'Tags' }),
           node('details', { className: 'tag-dropdown', 'data-hidden': 'noTags' },
             node('summary', {}, node('span', { 'data-bind': 'tagChoiceLabel' })),
