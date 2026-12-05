@@ -57,7 +57,7 @@
 .chart-bar { grid-column: 2 / -1; height: 4px; border-radius: 999px; background: var(--line-soft); }
 .chart-bar span { display: block; height: 100%; border-radius: 999px; background: var(--swatch); }
 
-.empty-action { display: flex; justify-content: center; padding-bottom: .5rem; }
+.empty-action { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; padding-bottom: .5rem; }
 .empty-action .icon, .chart-picked .icon { width: 1rem; height: 1rem; }
 
 .chart-picked { display: grid; gap: .3rem; margin: .2rem 0 0; padding: 0; list-style: none; }

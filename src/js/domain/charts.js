@@ -2,7 +2,14 @@ import { normalizeTags, requireValid, tagKey, validId } from './records.js';
 
 export const MAX_CHART_NAME = 40;
 
-/** @typedef {{id: string, name: string, tags: string[]}} Chart */
+/**
+ * What a chart does with spending outside its tags: 'other' sums it into one Other row; 'tags' gives each
+ * remaining expense to its own first tag, so the chart covers every tag with the listed ones counted first.
+ * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'}} Chart
+ */
+
+/** The chart every new ledger starts with. Its fixed ID keeps backups from two devices from doubling it. */
+export const ALL_TAGS_CHART = Object.freeze({ id: 'all-tags', name: 'All tags', tags: Object.freeze([]), rest: 'tags' });
 
 /**
  * Validate a chart and keep only its supported fields. Tag order is the chart's priority order.
@@ -15,10 +22,28 @@ export function chartDetails(value) {
 
   requireValid(name && name.length <= MAX_CHART_NAME, `Name the chart in ${MAX_CHART_NAME} characters or fewer.`);
   const tags = normalizeTags(value.tags, { limit: Infinity });
+  // Charts saved before the choice existed sum the rest into Other.
+  const rest = value.rest === 'tags' ? 'tags' : 'other';
 
-  requireValid(tags.length > 0, 'Pick at least one tag.');
+  requireValid(tags.length > 0 || rest === 'tags', 'Pick at least one tag, or show every tag.');
 
-  return { id: value.id, name, tags };
+  return { id: value.id, name, tags, rest };
+}
+
+/**
+ * Charts as stored before 0.36, brought up to date. Ledgers without charts start with All tags; charts saved
+ * without a rest choice sum the rest into Other and get All tags put first once. Current charts are returned as is.
+ * @param {Chart[]|undefined} charts
+ * @returns {Chart[]}
+ */
+export function upgradeCharts(charts) {
+  if (!charts) return [{ ...ALL_TAGS_CHART, tags: [] }];
+
+  if (charts.every(chart => chart.rest)) return charts;
+
+  const upgraded = charts.map(chart => ({ ...chart, rest: chart.rest ?? 'other' }));
+
+  return upgraded.some(chart => chart.id === ALL_TAGS_CHART.id) ? upgraded : [{ ...ALL_TAGS_CHART, tags: [] }, ...upgraded];
 }
 
 /**
@@ -53,17 +78,17 @@ export function deleteChart(ledger, id) {
 }
 
 /**
- * A period's posted money split by tag. Each expense counts once: with chart tags, toward the first of them
- * it carries (the chart's order, not the entry's); with none given, toward the entry's own first tag.
- * Expenses left over are Other, so the slices and Other add up to what was spent.
+ * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
+ * carries (the chart's order, not the entry's). With rest 'tags', an expense carrying none of them counts
+ * toward its own first tag. What is left is Other, so the slices and Other add up to what was spent.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
- * @param {string[]|null} tags The chart's tags in priority order, or null for every tag.
+ * @param {{tags: string[], rest: 'other'|'tags'}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], other: number}}
  */
-export function spendingBreakdown(history, tags, range) {
-  const slices = new Map((tags ?? []).map(tag => [tagKey(tag), { tag, amount: 0 }]));
-  const order = tags && new Map(tags.map((tag, index) => [tagKey(tag), index]));
+export function spendingBreakdown(history, { tags, rest }, range) {
+  const slices = new Map(tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
+  const order = new Map(tags.map((tag, index) => [tagKey(tag), index]));
   let spent = 0;
   let received = 0;
   let other = 0;
@@ -78,9 +103,8 @@ export function spendingBreakdown(history, tags, range) {
 
     spent += entry.amount;
     const carried = entry.tags ?? [];
-    const tag = order
-      ? carried.filter(item => order.has(tagKey(item))).sort((a, b) => order.get(tagKey(a)) - order.get(tagKey(b)))[0]
-      : carried[0];
+    const listed = carried.filter(item => order.has(tagKey(item))).sort((a, b) => order.get(tagKey(a)) - order.get(tagKey(b)))[0];
+    const tag = listed ?? (rest === 'tags' ? carried[0] : undefined);
 
     if (tag === undefined) {
       other += entry.amount;

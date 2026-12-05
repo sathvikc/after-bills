@@ -1,7 +1,7 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { on } from 'lume-js/handlers';
-import { MAX_CHART_NAME } from '../domain/charts.js';
+import { ALL_TAGS_CHART, MAX_CHART_NAME } from '../domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
@@ -29,7 +29,7 @@ function iconButton(label, symbol, handler, attributes = {}) {
 /** The sheet that names a chart and orders its tags. Its draft lives in its own store until Save. */
 function chartSheet(notify) {
   const draft = state({
-    id: '', name: '', picked: /** @type {string[]} */ ([]), title: '', isNew: true, error: '', noError: true, busy: false,
+    id: '', name: '', picked: /** @type {string[]} */ ([]), everyTag: false, title: '', isNew: true, error: '', noError: true, busy: false,
     pickedRows: [], availableRows: [], pickHint: ''
   });
 
@@ -46,10 +46,14 @@ function chartSheet(notify) {
           node('input', { type: 'text', 'data-bind': 'name', maxlength: MAX_CHART_NAME, placeholder: 'e.g. Spending', autocomplete: 'off', required: true })),
         node('div', { className: 'field', role: 'group', 'aria-labelledby': 'chart-tags-label' },
           node('span', { id: 'chart-tags-label', text: 'Tags, in order' }),
-          node('small', { className: 'muted', text: 'An entry counts toward the first tag here that it carries. Spending with none of them shows as Other.' }),
+          node('small', { className: 'muted', text: 'An entry counts toward the first tag here that it carries, whatever order you tagged it in.' }),
           picked,
           node('p', { className: 'muted', 'data-bind': 'pickHint' }),
-          available)),
+          available),
+        node('label', { className: 'check-field' },
+          node('input', { type: 'checkbox', 'data-bind': 'everyTag' }),
+          node('span', { text: 'Show every other tag too' }),
+          node('small', { className: 'muted', text: 'Spending without the tags above counts toward its own first tag. Off, it is one Other row.' }))),
       node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
       node('div', { className: 'sheet-actions' },
         node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'isNew', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
@@ -74,7 +78,7 @@ function chartSheet(notify) {
     close: () => dialog.close(),
     save(event) {
       event.preventDefault();
-      const chart = { id: draft.id, name: draft.name, tags: draft.picked };
+      const chart = { id: draft.id, name: draft.name, tags: draft.picked, rest: draft.everyTag ? 'tags' : 'other' };
 
       run(async () => {
         await actions.saveChart(chart);
@@ -93,11 +97,12 @@ function chartSheet(notify) {
     const chosen = new Set(draft.picked.map(tagKey));
     draft.pickedRows = draft.picked.map((tag, index) => ({ key: tagKey(tag), tag, first: index === 0, last: index === draft.picked.length - 1 }));
     draft.availableRows = tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
-    draft.pickHint = draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
+    draft.pickHint = draft.picked.length ? 'Tap to add more:' : draft.everyTag ? 'Optional. Tap tags that should count first:' : 'Tap tags to add them:';
   }));
 
   // Editing the draft clears a stale error.
   group.add(watch(draft, 'picked', () => { draft.error = ''; }, { immediate: false }));
+  group.add(watch(draft, 'everyTag', () => { draft.error = ''; }, { immediate: false }));
   group.add(watch(draft, 'error', error => { draft.noError = !error; }));
 
   group.add(repeat(picked, draft, 'pickedRows', {
@@ -156,8 +161,8 @@ function chartSheet(notify) {
     /** @param {{id: string, name: string, tags: string[]}} [chart] */
     open(chart) {
       Object.assign(draft, chart
-        ? { id: chart.id, name: chart.name, picked: [...chart.tags], title: 'Edit chart', isNew: false }
-        : { id: crypto.randomUUID(), name: '', picked: [], title: 'New chart', isNew: true });
+        ? { id: chart.id, name: chart.name, picked: [...chart.tags], everyTag: chart.rest === 'tags', title: 'Edit chart', isNew: false }
+        : { id: crypto.randomUUID(), name: '', picked: [], everyTag: false, title: 'New chart', isNew: true });
       draft.error = '';
       dialog.showModal();
     }
@@ -192,21 +197,35 @@ export function createChartsView(notify) {
         node('span', { className: 'select-shell' }, periods),
         iconButton('Next', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
       summary,
-      node('div', { className: 'chart-body' },
+      node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
         node('div', { className: 'chart-toolbar' }, node('div', { 'data-hidden': 'singleChart' }, choices),
           node('div', { className: 'chart-actions' },
-            node('button', { type: 'button', className: 'button ghost small', 'data-hidden': 'chartBuiltIn', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
+            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
             node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'newChart' }, icon('plus'), 'New'))),
         node('div', { 'data-hidden': 'noSpending' }, donut, rows),
         node('div', { 'data-hidden': 'hasSpending' },
-          emptyState('activity', 'No spending', 'Expenses you record in this period appear here.')))));
+          emptyState('activity', 'No spending', 'Expenses you record in this period appear here.'))),
+      node('div', { 'data-hidden': 'hasCharts' },
+        emptyState('charts', 'No charts yet', 'See where each month went by tag, or pick tags in the order they should count.'),
+        node('div', { className: 'empty-action' },
+          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'addAllTags' }, icon('plus'), 'All tags'),
+          node('button', { type: 'button', className: 'button secondary', 'data-onclick': 'newChart' }, icon('plus'), 'New chart')))));
 
   Object.assign(ui, {
     chartPrevious: () => step(-1),
     chartNext: () => step(1),
     newChart: () => sheet.open(),
+    async addAllTags() {
+      try {
+        await actions.saveChart({ ...ALL_TAGS_CHART, tags: [] });
+        ui.chartId = ALL_TAGS_CHART.id;
+      } catch (failure) {
+        notify(failure.message);
+      }
+    },
     editChart() {
-      const chart = data.ledger?.charts.find(item => item.id === ui.chartId);
+      const charts = data.ledger?.charts ?? [];
+      const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
 
       if (chart) sheet.open(chart);
     }

@@ -379,36 +379,42 @@ export function scheduleRows(editor, notify) {
   };
 }
 
-/** Repeat options for the Home preview of unpaid bills. */
+/** Repeat options for the Home preview of unpaid bills, laid out like Activity rows: tags under the title, date under the amount. */
 export function previewRows(editor) {
   return {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const name = node('strong');
-      const detail = node('p', { className: 'muted item-detail' });
+      const parts = labelParts();
       const amount = node('strong', { className: 'item-amount' });
+      const date = node('span', { className: 'muted item-date' });
       const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const edit = button('', () => editor.editEntry(element.record), { className: 'entry-control' });
 
       element.className = 'record-row';
-      edit.append(tile, node('span', { className: 'item-label' }, name, detail), amount);
+      edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
       element.append(edit);
-      element.parts = { name, detail, amount, tile, edit };
+      element.parts = { ...parts, amount, date, tile, edit };
     },
     update({ record }, element) {
-      const { name, detail, amount, tile, edit } = element.parts;
-
-      recordTile(tile, record);
+      const { name, detail, badge, amount, date, tile, edit } = element.parts;
       const today = ui.today;
-      const when = record.date < today ? `Overdue · ${dateLabel(record.date, today)}` : dateLabel(record.date, today);
+      const overdue = record.date < today;
+      const when = dateLabel(record.date, today);
+      const text = [tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
       const money = formatMoney(record.amount, currency());
 
       element.record = record;
+      recordTile(tile, record);
       name.textContent = entryName(record);
-      detail.textContent = when;
+      detail.textContent = text;
+      detail.hidden = !text;
+      badge.className = 'badge overdue';
+      badge.textContent = 'Overdue';
+      badge.hidden = !overdue;
       amount.textContent = money;
-      edit.setAttribute('aria-label', `${entryName(record)}, ${money}, ${when}. Edit`);
+      date.textContent = when;
+      edit.setAttribute('aria-label', `${entryName(record)}, ${money}, ${overdue ? 'overdue since ' : 'due '}${when}${text ? `, ${text}` : ''}. Edit`);
     }
   };
 }

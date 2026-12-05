@@ -1,3 +1,4 @@
+import { ALL_TAGS_CHART, upgradeCharts } from './charts.js';
 import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 
@@ -40,7 +41,7 @@ export function emptyLedger() {
     settings: { currency: 'USD', openingBalance: 0, theme: 'system' },
     entries: [],
     schedules: [],
-    charts: []
+    charts: [{ ...ALL_TAGS_CHART, tags: [] }]
   };
 }
 
@@ -160,8 +161,8 @@ export function entryDetails(value) {
  * @returns {Ledger}
  */
 export function upgradeLedger(stored) {
-  // Ledgers saved before charts existed have none.
-  const ledger = stored.charts ? stored : { ...stored, charts: [] };
+  const charts = upgradeCharts(stored.charts);
+  const ledger = charts === stored.charts ? stored : { ...stored, charts };
   const legacy = record => record && Object.hasOwn(record, 'category');
 
   if (!ledger.entries.some(legacy) && !ledger.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return ledger;

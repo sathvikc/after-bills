@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { chartDetails, deleteChart, saveChart, spendingBreakdown } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartDetails, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -10,6 +10,7 @@ import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/pale
 const posted = (id, kind, amount, settledOn, tags) => ({ id, kind, amount, settledOn, tags });
 
 const december = { from: '2026-12-01', to: '2026-12-31' };
+const listed = tags => ({ tags, rest: 'other' });
 
 const history = [
   posted('pay', 'income', 412500, '2026-11-28', ['Salary']),
@@ -21,29 +22,47 @@ const history = [
 ];
 
 test('each expense counts once, toward the first chart tag it carries in chart order', () => {
-  const carFirst = spendingBreakdown(history, ['Car', 'Transport', 'Dining'], december);
+  const carFirst = spendingBreakdown(history, listed(['Car', 'Transport', 'Dining']), december);
 
   assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'Transport', amount: 0 }, { tag: 'Dining', amount: 2440 }]);
   assert.equal(carFirst.other, 165500);
   assert.equal(carFirst.spent, 169790);
   assert.equal(carFirst.slices.reduce((total, slice) => total + slice.amount, carFirst.other), carFirst.spent);
-  assert.deepEqual(spendingBreakdown(history, ['Transport', 'Car'], december).slices.map(slice => slice.amount), [1850, 0]);
+  assert.deepEqual(spendingBreakdown(history, listed(['Transport', 'Car']), december).slices.map(slice => slice.amount), [1850, 0]);
 });
 
 test('the breakdown keeps to the period and reports income separately', () => {
-  const november = spendingBreakdown(history, ['Car'], { from: '2026-11-01', to: '2026-11-30' });
+  const november = spendingBreakdown(history, listed(['Car']), { from: '2026-11-01', to: '2026-11-30' });
 
   assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], other: 0 });
-  assert.deepEqual(spendingBreakdown(history, ['Car'], { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], other: 0 });
-  assert.equal(spendingBreakdown(history, ['Car'], { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
+  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], other: 0 });
+  assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
-test('without chart tags, each expense counts toward its own first tag and untagged spending is Other', () => {
-  const all = spendingBreakdown(history, null, december);
+test('showing every tag counts listed tags first, then each expense toward its own first tag', () => {
+  const all = spendingBreakdown(history, ALL_TAGS_CHART, december);
 
   assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
   assert.equal(all.other, 500);
   assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.other), all.spent);
+
+  // Listing Car first moves the car wash from Transport to Car whichever order the entry has its tags in.
+  const carFirst = spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december);
+
+  assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+});
+
+test('new ledgers start with All tags, older charts sum the rest into Other and get All tags once', () => {
+  assert.deepEqual(emptyLedger().charts, [{ id: 'all-tags', name: 'All tags', tags: [], rest: 'tags' }]);
+
+  const old = [{ id: 'mine', name: 'Mine', tags: ['Food'] }];
+  const upgraded = upgradeCharts(old);
+
+  assert.deepEqual(upgraded.map(chart => [chart.id, chart.rest]), [['all-tags', 'tags'], ['mine', 'other']]);
+  assert.equal(upgradeCharts(upgraded), upgraded);
+  // Deleting All tags sticks: current charts are never topped up again, even when none are left.
+  assert.deepEqual(upgradeCharts([]), []);
+  assert.deepEqual(upgradeCharts(upgraded.slice(1)), upgraded.slice(1));
 });
 
 test('periods start on an aligned month and step by their span', () => {
@@ -74,28 +93,29 @@ test('slots past the fixed eight get distinct generated colors for both themes',
 
 test('charts need a name and at least one distinct tag, and keep their place when edited', () => {
   assert.deepEqual(chartDetails({ id: 'c1', name: '  Spending  by  type ', tags: ['#Food', 'food', 'Car'], extra: 1 }),
-    { id: 'c1', name: 'Spending by type', tags: ['Food', 'Car'] });
+    { id: 'c1', name: 'Spending by type', tags: ['Food', 'Car'], rest: 'other' });
   assert.throws(() => chartDetails({ id: 'c1', name: ' ', tags: ['Food'] }), /Name the chart/);
   assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: [] }), /at least one tag/);
+  assert.deepEqual(chartDetails({ id: 'c1', name: 'A', tags: [], rest: 'tags' }).tags, []);
   assert.equal(chartDetails({ id: 'c1', name: 'A', tags: 'abcdefghijklmnopqrst'.split('') }).tags.length, 20);
 
   let ledger = saveChart(saveChart(emptyLedger(), { id: 'a', name: 'A', tags: ['Food'] }), { id: 'b', name: 'B', tags: ['Car'] });
 
   ledger = saveChart(ledger, { id: 'a', name: 'A2', tags: ['Rent'] });
-  assert.deepEqual(ledger.charts.map(chart => chart.name), ['A2', 'B']);
-  assert.deepEqual(deleteChart(ledger, 'a').charts.map(chart => chart.id), ['b']);
+  assert.deepEqual(ledger.charts.map(chart => chart.name), ['All tags', 'A2', 'B']);
+  assert.deepEqual(deleteChart(ledger, 'a').charts.map(chart => chart.id), ['all-tags', 'b']);
   assert.throws(() => deleteChart(ledger, 'gone'), /already deleted/);
 });
 
-test('ledgers and backups from before charts get none, and backups carry charts', () => {
+test('ledgers and backups from before charts get All tags or none, and backups carry charts', () => {
   const { charts, ...stored } = emptyLedger();
 
-  assert.deepEqual(upgradeLedger(stored).charts, []);
+  assert.deepEqual(upgradeLedger(stored).charts, emptyLedger().charts);
 
   const source = saveChart(emptyLedger(), { id: 'spend', name: 'Spending', tags: ['Food', 'Car'] });
   const text = exportBackup(source);
 
-  assert.equal(JSON.parse(text).version, 7);
+  assert.equal(JSON.parse(text).version, 8);
   assert.deepEqual(parseBackup(text).charts, source.charts);
 
   const v6 = JSON.parse(text);
@@ -112,6 +132,6 @@ test('ledgers and backups from before charts get none, and backups carry charts'
   const local = saveChart(emptyLedger(), { id: 'spend', name: 'Mine', tags: ['Rent'] });
   const merged = mergeBackup(local, parseBackup(exportBackup(saveChart(source, { id: 'who', name: 'Who', tags: ['Chinnu'] }))));
 
-  assert.deepEqual(merged.charts.map(chart => chart.name), ['Mine', 'Who']);
+  assert.deepEqual(merged.charts.map(chart => chart.name), ['All tags', 'Mine', 'Who']);
   assert.equal(importCounts(local, merged).charts, 1);
 });

@@ -24,7 +24,7 @@ Screenshots use demo data.
 - **One-tap Mark paid / Mark received**, with Undo and Change amount in the confirmation. Skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Patel) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
-- **Charts**: switch between Month and Year, step with the arrows or jump to any period from the list, and see what you received, spent and have left, with a donut and a row per tag. All tags shows every tag, each expense counted toward its first tag, with untagged spending on its own row. Your own charts take any number of tags in order: an expense counts once, toward the first of the chart's tags it carries, and everything else is Other, so the rows always add up to what you spent. The first eight tags use fixed colors; later ones get generated colors that stay clear of them.
+- **Charts**: switch between Month and Year, step with the arrows or jump to any period from the list, and see what you received, spent and have left, with a donut and a row per tag. Every ledger starts with an All tags chart, where each expense counts toward its first tag and untagged spending has its own row. Make your own charts from any number of tags in order: an expense counts once, toward the first of the chart's tags it carries, whatever order you tagged it in. Spending outside those tags is one Other row, or, with Show every other tag too, each tag gets its own row, so you can put a tag first in All tags to fix double-tagged entries. Edit or delete any chart, All tags included, and add All tags back from New chart. The first eight tags use fixed colors; later ones get generated colors that stay clear of them.
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backup reminder** on Home when you haven't exported for two weeks.
 - **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
@@ -45,7 +45,7 @@ The Home Screen app keeps its own storage, separate from browser tabs. Import an
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
 - **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail.
 - **Import JSON** checks the whole file before saving anything, adds its records and keeps your local copy when IDs match. Importing an older backup brings back records deleted since. An empty ledger takes the backup's currency and opening balance.
-- Backups are format 7 and include your charts. App versions before 0.29.0 can't read them. Older backups still import, with their categories turned into tags.
+- Backups are format 8 and include your charts. App versions before 0.35.1 can't read them. Older backups still import, with their categories turned into tags.
 - Export before clearing site data or switching browsers or devices.
 
 ## Development

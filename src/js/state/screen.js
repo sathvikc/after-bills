@@ -146,9 +146,6 @@ function donutGradient(rows, total) {
   return `conic-gradient(${stops.join(', ')})`;
 }
 
-/** The built-in chart of every tag. Saved charts have UUIDs, so this ID never clashes. */
-export const ALL_TAGS = 'all';
-
 /** Units the period switch offers, in order. Quarter and half-year slot in here once dates.js knows them. */
 const periodUnits = [{ value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }];
 
@@ -172,12 +169,14 @@ function chartsScreen() {
   // The jump list runs from now back to the first posted entry, and always holds the period on screen.
   const first = view.history.reduce((date, entry) => entry.settledOn && entry.settledOn < date ? entry.settledOn : date, start < today ? start : today);
   const earliest = periodStart(unit, first);
-  const chart = charts.find(item => item.id === ui.chartId);
+  const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
   const { currency } = ledger.settings;
-  const breakdown = spendingBreakdown(view.history, chart?.tags ?? null, { from: start, to: periodEnd(unit, start) });
+  const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) });
+  const everyTag = chart?.rest === 'tags';
   const net = breakdown.received - breakdown.spent;
-  // A tag keeps its color whatever the period: its place in the chart, or in the ledger's tag list for All tags.
-  const slots = new Map((chart?.tags ?? ledgerTags(ledger)).map((tag, index) => [tagKey(tag), index]));
+  // A tag keeps its color whatever the period: its place in the chart, then its place in the ledger's tag list.
+  const listed = chart?.tags ?? [];
+  const slots = new Map([...listed, ...(everyTag ? ledgerTags(ledger) : [])].map(tagKey).filter((key, index, keys) => keys.indexOf(key) === index).map((key, index) => [key, index]));
   const periods = [];
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
@@ -185,16 +184,17 @@ function chartsScreen() {
   const rows = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.other > 0 ? [{ key: 'other', label: chart ? 'Other' : 'Untagged', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+    ...(breakdown.other > 0 ? [{ key: 'other', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
   ].map(row => ({
     ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, breakdown.spent),
     width: `${(row.amount / largestAmount(breakdown) * 100).toFixed(2)}%`
   }));
 
   batch(() => {
-    ui.chartChoices = [{ id: ALL_TAGS, name: 'All tags' }, ...charts].map(item => ({ value: item.id, label: item.name, selected: item.id === (chart?.id ?? ALL_TAGS) }));
-    ui.singleChart = !charts.length;
-    ui.chartBuiltIn = !chart;
+    ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
+    ui.hasCharts = charts.length > 0;
+    ui.noCharts = !charts.length;
+    ui.singleChart = charts.length < 2;
     ui.chartUnitChoices = periodUnits.map(choice => ({ ...choice, selected: choice.value === unit }));
     ui.chartPeriodOptions = periods;
     ui.chartPeriodLabel = periodLabel(unit, start);

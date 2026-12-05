@@ -3,7 +3,7 @@ import { daysBetween, isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 7;
+const VERSION = 8;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -77,7 +77,8 @@ export function exportBackup(ledger) {
 
 /**
  * Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them.
- * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts.
+ * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts,
+ * and version 8 says what each chart does with spending outside its tags (older charts sum it into Other).
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -147,7 +148,7 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   const ledger = backup.ledger;
 
   requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
