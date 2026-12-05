@@ -2,7 +2,7 @@ import { state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { formatMoney } from '../domain/money.js';
 import { data, ui } from '../state/store.js';
-import { emptyState, icon, node, pendingRows, recordRows, scheduleRows, segmentedChoice } from './components.js';
+import { closeOnBackdrop, emptyState, icon, node, pendingRows, recordRows, scheduleRows, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
@@ -133,10 +133,7 @@ export function createLedgerView(editor, selectFilter, notify) {
     }
   });
 
-  // Tapping the backdrop closes the sheet, like other bottom sheets.
-  sheet.dialog.addEventListener('click', event => {
-    if (event.target === sheet.dialog) sheet.dialog.close();
-  });
+  closeOnBackdrop(sheet.dialog);
 
   sheet.dialog.addEventListener('close', () => filterButton.focus());
   results.addEventListener('focusin', () => { focusedResults = true; });

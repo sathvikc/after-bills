@@ -6,7 +6,7 @@ import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
-import { emptyState, icon, node } from './components.js';
+import { closeOnBackdrop, emptyState, icon, node } from './components.js';
 import { bindView } from './views.js';
 
 /** Step the chosen period back or forward by one. */
@@ -90,6 +90,7 @@ function chartSheet(notify) {
 
   const group = createCleanupGroup();
 
+  closeOnBackdrop(dialog, () => !draft.busy);
   group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
 
   group.add(effect(() => {

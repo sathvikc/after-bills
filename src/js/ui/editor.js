@@ -5,7 +5,7 @@ import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
-import { bankAmount, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), on('click', 'keydown')
@@ -174,6 +174,7 @@ export function createEditor(notify) {
   dialog.addEventListener('cancel', event => {
     if (sheet.busy) event.preventDefault();
   });
+  closeOnBackdrop(dialog, () => !sheet.busy);
 
   /** Bind freshly built fields to the sheet, releasing the previous sheet's bindings first. */
   function bindFields() {

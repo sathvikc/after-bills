@@ -167,6 +167,23 @@ export function segmentedChoice(name, label, choices, selected, { bind } = {}) {
 }
 
 /**
+ * Close a modal sheet when the backdrop is tapped. The press must start and end on the backdrop, so
+ * selecting text in a field and releasing outside the sheet does not close it.
+ * @param {HTMLDialogElement} dialog
+ * @param {() => boolean} [canClose] Return false to keep the sheet open, e.g. while it saves.
+ */
+export function closeOnBackdrop(dialog, canClose = () => true) {
+  let pressed = false;
+
+  dialog.addEventListener('pointerdown', event => { pressed = event.target === dialog; });
+  dialog.addEventListener('click', event => {
+    if (pressed && event.target === dialog && canClose()) dialog.close();
+
+    pressed = false;
+  });
+}
+
+/**
  * A labelled form control with an optional hint.
  * @param {string} label
  * @param {HTMLElement} control
