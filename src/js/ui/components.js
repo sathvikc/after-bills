@@ -1,4 +1,5 @@
 import { backupFileName } from '../domain/backup.js';
+import { daysBetween } from '../domain/dates.js';
 import { formatMoney, typedMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencies, tagKey } from '../domain/records.js';
@@ -290,8 +291,25 @@ export function recordRows(editor) {
   };
 }
 
+/** "-$15.49" for money out, "+$4,125.00" for money in. */
+const signedMoney = record => `${record.kind === 'income' ? '+' : '-'}${formatMoney(record.amount, currency())}`;
+
+/** The Activity row shape: one button holding the icon, title, tags line, and amount over a date. */
+function entryButton(handler) {
+  const parts = labelParts();
+  const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
+  const amount = node('strong', { className: 'item-amount' });
+  const date = node('span', { className: 'muted item-date' });
+  const edit = button('', handler, { className: 'entry-control' });
+
+  edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
+
+  return { ...parts, tile, amount, date, edit };
+}
+
 /**
- * Repeat options for unpaid entries with Mark paid or received, Edit and, for recurring ones, Skip.
+ * Repeat options for unpaid entries: an Activity-style row that opens the entry (Skip date lives in its sheet),
+ * and a round check that marks it paid or received in one tap.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function pendingRows(editor) {
@@ -299,99 +317,75 @@ export function pendingRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const parts = labelParts();
-      const tile = node('span', { className: 'tile round item-icon', 'aria-hidden': 'true' });
-      const amount = node('strong', { className: 'item-amount' });
-      const settle = button('', event => editor.settle(element.row.record, event.currentTarget), { className: 'secondary small' });
-      const edit = button('Edit', () => editor.editEntry(element.row.record), { className: 'ghost small' });
-      const skip = button('Skip', () => editor.skip(element.row.record), { className: 'ghost small' });
+      const parts = entryButton(() => editor.editEntry(element.row.record));
+      const settle = node('button', { type: 'button', className: 'button settle-check' }, icon('check'));
 
-      element.className = 'item-row pending-row';
-      element.append(tile, parts.label, amount, node('div', { className: 'row-actions' }, settle, edit, skip));
-      element.parts = { ...parts, tile, amount, settle, edit, skip };
+      settle.addEventListener('click', event => editor.settle(element.row.record, event.currentTarget));
+      element.className = 'record-row pending-row';
+      element.append(parts.edit, settle);
+      element.parts = { ...parts, settle };
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, badge, tile, amount, settle, edit, skip } = element.parts;
+      const { name, detail, tile, amount, date, edit, settle } = element.parts;
       const income = record.kind === 'income';
       const today = ui.today;
       const title = entryName(record);
+      const late = daysBetween(record.date, today);
+      const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
+      const text = tagDetail(record);
 
       element.row = row;
       recordTile(tile, record);
       name.textContent = title;
-      detail.textContent = [tagDetail(record), dateLabel(record.date, today), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
-      badge.className = 'badge overdue';
-      badge.textContent = 'Overdue';
-      badge.hidden = record.date >= today;
-      amount.textContent = formatMoney(record.amount, currency());
+      detail.textContent = text;
+      detail.hidden = !text;
+      amount.textContent = signedMoney(record);
       amount.classList.toggle('positive', income);
-      settle.textContent = income ? 'Mark received' : 'Mark paid';
-      settle.setAttribute('aria-label', `${settle.textContent} for ${title}`);
-      edit.setAttribute('aria-label', `Edit ${title}`);
-      skip.hidden = !record.seriesId;
-      skip.setAttribute('aria-label', `Skip ${title} on ${dateLabel(record.date, today)}`);
+      date.textContent = when;
+      date.classList.toggle('late', late > 0);
+      edit.setAttribute('aria-label', `${title}, ${formatMoney(record.amount, currency())}, ${late > 0 ? when : `due ${when}`}${text ? `, ${text}` : ''}. Edit`);
+      settle.setAttribute('aria-label', `${income ? 'Mark received' : 'Mark paid'}: ${title}`);
+      settle.classList.toggle('income', income);
     }
   };
 }
 
 /**
- * Repeat options for recurring schedules with Pause or Resume and Edit.
+ * Repeat options for recurring schedules: an Activity-style row with how often and the tags, the amount and the
+ * next date. It opens the schedule sheet, where it can also be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
- * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
-export function scheduleRows(editor, notify) {
+export function scheduleRows(editor) {
   return {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const parts = labelParts();
-      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
-      const amount = node('strong', { className: 'item-amount' });
+      const parts = entryButton(() => editor.editSchedule(element.row.record));
 
-      const pause = button('', async () => {
-        const schedule = element.row.record;
-
-        pause.disabled = true;
-
-        try {
-          await actions.changeSchedule({ ...schedule, currency: currency(), expectedVersion: schedule.version, paused: !schedule.paused });
-          notify(schedule.paused ? 'Schedule resumed.' : 'Schedule paused.');
-        } catch (failure) {
-          notify(failure.message, { error: true });
-        } finally {
-          pause.disabled = false;
-        }
-      }, { className: 'secondary small' });
-
-      const edit = button('Edit', () => editor.editSchedule(element.row.record), { className: 'ghost small' });
-
-      element.className = 'item-row schedule-row';
-      element.append(tile, parts.label, amount, node('div', { className: 'row-actions' }, pause, edit));
-      element.parts = { ...parts, tile, amount, pause, edit };
+      element.className = 'record-row schedule-row';
+      element.append(parts.edit);
+      element.parts = parts;
     },
     update(row, element) {
       const schedule = row.record;
-      const { name, detail, badge, tile, amount, pause, edit } = element.parts;
+      const { name, detail, tile, amount, date, edit } = element.parts;
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
-      const status = ended ? 'Ended' : schedule.paused ? 'Paused' : 'Active';
       const title = entryName(schedule);
       const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
-      const dates = schedule.endsOn ? `Through ${dateLabel(schedule.endsOn, today)}` : `From ${dateLabel(schedule.anchor, today)}`;
+      const text = [frequency, tagDetail(schedule)].filter(Boolean).join(' · ');
+      const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
 
       element.row = row;
+      element.classList.toggle('stopped', ended || schedule.paused);
       recordTile(tile, schedule);
       name.textContent = title;
-      detail.textContent = [frequency, tagDetail(schedule), dates].filter(Boolean).join(' · ');
-      badge.hidden = false;
-      badge.textContent = status;
-      badge.className = `badge${status === 'Active' ? ' active' : ''}`;
-      amount.textContent = formatMoney(schedule.amount, currency());
-      pause.hidden = ended;
-      pause.textContent = schedule.paused ? 'Resume' : 'Pause';
-      pause.setAttribute('aria-label', `${pause.textContent} schedule for ${title}`);
-      edit.setAttribute('aria-label', `Edit schedule for ${title}`);
+      detail.textContent = text;
+      amount.textContent = signedMoney(schedule);
+      amount.classList.toggle('positive', schedule.kind === 'income');
+      date.textContent = when;
+      edit.setAttribute('aria-label', `${title}, ${formatMoney(schedule.amount, currency())}, ${text}${when ? `, ${when}` : ''}. Edit schedule`);
     }
   };
 }

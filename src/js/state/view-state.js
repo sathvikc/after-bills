@@ -141,13 +141,33 @@ const rows = new WeakMap();
  * One stable row object per record, list and day, so a keyed list skips rows that did not change
  * and still redraws date labels and overdue badges when the day turns.
  */
-function row(prefix, record, today) {
+function row(prefix, record, today, next = '') {
   let byPrefix = rows.get(record);
 
   if (!byPrefix) rows.set(record, byPrefix = {});
-  if (byPrefix[prefix]?.today !== today) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today };
+  if (byPrefix[prefix]?.today !== today || byPrefix[prefix].next !== next) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today, next };
 
   return byPrefix[prefix];
+}
+
+const perYear = { weekly: 52n, biweekly: 26n, monthly: 12n };
+
+/**
+ * What a schedule costs a month on average: weekly and every-2-weeks amounts spread over the year.
+ * @param {{amount: bigint|number, frequency: string}} schedule
+ * @returns {bigint}
+ */
+export function monthlyCost({ amount, frequency }) {
+  return BigInt(amount) * perYear[frequency] / 12n;
+}
+
+/** Spent and received totals of a group's records, optionally through a per-record amount. */
+function totals(records, amount = record => BigInt(record.amount)) {
+  return records.reduce((sum, record) => {
+    sum[record.kind === 'income' ? 'received' : 'spent'] += amount(record);
+
+    return sum;
+  }, { spent: 0n, received: 0n });
 }
 
 const emptyStates = {
@@ -163,24 +183,45 @@ const emptyStates = {
  * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
- * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
- *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
+ * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string, payday?: string|null}} options
+ *   `period` is "YYYY" or "YYYY-MM" to keep one year or month. `payday` is the next payday; Upcoming splits there.
  */
-export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '' }) {
+export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '', payday = null }) {
   let groups;
 
   if (filter === 'upcoming') {
     const items = searchRecords(withTags(nextPerSchedule(view.pending.filter(entry => entry.date.startsWith(period)), today), tags), search);
 
+    // Before payday is what Home reserves from the balance; Later is everything after it.
+    const ahead = items.filter(entry => entry.date >= today);
+    const group = (key, title, entries) => ({ key, type: 'pending', title, ...totals(entries), rows: entries.map(entry => row('u', entry, today)) });
+
     groups = [
-      { key: 'h:overdue', type: 'pending', title: 'Overdue', rows: items.filter(entry => entry.date < today).map(entry => row('u', entry, today)) },
-      { key: 'h:scheduled', type: 'pending', title: 'Scheduled', rows: items.filter(entry => entry.date >= today).map(entry => row('u', entry, today)) }
+      group('h:overdue', 'Overdue', items.filter(entry => entry.date < today)),
+      ...(payday
+        ? [group('h:payday', `Before payday · ${dateLabel(payday, today)}`, ahead.filter(entry => entry.date < payday)), group('h:later', 'Later', ahead.filter(entry => entry.date >= payday))]
+        : [group('h:scheduled', 'Scheduled', ahead)])
     ];
   } else if (filter === 'recurring') {
-    const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) =>
-      Number(a.paused) - Number(b.paused) || entryName(a).localeCompare(entryName(b)));
+    const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));
+    // The next unpaid date of each schedule, overdue ones included.
+    const next = new Map();
 
-    groups = [{ key: 'h:recurring', type: 'schedule', title: '', rows: schedules.map(schedule => row('s', schedule, today)) }];
+    for (const entry of view.pending) {
+      if (entry.seriesId && !(next.get(entry.seriesId) <= entry.date)) next.set(entry.seriesId, entry.date);
+    }
+
+    const running = schedules.filter(schedule => !schedule.paused && !(schedule.endsOn && schedule.endsOn < today));
+    const group = (key, title, items, perMonth) => ({
+      key, type: 'schedule', title, perMonth, ...(perMonth ? totals(items, monthlyCost) : {}),
+      rows: items.map(schedule => row('s', schedule, today, next.get(schedule.id) ?? ''))
+    });
+
+    groups = [
+      group('h:bills', 'Bills', running.filter(schedule => schedule.kind === 'expense'), true),
+      group('h:income', 'Income', running.filter(schedule => schedule.kind === 'income'), true),
+      group('h:stopped', 'Paused or ended', schedules.filter(schedule => !running.includes(schedule)), false)
+    ];
   } else {
     const history = view.history.filter(entry => entry.settledOn.startsWith(period) && (kind === 'all' || entry.kind === kind));
     const entries = searchRecords(withTags(history, tags), search);

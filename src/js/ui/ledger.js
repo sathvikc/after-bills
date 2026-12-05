@@ -44,7 +44,7 @@ function filterSheet() {
 }
 
 function groupList(editor, notify) {
-  const rows = { record: () => recordRows(editor), pending: () => pendingRows(editor), schedule: () => scheduleRows(editor, notify) };
+  const rows = { record: () => recordRows(editor), pending: () => pendingRows(editor), schedule: () => scheduleRows(editor) };
 
   return {
     key: group => group.key,
@@ -56,7 +56,7 @@ function groupList(editor, notify) {
       const totals = node('span', { className: 'month-totals' }, spent, received);
       const list = node('ul', { className: 'item-list' });
 
-      element.heading = node('h2', { className: group.type === 'record' ? 'month-heading' : '' }, title, totals);
+      element.heading = node('h2', { className: 'month-heading' }, title, totals);
       element.className = 'ledger-group';
       element.append(element.heading, list);
       element.parts = { title, spent, received };
@@ -73,8 +73,11 @@ function groupList(editor, notify) {
       // Signed figures read as "-$1,817.40" and "+$8,250.00"; the hidden words say which is which.
       spent.hidden = !group.spent;
       received.hidden = !group.received;
-      spent.replaceChildren(`-${formatMoney(group.spent ?? 0n, currency)}`, node('span', { className: 'visually-hidden', text: ' spent' }));
-      received.replaceChildren(`+${formatMoney(group.received ?? 0n, currency)}`, node('span', { className: 'visually-hidden', text: ' received' }));
+      // Recurring totals are a month's worth: "-$2,280.00/mo".
+      const per = group.perMonth ? '/mo' : '';
+
+      spent.replaceChildren(`-${formatMoney(group.spent ?? 0n, currency)}${per}`, node('span', { className: 'visually-hidden', text: group.perMonth ? ' a month in bills' : ' spent' }));
+      received.replaceChildren(`+${formatMoney(group.received ?? 0n, currency)}${per}`, node('span', { className: 'visually-hidden', text: group.perMonth ? ' a month in income' : ' received' }));
 
       element.rows.rows = group.rows;
     }

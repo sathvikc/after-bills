@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, monthlyCost } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -81,3 +81,28 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
   assert.equal(tagsLabel([]), 'All tags');
 });
 
+
+test('Upcoming splits at payday and Recurring groups bills, income and stopped schedules with monthly totals', () => {
+  const pending = (id, kind, amount, date, seriesId = null) => ({ id, kind, amount, date, seriesId, description: id, tags: [] });
+  const view = { history: [], pending: [pending('late', 'expense', 500, '2026-12-01'), pending('emi', 'expense', 38900, '2026-12-10', 's-emi'), pending('pay', 'income', 412500, '2026-12-15', 's-pay'), pending('emi-2', 'expense', 38900, '2027-01-10', 's-emi')] };
+  const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+  const titles = listing => listing.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => row.record.id)]);
+
+  assert.deepEqual(titles(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming', payday: '2026-12-15' })), [
+    ['Overdue', 500n, 0n, ['late']],
+    [`Before payday · ${dateLabel('2026-12-15', '2026-12-04')}`, 38900n, 0n, ['emi']],
+    ['Later', 0n, 412500n, ['pay']]
+  ]);
+
+  const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
+  const ledger = { schedules: [schedule('s-emi', 'expense', 38900, 'monthly'), schedule('s-gym', 'expense', 1000, 'weekly'), schedule('s-pay', 'income', 412500, 'biweekly'), schedule('s-old', 'expense', 999, 'monthly', { endsOn: '2026-11-01' }), schedule('s-tv', 'expense', 1549, 'monthly', { paused: true })] };
+  const recurring = ledgerListing(ledger, view, { ...options, filter: 'recurring' });
+
+  // Weekly 10.00 is 43.33 a month; every 2 weeks 4,125.00 is 8,937.50.
+  assert.deepEqual(recurring.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => [row.record.id, row.next])]), [
+    ['Bills', 38900n + 4333n, 0n, [['s-emi', '2026-12-10'], ['s-gym', '']]],
+    ['Income', 0n, 893750n, [['s-pay', '2026-12-15']]],
+    ['Paused or ended', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
+  ]);
+  assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
+});

@@ -214,14 +214,23 @@
 .empty-icon { margin-bottom: .3rem; }
 
 .item-list { list-style: none; padding: 0; }
-.item-row, .button.entry-control {
+.button.entry-control {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: .7rem;
   padding: .65rem 1.1rem;
 }
-.item-row + .item-row, .record-row + .record-row { border-top: 1px solid var(--line-soft); }
+.record-row + .record-row { border-top: 1px solid var(--line-soft); }
+/* Unpaid rows: the Activity row plus a round check that marks it paid in one tap. */
+.pending-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.pending-row .button.entry-control { padding-right: .55rem; }
+.button.settle-check { width: 2.5rem; min-height: 2.5rem; margin-right: 1.1rem; padding: 0; border: 1.5px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); }
+.button.settle-check:hover:not(:disabled) { border-color: var(--accent); background: var(--subtle); color: var(--ink); }
+.button.settle-check .icon { width: 1.05rem; height: 1.05rem; }
+.item-date.late { color: var(--danger); font-weight: 650; }
+/* Paused or ended schedules recede. */
+.schedule-row.stopped .entry-control { opacity: .62; }
 .button.entry-control {
   width: 100%;
   min-height: 62px;
@@ -244,7 +253,6 @@
 .item-label strong { display: block; font-size: .94rem; overflow-wrap: anywhere; }
 .item-detail { display: block; margin-top: .22rem; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
 .item-amount { font-size: .93rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.row-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .18rem; }
 .badge {
   display: inline-block;
   margin-top: .28rem;
@@ -255,7 +263,6 @@
   font-size: .69rem;
   font-weight: 675;
 }
-.badge.active { background: var(--income); color: var(--income-ink); }
 .badge.overdue { background: var(--danger-bg); color: var(--danger); }
 .notice {
   display: flex;
@@ -289,10 +296,10 @@
   .setup-step { padding: .75rem; }
   .ledger-tools { padding: .75rem; }
   .ledger-group > h2 { padding-inline: .75rem; }
-  .item-row, .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
-  .item-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .item-row .row-actions { grid-column: 2 / -1; }
-  .item-row .tile, .entry-control .tile { width: 2.1rem; height: 2.1rem; }
+  .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
+  .pending-row .button.entry-control { padding-right: .45rem; }
+  .button.settle-check { margin-right: .75rem; }
+  .entry-control .tile { width: 2.1rem; height: 2.1rem; }
   .empty-state { padding-top: 1.2rem; padding-bottom: 1.3rem; }
 }
 

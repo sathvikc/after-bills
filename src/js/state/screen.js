@@ -95,7 +95,7 @@ function ledgerScreen() {
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, payday: view.hasPayday ? view.through : null });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
