@@ -1,0 +1,51 @@
+# Tags and charts: rules and limitations
+
+How After Bills turns tags into chart rows, and what it deliberately does not do. The code lives in `src/js/domain/charts.js` (counting), `src/js/state/screen.js` (rows and colors) and `src/js/ui/charts.js` (editor and links to the Ledger).
+
+## Tags
+
+- An entry has up to 10 tags of up to 24 characters each. Tags replace categories: use them for the kind of spending (Groceries), the place (Costco) or anything else you want to total.
+- Matching ignores case and a leading `#`: `#groceries` and `Groceries` are the same tag.
+- The order you type an entry's tags in never decides where it counts on a chart. Only the chart's own order does.
+- Entry rows show every tag. The one exception is an entry with no description: it is named after its first tag, so that tag is not repeated under the name.
+
+## What a chart counts
+
+- Only posted expenses, by the date they were paid, inside the month or calendar year on screen. Upcoming bills and income are not charted; the summary above the donut shows received, spent and left for the same period.
+- Every expense counts once, in full, toward exactly one row. Amounts are never split between tags, so the rows add up to what you spent.
+- The row is the expense's tag that sits highest in the chart's order. Example: with `#Groceries` above `#Whole Foods`, an entry tagged "Whole Foods, Groceries" counts toward Groceries.
+- Tags used only on income (Salary, Bonus) are not offered in charts, since they can never hold an amount.
+
+## The three kinds of chart
+
+| Show | Rows | Shares are of |
+|---|---|---|
+| Every tag | One per tag, in the chart's order, plus Untagged | Everything spent |
+| Picked tags + Other | One per picked tag, plus Other for everything else | Everything spent |
+| Only picked tags | One per picked tag; everything else is left out | The picked tags' own total. The centre says what share of all spending that is, e.g. "5% of $2,247.94 spent" |
+
+## All tags
+
+- Every ledger starts with All tags (Every tag). It can be edited but not deleted.
+- Until you first save it, its order is your usual order: of two tags, the one you type first more often on expenses carrying both goes higher. Expenses with only one of the two say nothing about that pair. Pairs that never meet, or tie, fall back to how many expenses use each tag. If your habits loop (A before B, B before C, C before A), one pair has to break.
+- The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add entries. Tags you create later join at the end, in your usual order.
+- ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Untagged when they carry nothing else. Hidden tags are listed under the order with a tap to show them again.
+
+## Charts and the Ledger
+
+- Tapping a row opens the Ledger's expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
+- The Ledger button opens the whole chart: an Only picked tags chart ticks all its tags; the other kinds show every expense of the period.
+
+## Limitations
+
+- Other is not tappable: no tag filter can express "none of these tags".
+- An expense whose only tags are hidden counts in the Untagged row, but the Ledger's Untagged filter does not list it, because it still has tags.
+- Colors follow the chart's order: the first eight positions use the fixed palette, later ones get generated colors kept far from those. Reordering tags changes their colors.
+- A chart stores tag names. There is no tag rename, so retagging entries under a new name leaves the old name in saved charts until you edit them.
+- Periods are month or calendar year only. The period helpers (`PERIOD_MONTHS` in `src/js/domain/dates.js`) are built so quarter or half year can be added later.
+- Backups are format 8. Hidden tags are saved with the chart; an older app version that imports the backup ignores them and shows those tags again.
+
+## Ideas not built
+
+- One Charts and Ledger page with a chart/table toggle, and saved one-tap filters.
+- A per-chart trend across months, and "+$x vs last month" per row.
