@@ -27,8 +27,11 @@ export function chartDetails(value) {
   const rest = value.rest === 'tags' || value.rest === 'hide' ? value.rest : 'other';
 
   requireValid(tags.length > 0 || rest === 'tags', 'Pick at least one tag, or show every tag.');
+  // A chart showing every tag can hide some: they get no row, and their expenses count toward their next tag.
+  const listed = new Set(tags.map(tagKey));
+  const hidden = rest === 'tags' ? normalizeTags(value.hidden ?? [], { limit: Infinity }).filter(tag => !listed.has(tagKey(tag))) : [];
 
-  return { id: value.id, name, tags, rest };
+  return hidden.length ? { id: value.id, name, tags, rest, hidden } : { id: value.id, name, tags, rest };
 }
 
 /**
@@ -121,17 +124,17 @@ export function usualTagOrder(ledger) {
 
 /**
  * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the ledger's tags in
- * the order given (usualTagOrder). The chart editor shows exactly this order.
- * @param {{tags: string[], rest: string}} chart
+ * the order given (usualTagOrder), leaving out hidden tags. The chart editor shows exactly this order.
+ * @param {{tags: string[], rest: string, hidden?: string[]}} chart
  * @param {string[]} allTags Every tag in the ledger, in usualTagOrder.
  * @returns {string[]}
  */
-export function chartOrder({ tags, rest }, allTags) {
+export function chartOrder({ tags, rest, hidden = [] }, allTags) {
   if (rest !== 'tags') return [...tags];
 
-  const listed = new Set(tags.map(tagKey));
+  const skipped = new Set([...tags, ...hidden].map(tagKey));
 
-  return [...tags, ...allTags.filter(tag => !listed.has(tagKey(tag)))];
+  return [...tags, ...allTags.filter(tag => !skipped.has(tagKey(tag)))];
 }
 
 /**
@@ -143,8 +146,9 @@ export function chartOrder({ tags, rest }, allTags) {
  */
 export function chartCounter(chart, allTags = []) {
   const rank = new Map(chartOrder(chart, allTags).map((tag, index) => [tagKey(tag), index]));
-  // A tag missing from allTags still gets a row on an every-tag chart, after all the known ones.
-  const place = tag => rank.get(tagKey(tag)) ?? (chart.rest === 'tags' ? rank.size : undefined);
+  const hidden = new Set((chart.hidden ?? []).map(tagKey));
+  // A tag missing from allTags still gets a row on an every-tag chart, after all the known ones, unless it is hidden.
+  const place = tag => rank.get(tagKey(tag)) ?? (chart.rest === 'tags' && !hidden.has(tagKey(tag)) ? rank.size : undefined);
 
   return entry => (entry.tags ?? []).filter(tag => place(tag) !== undefined).sort((a, b) => place(a) - place(b))[0];
 }

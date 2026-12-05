@@ -131,7 +131,8 @@ test('names fall back to the first tag, details skip it, and the tag filter keep
   assert.equal(entryName(plain), 'Groceries');
   assert.equal(tagDetail(plain), '#Patel');
   assert.equal(tagDetail({ ...plain, description: 'Weekly shop' }), '#Groceries · #Patel');
-  assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Patel');
+  // A description that matches a tag keeps the tag visible: Costco tagged #Costco still shows it.
+  assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Groceries · #Patel');
   assert.equal(entryName({ kind: 'income', description: '', tags: [] }), 'Income');
   const records = [plain, { kind: 'expense', description: 'Cash', tags: [] }, { description: 'Old' }, { kind: 'expense', description: 'Fuel', tags: ['Car'] }];
 

@@ -54,7 +54,7 @@ const restChoices = [
 /** The sheet that names a chart and orders its tags. Its draft lives in its own store until Save. */
 function chartSheet(notify) {
   const draft = state({
-    id: '', name: '', picked: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, noDelete: true, error: '', noError: true, busy: false,
+    id: '', name: '', picked: /** @type {string[]} */ ([]), hidden: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, noDelete: true, error: '', noError: true, busy: false,
     pickedRows: [], availableRows: [], pickHint: '', noPickHint: false, tagsLabel: '', tagsHint: ''
   });
 
@@ -105,7 +105,9 @@ function chartSheet(notify) {
     close: () => dialog.close(),
     save(event) {
       event.preventDefault();
-      const chart = { id: draft.id, name: draft.name, tags: draft.picked, rest: draft.rest };
+      const everyTag = draft.rest === 'tags';
+      // Showing every tag, the whole order on screen is saved, so it never shifts as you add entries.
+      const chart = { id: draft.id, name: draft.name, tags: everyTag ? draft.pickedRows.map(row => row.tag) : draft.picked, rest: draft.rest, hidden: everyTag ? draft.hidden : [] };
 
       run(async () => {
         await actions.saveChart(chart);
@@ -124,20 +126,17 @@ function chartSheet(notify) {
     const tags = data.ledger ? (draft.rest === 'tags' ? usualTagOrder(data.ledger) : ledgerTags(data.ledger)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
-    // Showing every tag, the list is the chart's whole counting order: tags you moved, then the rest in your usual order.
-    const order = chartOrder({ tags: draft.picked, rest: draft.rest }, tags);
+    // Showing every tag, the list is the chart's whole counting order: the saved order, then new tags in your usual order.
+    const order = chartOrder({ tags: draft.picked, rest: draft.rest, hidden: draft.hidden }, tags);
 
-    draft.pickedRows = order.map((tag, index) => ({
-      key: tagKey(tag), tag, index, first: index === 0, last: index === order.length - 1,
-      auto: index >= draft.picked.length, autoStart: everyTag && index === draft.picked.length && index > 0
-    }));
-    draft.availableRows = everyTag ? [] : tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
+    draft.pickedRows = order.map((tag, index) => ({ key: tagKey(tag), tag, index, first: index === 0, last: index === order.length - 1 }));
+    draft.availableRows = (everyTag ? draft.hidden : tags.filter(tag => !chosen.has(tagKey(tag)))).map(tag => ({ key: tagKey(tag), tag }));
     draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
     draft.tagsHint = everyTag
-      ? 'An expense with several tags counts toward the one highest here. Tags you have not moved follow the order you usually type them in.'
+      ? 'An expense with several tags counts toward the one highest here. ✕ hides a tag: its expenses count toward their next tag, or Untagged.'
       : 'An expense with several of these tags counts toward the one highest here.';
-    draft.pickHint = draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
-    draft.noPickHint = everyTag;
+    draft.pickHint = everyTag ? 'Hidden. Tap a tag to show it again:' : draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
+    draft.noPickHint = everyTag && !draft.hidden.length;
   }));
 
   // Editing the draft clears a stale error.
@@ -155,7 +154,7 @@ function chartSheet(notify) {
         const index = tags.indexOf(element.tag);
 
         [tags[index], tags[index + by]] = [tags[index + by], tags[index]];
-        draft.picked = tags.slice(0, Math.max(draft.picked.length, index + 1, index + by + 1));
+        draft.picked = tags;
       };
 
       const up = node('button', { type: 'button', className: 'button icon-button small', 'aria-label': 'Move up' }, icon('up'));
@@ -164,22 +163,23 @@ function chartSheet(notify) {
 
       up.addEventListener('click', () => move(-1));
       down.addEventListener('click', () => move(1));
-      remove.addEventListener('click', () => { draft.picked = draft.picked.filter(tag => tag !== element.tag); });
+      remove.addEventListener('click', () => {
+        if (draft.rest === 'tags') draft.hidden = [...draft.hidden, element.tag];
+
+        draft.picked = draft.picked.filter(tag => tag !== element.tag);
+      });
       element.append(node('span', { className: 'chart-swatch' }), node('span', { className: 'chart-picked-name' }), up, down, remove);
     },
     update(row, element) {
       const [up, down, remove] = element.querySelectorAll('button');
 
       element.tag = row.tag;
-      element.classList.toggle('auto-start', row.autoStart);
       element.querySelector('.chart-swatch').style.setProperty('--swatch', seriesColor(row.index));
-      // A tag you have not moved has nothing to remove; on an every-tag chart, removing returns a tag to your usual order.
-      remove.hidden = row.auto;
       element.querySelector('.chart-picked-name').textContent = `#${row.tag}`;
       up.disabled = row.first;
       down.disabled = row.last;
       for (const [button, verb] of [[up, 'up'], [down, 'down'], [remove, 'Remove']]) {
-        button.setAttribute('aria-label', verb === 'Remove' ? (draft.rest === 'tags' ? `Put #${row.tag} back in your usual order` : `Remove #${row.tag}`) : `Move #${row.tag} ${verb}`);
+        button.setAttribute('aria-label', verb === 'Remove' ? (draft.rest === 'tags' ? `Hide #${row.tag}` : `Remove #${row.tag}`) : `Move #${row.tag} ${verb}`);
       }
     }
   }));
@@ -190,7 +190,10 @@ function chartSheet(notify) {
     create(row, element) {
       element.type = 'button';
       element.className = 'button tag-suggestion';
-      element.addEventListener('click', () => { draft.picked = [...draft.picked, element.tag]; });
+      element.addEventListener('click', () => {
+        if (draft.rest === 'tags') draft.hidden = draft.hidden.filter(tag => tag !== element.tag);
+        else draft.picked = [...draft.picked, element.tag];
+      });
     },
     update(row, element) {
       element.tag = row.tag;
@@ -204,8 +207,8 @@ function chartSheet(notify) {
     /** @param {{id: string, name: string, tags: string[]}} [chart] */
     open(chart) {
       Object.assign(draft, chart
-        ? { id: chart.id, name: chart.name, picked: [...chart.tags], rest: chart.rest, title: 'Edit chart', isNew: false, noDelete: chart.id === ALL_TAGS_CHART.id }
-        : { id: crypto.randomUUID(), name: '', picked: [], rest: 'other', title: 'New chart', isNew: true, noDelete: true });
+        ? { id: chart.id, name: chart.name, picked: [...chart.tags], hidden: [...(chart.hidden ?? [])], rest: chart.rest, title: 'Edit chart', isNew: false, noDelete: chart.id === ALL_TAGS_CHART.id }
+        : { id: crypto.randomUUID(), name: '', picked: [], hidden: [], rest: 'other', title: 'New chart', isNew: true, noDelete: true });
       draft.error = '';
       dialog.showModal();
     }

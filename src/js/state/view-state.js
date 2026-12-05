@@ -60,14 +60,12 @@ export function entryName(entry) {
 }
 
 /**
- * Tags as "#Groceries · #Patel", leaving out a tag that already reads as the name.
+ * Tags as "#Groceries · #Patel". An entry with no description is named after its first tag, so that one is left out.
  * @param {{description: string, kind: string, tags?: string[]}} record
  * @returns {string}
  */
 export function tagDetail(record) {
-  const name = entryName(record).toLocaleLowerCase();
-
-  return (record.tags ?? []).filter(tag => tag.toLocaleLowerCase() !== name).map(tag => `#${tag}`).join(' · ');
+  return (record.tags ?? []).slice(record.description ? 0 : 1).map(tag => `#${tag}`).join(' · ');
 }
 
 /**

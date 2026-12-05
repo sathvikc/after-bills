@@ -206,3 +206,17 @@ test('a pair keeps its usual order even when the other tag beats more tags', () 
 
   assert.ok(order.indexOf('Whole Foods') < order.indexOf('Groceries'));
 });
+
+test('a hidden tag gets no row on an every-tag chart; its expenses count toward their next tag or Untagged', () => {
+  const chart = chartDetails({ id: 'all-tags', name: 'All tags', tags: ['Whole Foods', 'Groceries'], rest: 'tags', hidden: ['Whole Foods', 'Costco', 'Costco'] });
+
+  // A tag both listed and hidden stays listed; duplicates go.
+  assert.deepEqual(chart.hidden, ['Costco']);
+  assert.deepEqual(chartOrder(chart, ['Costco', 'Groceries', 'Household', 'Whole Foods']), ['Whole Foods', 'Groceries', 'Household']);
+
+  const count = chartCounter(chart, ['Costco', 'Groceries', 'Household']);
+
+  assert.equal(count({ tags: ['Costco', 'Groceries', 'Household'] }), 'Groceries');
+  assert.equal(count({ tags: ['Costco'] }), undefined);
+  assert.equal(chartDetails({ id: 'c', name: 'C', tags: ['Car'], rest: 'other', hidden: ['Costco'] }).hidden, undefined);
+});
