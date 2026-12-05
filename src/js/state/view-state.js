@@ -1,4 +1,3 @@
-import { tagKey } from '../domain/records.js';
 
 /**
  * Records whose text fields contain the query, ignoring case.
@@ -162,35 +161,14 @@ const emptyStates = {
 };
 
 /**
- * One chart row opened in the Ledger: the chart's counter (chartCounter) and the row's tag key ('' for the Other
- * or Untagged row). Its period is the Ledger's own year or month filter.
- * @typedef {{count: (entry: {tags?: string[]}) => string|undefined, key: string}} ChartFocus
- */
-
-/**
- * Whether a posted entry is one of the expenses a chart row counted, using the chart's own rule so the
- * Ledger total matches the row.
- * @param {{kind: string, tags?: string[]}} entry
- * @param {ChartFocus} focus
- * @returns {boolean}
- */
-export function countsToward(entry, { count, key }) {
-  if (entry.kind !== 'expense') return false;
-
-  const tag = count(entry);
-
-  return tag === undefined ? key === '' : tagKey(tag) === key;
-}
-
-/**
  * The ledger list as keyed groups of keyed rows, the result count and the empty state to show.
  * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
- * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string, focus?: ChartFocus|null}} options
- *   `period` is "YYYY" or "YYYY-MM" to keep one year or month. `focus` keeps the Activity expenses one chart row counted.
+ * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
+ *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
  */
-export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '', focus = null }) {
+export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '' }) {
   let groups;
 
   if (filter === 'upcoming') {
@@ -206,7 +184,7 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
 
     groups = [{ key: 'h:recurring', type: 'schedule', title: '', rows: schedules.map(schedule => row('s', schedule, today)) }];
   } else {
-    const history = view.history.filter(entry => entry.settledOn.startsWith(period) && (kind === 'all' || entry.kind === kind) && (!focus || countsToward(entry, focus)));
+    const history = view.history.filter(entry => entry.settledOn.startsWith(period) && (kind === 'all' || entry.kind === kind));
     const entries = searchRecords(withTags(history, tags), search);
 
     groups = groupByMonth(entries).map(({ month, spent, received, entries: items }) => ({
@@ -217,7 +195,7 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
 
   groups = groups.filter(group => group.rows.length);
   const count = groups.reduce((total, group) => total + group.rows.length, 0);
-  const filtered = Boolean(search.trim() || tags.length || focus || (period && filter !== 'recurring'));
+  const filtered = Boolean(search.trim() || tags.length || (period && filter !== 'recurring'));
 
   const empty = count ? null : filtered
     ? ['search', 'No matching entries', tags.length || period ? 'Try a different search or filter.' : 'Try a different search.']
@@ -229,13 +207,12 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
 /**
  * How many choices differ from Activity with everything, and a short summary of them. The type applies to Activity only.
  * The chosen tags count as one choice; past two, the summary names the first and how many more.
- * The year or month applies to Activity and Upcoming only. An opened chart row comes first.
- * @param {{filter: string, kind: string, tagLabels: string[], periodLabel?: string, focusLabel?: string}} options
+ * The year or month applies to Activity and Upcoming only.
+ * @param {{filter: string, kind: string, tagLabels: string[], periodLabel?: string}} options
  * @returns {{count: number, summary: string}}
  */
-export function filterSummary({ filter, kind, tagLabels, periodLabel = '', focusLabel = '' }) {
+export function filterSummary({ filter, kind, tagLabels, periodLabel = '' }) {
   const parts = [
-    filter === 'activity' ? focusLabel : '',
     filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
     filter === 'recurring' ? '' : periodLabel,

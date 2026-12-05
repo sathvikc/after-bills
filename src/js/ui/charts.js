@@ -10,16 +10,21 @@ import { closeOnBackdrop, emptyState, icon, node } from './components.js';
 import { bindView } from './views.js';
 
 /**
- * Open the Ledger on the expenses one chart row counted, with the other filters reset so the list adds up to the row.
- * @param {{focusKey: string, label: string}} row
+ * Open the Ledger's expenses for the chart's period with these tags ticked in the Tags filter; none means every expense.
+ * @param {string[]} tags Tag filter values (tag keys, or UNTAGGED).
  */
-function openRow(row) {
+function openInLedger(tags) {
   const [year, month] = ui.chartStart.split('-');
 
-  // The chart's period becomes the Ledger's own When filter, so the Filters sheet shows it.
-  Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', ledgerYear: year, ledgerMonth: ui.chartUnit === 'month' ? month : '' });
-  ui.chartFocus = { chartId: ui.chartShownId, key: row.focusKey, label: row.label };
+  Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', ledgerYear: year, ledgerMonth: ui.chartUnit === 'month' ? month : '' });
   location.hash = '#ledger';
+}
+
+/** The whole chart in the Ledger: a chart of only its picked tags ticks them all; the others cover every expense. */
+function openChart() {
+  const chart = data.ledger?.charts.find(item => item.id === ui.chartShownId);
+
+  openInLedger(chart?.rest === 'hide' ? chart.tags.map(tagKey) : []);
 }
 
 /** Step the chosen period back or forward by one. */
@@ -242,6 +247,7 @@ export function createChartsView(notify) {
       node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
         node('div', { className: 'chart-toolbar' }, node('div', { 'data-hidden': 'singleChart' }, choices),
           node('div', { className: 'chart-actions' },
+            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
             node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
             node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'newChart' }, icon('plus'), 'New'))),
         node('div', { 'data-hidden': 'noSpending' }, donut, rows),
@@ -265,6 +271,7 @@ export function createChartsView(notify) {
         notify(failure.message);
       }
     },
+    openChart,
     editChart() {
       const charts = data.ledger?.charts ?? [];
       const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
@@ -328,12 +335,16 @@ export function createChartsView(notify) {
         icon('chevron'),
         node('span', { className: 'chart-bar', 'aria-hidden': 'true' }, node('span')));
 
-      open.addEventListener('click', () => openRow(element.row));
+      open.addEventListener('click', () => openInLedger(element.row.filterTags));
       element.append(open);
     },
     update(row, element) {
       element.row = row;
-      element.querySelector('.chart-row').setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}. Show entries`);
+      const open = element.querySelector('.chart-row');
+
+      // Other has no tag to tick, so it is not a link.
+      open.disabled = !row.filterTags;
+      open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}${row.filterTags ? '. Show entries' : ''}`);
       element.style.setProperty('--swatch', row.color);
       element.querySelector('.chart-bar span').style.width = row.width;
       element.querySelector('.chart-row-name').textContent = row.label;

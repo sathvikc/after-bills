@@ -53,7 +53,10 @@
   cursor: pointer;
 }
 .chart-row > .icon { width: .9rem; height: .9rem; color: var(--muted); }
-.chart-row:hover .chart-row-name { text-decoration: underline; }
+.chart-row:enabled:hover .chart-row-name { text-decoration: underline; }
+/* Other is not a link: same look, no chevron or pointer. */
+.chart-row:disabled { cursor: default; opacity: 1; }
+.chart-row:disabled > .icon { visibility: hidden; }
 .chart-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: .4rem; }
 .chart-swatch { width: .8rem; height: .8rem; border-radius: .2rem; background: var(--swatch); }
 .chart-row-name { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }

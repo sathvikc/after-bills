@@ -25,12 +25,6 @@ function filterSheet() {
           node('h2', { id: 'filter-title', text: 'Filters' }),
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
         node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
-        // A chart row opened from Charts. It uses the chart's counting rule, so it is not one of the tag choices below.
-        node('div', { className: 'filter-group', hidden: true, 'data-hidden': 'noFocus' },
-          node('p', { className: 'filter-label', text: 'From chart' }),
-          node('p', { className: 'focus-filter' }, icon('charts'), node('span', { 'data-bind': 'focusLabel' }),
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFocus', 'aria-label': 'Remove chart filter' }, icon('close'), 'Remove')),
-          node('small', { className: 'muted', text: 'Only the expenses this chart row counted, each once.' })),
         node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
         node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'period-filter-label', 'data-hidden': 'periodHidden' },
           node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
@@ -137,9 +131,7 @@ export function createLedgerView(editor, selectFilter, notify) {
       ui.tags = [];
       ui.ledgerYear = '';
       ui.ledgerMonth = '';
-      ui.chartFocus = null;
-    },
-    clearFocus: () => { ui.chartFocus = null; }
+    }
   });
 
   closeOnBackdrop(sheet.dialog);
@@ -199,7 +191,6 @@ export function createLedgerView(editor, selectFilter, notify) {
   // The view lives in the address, so Back and the Home links land on it.
   group.add(watch(ui, 'filter', filter => selectFilter(filter), { immediate: false }));
   // The chart filter belongs to one visit; opening Ledger again starts unfiltered.
-  group.add(() => { ui.chartFocus = null; });
 
   return { layout, dispose: () => group.dispose() };
 }

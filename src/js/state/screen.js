@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartCounter, chartOrder, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
+import { chartOrder, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
 import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -95,12 +95,8 @@ function ledgerScreen() {
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
-  const opened = ui.chartFocus;
-  const focusChart = opened && ledger.charts.find(chart => chart.id === opened.chartId);
-  const focus = focusChart && filter === 'activity' ? { count: chartCounter(focusChart, usualTagOrder(ledger)), key: opened.key } : null;
-  const focusLabel = focus ? `${opened.label} (${focusChart.name} chart)` : '';
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, focus });
-  const filters = filterSummary({ filter, kind, tagLabels, periodLabel, focusLabel });
+  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
@@ -118,9 +114,6 @@ function ledgerScreen() {
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
-    ui.hasFocus = Boolean(focus);
-    ui.noFocus = !focus;
-    ui.focusLabel = focusLabel;
   });
 }
 
@@ -195,8 +188,8 @@ function chartsScreen() {
 
   const shown = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
-      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, focusKey: tagKey(slice.tag), label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', focusKey: '', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: everyTag ? [UNTAGGED] : null, label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
   ];
 
   const largest = Math.max(...shown.map(row => row.amount));
