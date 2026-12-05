@@ -113,7 +113,11 @@ export function createLedgerView(editor, selectFilter, notify) {
       filterButton),
     node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
       node('span', { className: 'muted', text: 'Showing ' }), node('span', { 'data-bind': 'filterSummary' }),
-      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })));
+      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })),
+    // A chart row opened here: its own chip, cleared on its own, so the other filters keep working beside it.
+    node('p', { className: 'filter-summary focus-summary', hidden: true, 'data-hidden': 'noFocus' },
+      icon('charts'), node('span', { 'data-bind': 'focusLabel' }),
+      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFocus', 'aria-label': 'Clear chart filter' }, icon('close'), 'Clear')));
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
     tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty);
@@ -130,7 +134,8 @@ export function createLedgerView(editor, selectFilter, notify) {
       ui.tags = [];
       ui.ledgerYear = '';
       ui.ledgerMonth = '';
-    }
+    },
+    clearFocus: () => { ui.chartFocus = null; }
   });
 
   closeOnBackdrop(sheet.dialog);
@@ -189,7 +194,8 @@ export function createLedgerView(editor, selectFilter, notify) {
 
   // The view lives in the address, so Back and the Home links land on it.
   group.add(watch(ui, 'filter', filter => selectFilter(filter), { immediate: false }));
-
+  // The chart filter belongs to one visit; opening Ledger again starts unfiltered.
+  group.add(() => { ui.chartFocus = null; });
 
   return { layout, dispose: () => group.dispose() };
 }

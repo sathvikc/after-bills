@@ -94,7 +94,11 @@ function ledgerScreen() {
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  // A chart row opened here keeps its own filter until cleared; it goes away with its chart.
+  const opened = ui.chartFocus;
+  const focusChart = opened && ledger.charts.find(chart => chart.id === opened.chartId);
+  const focus = focusChart && filter === 'activity' ? { chart: focusChart, key: opened.key, from: opened.from, to: opened.to } : null;
+  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, focus });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
@@ -113,6 +117,9 @@ function ledgerScreen() {
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
+    ui.hasFocus = Boolean(focus);
+    ui.noFocus = !focus;
+    ui.focusLabel = focus ? `${opened.label} · ${opened.periodLabel} · ${focusChart.name}` : '';
   });
 }
 
@@ -187,14 +194,15 @@ function chartsScreen() {
 
   const shown = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
-      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, focusKey: tagKey(slice.tag), label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', focusKey: '', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
   ];
 
   const largest = Math.max(...shown.map(row => row.amount));
   const rows = shown.map(row => ({ ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, total), width: `${(row.amount / largest * 100).toFixed(2)}%` }));
 
   batch(() => {
+    ui.chartShownId = chart?.id ?? '';
     ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
     ui.hasCharts = charts.length > 0;
     ui.noCharts = !charts.length;

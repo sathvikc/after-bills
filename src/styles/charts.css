@@ -35,15 +35,26 @@
 .donut-hole span { color: var(--muted); font-size: .78rem; }
 
 .chart-rows { display: grid; gap: .1rem; margin: 0; padding: 0; list-style: none; }
-.chart-rows li {
+.chart-rows li { border-top: 1px solid var(--line-soft); }
+.chart-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   align-items: center;
   column-gap: .6rem;
   row-gap: .3rem;
+  width: 100%;
+  min-height: 44px;
   padding: .55rem 0;
-  border-top: 1px solid var(--line-soft);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
+.chart-row > .icon { width: .9rem; height: .9rem; color: var(--muted); }
+.chart-row:hover .chart-row-name { text-decoration: underline; }
+.chart-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: .4rem; }
 .chart-swatch { width: .8rem; height: .8rem; border-radius: .2rem; background: var(--swatch); }
 .chart-row-name { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .chart-row-share { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }

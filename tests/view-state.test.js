@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { spendingBreakdown } from '../src/js/domain/charts.js';
+import { tagKey } from '../src/js/domain/records.js';
 import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
@@ -77,4 +79,35 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
   assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: [], periodLabel: '2026' }), { count: 1, summary: 'Recurring' });
   assert.deepEqual(recordYears([...view.history, ...view.pending], '2026-12-04'), ['2027', '2026']);
   assert.equal(tagsLabel([]), 'All tags');
+});
+
+test('a chart row opened in the Ledger lists exactly the expenses that make up its amount', () => {
+  const posted = (id, amount, settledOn, tags) => ({ id, kind: 'expense', amount, description: id, settledOn, tags });
+  const history = [
+    posted('wf', 6930, '2026-12-01', ['Whole Foods', 'Groceries']),
+    posted('groc', 4107, '2026-12-03', ['Groceries', 'Whole Foods']),
+    posted('wash', 1850, '2026-12-02', ['Transport', 'Car']),
+    posted('cash', 1500, '2026-12-02', []),
+    posted('nov', 8645, '2026-11-16', ['Groceries']),
+    { id: 'pay', kind: 'income', amount: 412500, description: 'Pay', settledOn: '2026-12-01', tags: ['Groceries'] }
+  ];
+  const ledger = { schedules: [] };
+  const view = { history, pending: [] };
+  const range = { from: '2026-12-01', to: '2026-12-31' };
+  const options = { today: '2026-12-04', search: '', kind: 'all', filter: 'activity', tags: [] };
+  const total = listing => listing.groups.reduce((sum, group) => sum + group.rows.reduce((rows, row) => rows + row.record.amount, 0), 0);
+
+  for (const chart of [{ tags: ['Groceries'], rest: 'other' }, { tags: ['Car'], rest: 'tags' }, { tags: ['Groceries', 'Car'], rest: 'hide' }, { tags: [], rest: 'tags' }]) {
+    const breakdown = spendingBreakdown(history, chart, range);
+    const rows = [...breakdown.slices.map(slice => [tagKey(slice.tag), slice.amount]), ['', breakdown.other]];
+
+    for (const [key, amount] of rows) {
+      assert.equal(total(ledgerListing(ledger, view, { ...options, focus: { chart, key, ...range } })), amount, `${JSON.stringify(chart)} row "${key}"`);
+    }
+  }
+
+  // Both grocery entries count toward Groceries when it is listed, whatever order they were tagged in.
+  const listing = ledgerListing(ledger, view, { ...options, focus: { chart: { tags: ['Groceries'], rest: 'tags' }, key: 'groceries', ...range } });
+
+  assert.deepEqual(listing.groups.flatMap(group => group.rows.map(row => row.record.id)).sort(), ['groc', 'wf']);
 });

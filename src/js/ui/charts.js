@@ -9,6 +9,19 @@ import { actions, data, ui } from '../state/store.js';
 import { closeOnBackdrop, emptyState, icon, node } from './components.js';
 import { bindView } from './views.js';
 
+/**
+ * Open the Ledger on the expenses one chart row counted, with the other filters reset so the list adds up to the row.
+ * @param {{focusKey: string, label: string}} row
+ */
+function openRow(row) {
+  Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], ledgerYear: '', ledgerMonth: '', search: '' });
+  ui.chartFocus = {
+    chartId: ui.chartShownId, key: row.focusKey, label: row.label,
+    from: ui.chartStart, to: periodEnd(ui.chartUnit, ui.chartStart), periodLabel: ui.chartPeriodLabel
+  };
+  location.hash = '#ledger';
+}
+
 /** Step the chosen period back or forward by one. */
 function step(by) {
   ui.chartStart = stepPeriod(ui.chartUnit, ui.chartStart, by);
@@ -291,14 +304,20 @@ export function createChartsView(notify) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      element.append(
+      const open = node('button', { type: 'button', className: 'chart-row' },
         node('span', { className: 'chart-swatch', 'aria-hidden': 'true' }),
         node('span', { className: 'chart-row-name' }),
         node('span', { className: 'chart-row-share' }),
         node('strong', { className: 'chart-row-amount' }),
+        icon('chevron'),
         node('span', { className: 'chart-bar', 'aria-hidden': 'true' }, node('span')));
+
+      open.addEventListener('click', () => openRow(element.row));
+      element.append(open);
     },
     update(row, element) {
+      element.row = row;
+      element.querySelector('.chart-row').setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}. Show entries`);
       element.style.setProperty('--swatch', row.color);
       element.querySelector('.chart-bar span').style.width = row.width;
       element.querySelector('.chart-row-name').textContent = row.label;

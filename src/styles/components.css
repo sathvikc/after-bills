@@ -169,6 +169,8 @@
 }
 .filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; margin: 0; font-size: .86rem; font-weight: 650; }
 .filter-summary .button { margin-left: auto; min-height: 36px; }
+.focus-summary .icon { width: 1rem; height: 1rem; color: var(--muted); }
+.focus-summary .button .icon { width: .85rem; height: .85rem; }
 .search-box { position: relative; display: flex; align-items: center; width: 100%; }
 .search-box .icon {
   position: absolute;

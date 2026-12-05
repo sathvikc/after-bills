@@ -79,17 +79,31 @@ export function deleteChart(ledger, id) {
 }
 
 /**
+ * The tag an expense counts toward on a chart: the first of the chart's tags it carries (the chart's order,
+ * not the entry's), or with rest 'tags' its own first tag. Undefined means it falls outside the chart's tags.
+ * @param {{tags?: string[]}} entry
+ * @param {{tags: string[], rest: string}} chart
+ * @returns {string|undefined}
+ */
+export function countedTag(entry, { tags, rest }) {
+  const carried = entry.tags ?? [];
+  const keys = tags.map(tagKey);
+  const listed = carried.filter(item => keys.includes(tagKey(item))).sort((a, b) => keys.indexOf(tagKey(a)) - keys.indexOf(tagKey(b)))[0];
+
+  return listed ?? (rest === 'tags' ? carried[0] : undefined);
+}
+
+/**
  * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
  * carries (the chart's order, not the entry's). With rest 'tags', an expense carrying none of them counts
  * toward its own first tag. What is left is Other, so the slices and Other add up to what was spent.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
- * @param {{tags: string[], rest: 'other'|'tags'}} chart
+ * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], other: number}}
  */
-export function spendingBreakdown(history, { tags, rest }, range) {
-  const slices = new Map(tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
-  const order = new Map(tags.map((tag, index) => [tagKey(tag), index]));
+export function spendingBreakdown(history, chart, range) {
+  const slices = new Map(chart.tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
   let spent = 0;
   let received = 0;
   let other = 0;
@@ -103,9 +117,7 @@ export function spendingBreakdown(history, { tags, rest }, range) {
     }
 
     spent += entry.amount;
-    const carried = entry.tags ?? [];
-    const listed = carried.filter(item => order.has(tagKey(item))).sort((a, b) => order.get(tagKey(a)) - order.get(tagKey(b)))[0];
-    const tag = listed ?? (rest === 'tags' ? carried[0] : undefined);
+    const tag = countedTag(entry, chart);
 
     if (tag === undefined) {
       other += entry.amount;
