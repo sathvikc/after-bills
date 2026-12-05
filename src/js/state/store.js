@@ -30,8 +30,8 @@ export const ui = state({
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
   toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: '',
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '',
-  chartId: '', chartYear: localToday().slice(0, 4), chartMonth: localToday().slice(5, 7), chartYearOptions: [], chartChoices: [], hasCharts: false, noCharts: true, singleChart: true,
-  chartMonthLabel: '', chartAtLatest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
+  chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [], singleChart: true,
+  chartBuiltIn: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
   chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: ''
 });
 

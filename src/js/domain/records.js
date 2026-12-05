@@ -73,9 +73,10 @@ export const tagKey = tag => tag.toLocaleLowerCase();
  * Trim each tag, drop a leading "#", collapse inner spaces and keep the first spelling of each tag.
  * Records stored before tags existed have none.
  * @param {unknown} value
+ * @param {{truncate?: boolean, limit?: number}} [options] Charts pass a larger limit than an entry's.
  * @returns {string[]}
  */
-export function normalizeTags(value = [], { truncate = false } = {}) {
+export function normalizeTags(value = [], { truncate = false, limit = MAX_TAGS } = {}) {
   requireValid(Array.isArray(value) && value.every(tag => typeof tag === 'string'), 'Enter tags as text.');
   const tags = new Map();
 
@@ -87,9 +88,9 @@ export function normalizeTags(value = [], { truncate = false } = {}) {
     if (tag && !tags.has(tagKey(tag))) tags.set(tagKey(tag), tag);
   }
 
-  if (truncate) return [...tags.values()].slice(0, MAX_TAGS);
+  if (truncate) return [...tags.values()].slice(0, limit);
 
-  requireValid(tags.size <= MAX_TAGS, `Use at most ${MAX_TAGS} tags.`);
+  requireValid(tags.size <= limit, `Use at most ${limit} tags.`);
 
   return [...tags.values()];
 }

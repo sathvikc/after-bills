@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.34.0';
+export const APP_VERSION = '0.35.0';
 
 export const APP_SHELL = [
   './',
@@ -19,6 +19,7 @@ export const APP_SHELL = [
   './src/js/domain/recurrence.js',
   './src/js/shell.js',
   './src/js/state/database.js',
+  './src/js/state/palette.js',
   './src/js/state/screen.js',
   './src/js/state/store.js',
   './src/js/state/view-state.js',

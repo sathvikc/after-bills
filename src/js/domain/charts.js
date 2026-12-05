@@ -1,8 +1,5 @@
 import { normalizeTags, requireValid, tagKey, validId } from './records.js';
 
-/** A chart shows at most this many tags; the categorical palette has one color per slot. */
-export const MAX_CHART_TAGS = 8;
-
 export const MAX_CHART_NAME = 40;
 
 /** @typedef {{id: string, name: string, tags: string[]}} Chart */
@@ -17,9 +14,9 @@ export function chartDetails(value) {
   const name = typeof value.name === 'string' ? value.name.trim().replace(/\s+/g, ' ') : '';
 
   requireValid(name && name.length <= MAX_CHART_NAME, `Name the chart in ${MAX_CHART_NAME} characters or fewer.`);
-  const tags = normalizeTags(value.tags);
+  const tags = normalizeTags(value.tags, { limit: Infinity });
 
-  requireValid(tags.length > 0 && tags.length <= MAX_CHART_TAGS, `Pick between 1 and ${MAX_CHART_TAGS} tags.`);
+  requireValid(tags.length > 0, 'Pick at least one tag.');
 
   return { id: value.id, name, tags };
 }
@@ -56,22 +53,23 @@ export function deleteChart(ledger, id) {
 }
 
 /**
- * A month's posted money split by the chart's tags. Each expense counts once, toward the first chart
- * tag it carries (the chart's order, not the entry's); expenses with none of them are Other.
+ * A period's posted money split by tag. Each expense counts once: with chart tags, toward the first of them
+ * it carries (the chart's order, not the entry's); with none given, toward the entry's own first tag.
+ * Expenses left over are Other, so the slices and Other add up to what was spent.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
- * @param {string[]} tags The chart's tags in priority order.
- * @param {string} month "YYYY-MM".
+ * @param {string[]|null} tags The chart's tags in priority order, or null for every tag.
+ * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], other: number}}
  */
-export function spendingBreakdown(history, tags, month) {
-  const amounts = tags.map(() => 0);
-  const slot = new Map(tags.map((tag, index) => [tagKey(tag), index]));
+export function spendingBreakdown(history, tags, range) {
+  const slices = new Map((tags ?? []).map(tag => [tagKey(tag), { tag, amount: 0 }]));
+  const order = tags && new Map(tags.map((tag, index) => [tagKey(tag), index]));
   let spent = 0;
   let received = 0;
   let other = 0;
 
   for (const entry of history) {
-    if (!entry.settledOn?.startsWith(month)) continue;
+    if (!entry.settledOn || entry.settledOn < range.from || entry.settledOn > range.to) continue;
 
     if (entry.kind === 'income') {
       received += entry.amount;
@@ -79,11 +77,20 @@ export function spendingBreakdown(history, tags, month) {
     }
 
     spent += entry.amount;
-    const index = Math.min(...(entry.tags ?? []).map(tag => slot.get(tagKey(tag)) ?? Infinity));
+    const carried = entry.tags ?? [];
+    const tag = order
+      ? carried.filter(item => order.has(tagKey(item))).sort((a, b) => order.get(tagKey(a)) - order.get(tagKey(b)))[0]
+      : carried[0];
 
-    if (Number.isFinite(index)) amounts[index] += entry.amount;
-    else other += entry.amount;
+    if (tag === undefined) {
+      other += entry.amount;
+      continue;
+    }
+
+    if (!slices.has(tagKey(tag))) slices.set(tagKey(tag), { tag, amount: 0 });
+
+    slices.get(tagKey(tag)).amount += entry.amount;
   }
 
-  return { spent, received, slices: tags.map((tag, index) => ({ tag, amount: amounts[index] })), other };
+  return { spent, received, slices: [...slices.values()], other };
 }

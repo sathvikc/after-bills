@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
 import { chartDetails, deleteChart, saveChart, spendingBreakdown } from '../src/js/domain/charts.js';
+import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
+import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
 
 const posted = (id, kind, amount, settledOn, tags) => ({ id, kind, amount, settledOn, tags });
+
+const december = { from: '2026-12-01', to: '2026-12-31' };
 
 const history = [
   posted('pay', 'income', 412500, '2026-11-28', ['Salary']),
@@ -16,28 +21,63 @@ const history = [
 ];
 
 test('each expense counts once, toward the first chart tag it carries in chart order', () => {
-  const carFirst = spendingBreakdown(history, ['Car', 'Transport', 'Dining'], '2026-12');
+  const carFirst = spendingBreakdown(history, ['Car', 'Transport', 'Dining'], december);
 
   assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'Transport', amount: 0 }, { tag: 'Dining', amount: 2440 }]);
   assert.equal(carFirst.other, 165500);
   assert.equal(carFirst.spent, 169790);
   assert.equal(carFirst.slices.reduce((total, slice) => total + slice.amount, carFirst.other), carFirst.spent);
-  assert.deepEqual(spendingBreakdown(history, ['Transport', 'Car'], '2026-12').slices.map(slice => slice.amount), [1850, 0]);
+  assert.deepEqual(spendingBreakdown(history, ['Transport', 'Car'], december).slices.map(slice => slice.amount), [1850, 0]);
 });
 
-test('the breakdown keeps to the month and reports income separately', () => {
-  const november = spendingBreakdown(history, ['Car'], '2026-11');
+test('the breakdown keeps to the period and reports income separately', () => {
+  const november = spendingBreakdown(history, ['Car'], { from: '2026-11-01', to: '2026-11-30' });
 
   assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], other: 0 });
-  assert.deepEqual(spendingBreakdown(history, ['Car'], '2026-10'), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], other: 0 });
+  assert.deepEqual(spendingBreakdown(history, ['Car'], { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], other: 0 });
+  assert.equal(spendingBreakdown(history, ['Car'], { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
-test('charts need a name and 1 to 8 distinct tags, and keep their place when edited', () => {
+test('without chart tags, each expense counts toward its own first tag and untagged spending is Other', () => {
+  const all = spendingBreakdown(history, null, december);
+
+  assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  assert.equal(all.other, 500);
+  assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.other), all.spent);
+});
+
+test('periods start on an aligned month and step by their span', () => {
+  assert.equal(periodStart('month', '2026-12-04'), '2026-12-01');
+  assert.equal(periodStart('year', '2026-12-04'), '2026-01-01');
+  assert.equal(stepPeriod('month', '2026-12-01', 1), '2027-01-01');
+  assert.equal(stepPeriod('month', '2026-01-01', -1), '2025-12-01');
+  assert.equal(stepPeriod('year', '2026-01-01', -1), '2025-01-01');
+  assert.equal(periodEnd('month', '2028-02-01'), '2028-02-29');
+  assert.equal(periodEnd('year', '2026-01-01'), '2026-12-31');
+});
+
+test('slots past the fixed eight get distinct generated colors for both themes', () => {
+  assert.equal(seriesColor(0), 'var(--series-1)');
+  assert.equal(seriesColor(7), 'var(--series-8)');
+  assert.match(seriesColor(8), /^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
+
+  const extra = generatedSeries();
+  const fixed = new Set([...FIXED_SERIES.light, ...FIXED_SERIES.dark]);
+
+  const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+  const declared = [...tokens.matchAll(/--series-[1-8]: (#[0-9a-f]{6})/g)].map(match => match[1]);
+
+  assert.deepEqual(declared, [...FIXED_SERIES.light, ...FIXED_SERIES.dark]);
+  assert.equal(new Set(extra.map(pair => pair.light)).size, extra.length);
+  assert.ok(extra.every(pair => !fixed.has(pair.light) && !fixed.has(pair.dark)));
+});
+
+test('charts need a name and at least one distinct tag, and keep their place when edited', () => {
   assert.deepEqual(chartDetails({ id: 'c1', name: '  Spending  by  type ', tags: ['#Food', 'food', 'Car'], extra: 1 }),
     { id: 'c1', name: 'Spending by type', tags: ['Food', 'Car'] });
   assert.throws(() => chartDetails({ id: 'c1', name: ' ', tags: ['Food'] }), /Name the chart/);
-  assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: [] }), /between 1 and 8/);
-  assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: 'abcdefghi'.split('') }), /between 1 and 8/);
+  assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: [] }), /at least one tag/);
+  assert.equal(chartDetails({ id: 'c1', name: 'A', tags: 'abcdefghijklmnopqrst'.split('') }).tags.length, 20);
 
   let ledger = saveChart(saveChart(emptyLedger(), { id: 'a', name: 'A', tags: ['Food'] }), { id: 'b', name: 'B', tags: ['Car'] });
 

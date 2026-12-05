@@ -87,3 +87,43 @@ export function anchoredMonth(anchor, offset) {
 export function laterDate(a, b) {
   return a > b ? a : b;
 }
+
+/** How many months each chart period spans. Every period starts on the first of a month aligned to its span. */
+export const PERIOD_MONTHS = { month: 1, year: 12 };
+
+/**
+ * The first day of the period that contains the date.
+ * @param {keyof typeof PERIOD_MONTHS} unit
+ * @param {string} date "YYYY-MM-DD"
+ * @returns {string}
+ */
+export function periodStart(unit, date) {
+  const span = PERIOD_MONTHS[unit];
+  const [year, month] = date.split('-').map(Number);
+
+  return isoDate(year, Math.floor((month - 1) / span) * span + 1, 1);
+}
+
+/**
+ * The start of the period `by` periods away from the one starting on `start`.
+ * @param {keyof typeof PERIOD_MONTHS} unit
+ * @param {string} start
+ * @param {number} by
+ * @returns {string}
+ */
+export function stepPeriod(unit, start, by) {
+  const [year, month] = start.split('-').map(Number);
+  const index = year * 12 + month - 1 + by * PERIOD_MONTHS[unit];
+
+  return isoDate(Math.floor(index / 12), index % 12 + 1, 1);
+}
+
+/**
+ * The last day of the period starting on `start`.
+ * @param {keyof typeof PERIOD_MONTHS} unit
+ * @param {string} start
+ * @returns {string}
+ */
+export function periodEnd(unit, start) {
+  return addDays(stepPeriod(unit, start, 1), -1);
+}

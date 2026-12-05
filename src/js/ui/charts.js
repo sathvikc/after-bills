@@ -1,29 +1,25 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { on } from 'lume-js/handlers';
-import { MAX_CHART_NAME, MAX_CHART_TAGS } from '../domain/charts.js';
+import { MAX_CHART_NAME } from '../domain/charts.js';
+import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
+import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
 import { emptyState, icon, node } from './components.js';
 import { bindView } from './views.js';
 
-// Short names keep both selects readable between the arrows on a phone.
-const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2026, index, 1)));
-
-/** Step the chosen month, or the year when the whole year is shown. */
+/** Step the chosen period back or forward by one. */
 function step(by) {
-  const year = Number(ui.chartYear);
+  ui.chartStart = stepPeriod(ui.chartUnit, ui.chartStart, by);
+}
 
-  if (!ui.chartMonth) {
-    ui.chartYear = String(year + by);
+/** Switch between month and year, landing on the latest period inside the one on screen that is not in the future. */
+function chooseUnit(unit) {
+  const end = periodEnd(ui.chartUnit, ui.chartStart);
 
-    return;
-  }
-
-  const date = new Date(year, Number(ui.chartMonth) - 1 + by, 1);
-
-  ui.chartYear = String(date.getFullYear());
-  ui.chartMonth = String(date.getMonth() + 1).padStart(2, '0');
+  ui.chartStart = periodStart(unit, end < ui.today ? end : ui.today);
+  ui.chartUnit = unit;
 }
 
 function iconButton(label, symbol, handler, attributes = {}) {
@@ -34,7 +30,7 @@ function iconButton(label, symbol, handler, attributes = {}) {
 function chartSheet(notify) {
   const draft = state({
     id: '', name: '', picked: /** @type {string[]} */ ([]), title: '', isNew: true, error: '', noError: true, busy: false,
-    pickedRows: [], availableRows: [], full: false, pickHint: ''
+    pickedRows: [], availableRows: [], pickHint: ''
   });
 
   const picked = node('ol', { className: 'chart-picked' });
@@ -52,7 +48,7 @@ function chartSheet(notify) {
           node('span', { id: 'chart-tags-label', text: 'Tags, in order' }),
           node('small', { className: 'muted', text: 'An entry counts toward the first tag here that it carries. Spending with none of them shows as Other.' }),
           picked,
-          node('p', { className: 'muted', 'data-hidden': 'full', 'data-bind': 'pickHint' }),
+          node('p', { className: 'muted', 'data-bind': 'pickHint' }),
           available)),
       node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
       node('div', { className: 'sheet-actions' },
@@ -95,11 +91,8 @@ function chartSheet(notify) {
   group.add(effect(() => {
     const tags = data.ledger ? ledgerTags(data.ledger) : [];
     const chosen = new Set(draft.picked.map(tagKey));
-    const full = draft.picked.length >= MAX_CHART_TAGS;
-
     draft.pickedRows = draft.picked.map((tag, index) => ({ key: tagKey(tag), tag, first: index === 0, last: index === draft.picked.length - 1 }));
-    draft.availableRows = full ? [] : tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
-    draft.full = full;
+    draft.availableRows = tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
     draft.pickHint = draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
   }));
 
@@ -133,7 +126,7 @@ function chartSheet(notify) {
       const [up, down, remove] = element.querySelectorAll('button');
 
       element.tag = row.tag;
-      element.querySelector('.chart-swatch').style.setProperty('--swatch', `var(--series-${index + 1})`);
+      element.querySelector('.chart-swatch').style.setProperty('--swatch', seriesColor(index));
       element.querySelector('.chart-picked-name').textContent = `#${row.tag}`;
       up.disabled = row.first;
       down.disabled = row.last;
@@ -180,7 +173,8 @@ export function createChartsView(notify) {
   const sheet = chartSheet(notify);
   const choices = node('div', { className: 'chart-choices', role: 'radiogroup', 'aria-label': 'Chart' });
   const rows = node('ul', { className: 'chart-rows' });
-  const years = node('select', { 'data-bind': 'chartYear', 'aria-label': 'Year' });
+  const units = node('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'Period' });
+  const periods = node('select', { 'data-bind': 'chartStart', 'aria-label': 'Jump to period' });
   const donut = node('div', { className: 'donut', role: 'img', 'data-aria-label': 'chartSummary' },
     node('div', { className: 'donut-hole' }, node('strong', { 'data-bind': 'chartSpent' }), node('span', { text: 'spent' })));
 
@@ -190,38 +184,31 @@ export function createChartsView(notify) {
     node('div', {}, node('dt', { text: 'Left' }), node('dd', { 'data-bind': 'chartNet', 'data-class-negative': 'chartNetNegative' })));
 
   const layout = node('div', { className: 'stack charts-view' },
-    node('section', { className: 'panel chart-panel', 'aria-labelledby': 'chart-month' },
-      node('h2', { id: 'chart-month', className: 'visually-hidden', 'data-bind': 'chartMonthLabel' }),
-      node('div', { className: 'month-switcher' },
-        iconButton('Previous', 'back', 'chartPrevious'),
-        node('div', { className: 'period-filter' },
-          node('span', { className: 'select-shell' }, years),
-          node('span', { className: 'select-shell' }, node('select', { 'data-bind': 'chartMonth', 'aria-label': 'Month' },
-            node('option', { value: '', text: 'Full year' }),
-            ...monthNames.map((name, index) => node('option', { value: String(index + 1).padStart(2, '0'), text: name }))))),
+    node('section', { className: 'panel chart-panel', 'aria-labelledby': 'chart-period' },
+      node('h2', { id: 'chart-period', className: 'visually-hidden', 'data-bind': 'chartPeriodLabel' }),
+      units,
+      node('div', { className: 'period-stepper' },
+        iconButton('Previous', 'back', 'chartPrevious', { 'data-disabled': 'chartAtEarliest' }),
+        node('span', { className: 'select-shell' }, periods),
         iconButton('Next', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
       summary,
-      node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
+      node('div', { className: 'chart-body' },
         node('div', { className: 'chart-toolbar' }, node('div', { 'data-hidden': 'singleChart' }, choices),
           node('div', { className: 'chart-actions' },
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
+            node('button', { type: 'button', className: 'button ghost small', 'data-hidden': 'chartBuiltIn', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
             node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'newChart' }, icon('plus'), 'New'))),
         node('div', { 'data-hidden': 'noSpending' }, donut, rows),
         node('div', { 'data-hidden': 'hasSpending' },
-          emptyState('activity', 'No spending', 'Expenses you record in this period appear here.'))),
-      node('div', { 'data-hidden': 'hasCharts' },
-        emptyState('charts', 'No charts yet', 'Pick tags in the order they should count, and see where each month went.'),
-        node('div', { className: 'empty-action' },
-          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'newChart' }, icon('plus'), 'New chart')))));
+          emptyState('activity', 'No spending', 'Expenses you record in this period appear here.')))));
 
   Object.assign(ui, {
     chartPrevious: () => step(-1),
     chartNext: () => step(1),
     newChart: () => sheet.open(),
     editChart() {
-      const charts = data.ledger?.charts ?? [];
+      const chart = data.ledger?.charts.find(item => item.id === ui.chartId);
 
-      sheet.open(charts.find(chart => chart.id === ui.chartId) ?? charts[0]);
+      if (chart) sheet.open(chart);
     }
   });
 
@@ -240,17 +227,33 @@ export function createChartsView(notify) {
     }
   }));
 
-  group.add(repeat(years, ui, 'chartYearOptions', {
+  group.add(repeat(units, ui, 'chartUnitChoices', {
+    key: choice => choice.value,
+    element: 'label',
+    create(choice, element) {
+      const input = node('input', { type: 'radio', name: 'chart-unit', value: choice.value });
+
+      input.addEventListener('change', () => chooseUnit(input.value));
+      element.append(input, node('span', { text: choice.label }));
+    },
+    update(choice, element) {
+      element.querySelector('input').checked = choice.selected;
+    }
+  }));
+
+  group.add(repeat(periods, ui, 'chartPeriodOptions', {
     key: option => option.value,
     element: 'option',
     create(option, element) {
       element.value = option.value;
+    },
+    update(option, element) {
       element.textContent = option.label;
     }
   }));
 
-  // Options added after binding can leave the select showing another value; put the chosen year back.
-  group.add(ui.$subscribe('chartYearOptions', () => queueMicrotask(() => { years.value = ui.chartYear; })));
+  // Options added after binding can leave the select showing another value; put the chosen period back.
+  group.add(ui.$subscribe('chartPeriodOptions', () => queueMicrotask(() => { periods.value = ui.chartStart; })));
 
   group.add(repeat(rows, ui, 'chartRows', {
     key: row => row.key,

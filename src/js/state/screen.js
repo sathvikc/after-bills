@@ -1,10 +1,11 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
 import { spendingBreakdown } from '../domain/charts.js';
-import { daysBetween } from '../domain/dates.js';
+import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
+import { seriesColor } from './palette.js';
 import { data, ui } from './store.js';
 import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
@@ -145,7 +146,18 @@ function donutGradient(rows, total) {
   return `conic-gradient(${stops.join(', ')})`;
 }
 
-/** The chosen chart for the chosen month: income, spending, the donut and its rows. Runs only while Charts is open. */
+/** The built-in chart of every tag. Saved charts have UUIDs, so this ID never clashes. */
+export const ALL_TAGS = 'all';
+
+/** Units the period switch offers, in order. Quarter and half-year slot in here once dates.js knows them. */
+const periodUnits = [{ value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }];
+
+/** "December 2026" for a month, "2026" for a year. */
+function periodLabel(unit, start) {
+  return unit === 'year' ? start.slice(0, 4) : monthName.format(new Date(`${start}T00:00`));
+}
+
+/** The chosen chart for the chosen period: income, spending, the donut and its rows. Runs only while Charts is open. */
 function chartsScreen() {
   if (ui.page !== 'charts') return;
 
@@ -155,33 +167,39 @@ function chartsScreen() {
   if (!ledger || !view) return;
 
   const charts = ledger.charts;
-  const { chartYear: year, chartMonth: monthPart, today } = ui;
-  // A month, or the whole year when no month is chosen; never later than now.
-  const month = monthPart ? `${year}-${monthPart}` : year;
-  const latest = monthPart ? today.slice(0, 7) : today.slice(0, 4);
-  const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
+  const { chartUnit: unit, chartStart: start, today } = ui;
+  const latest = periodStart(unit, today);
+  // The jump list runs from now back to the first posted entry, and always holds the period on screen.
+  const first = view.history.reduce((date, entry) => entry.settledOn && entry.settledOn < date ? entry.settledOn : date, start < today ? start : today);
+  const earliest = periodStart(unit, first);
+  const chart = charts.find(item => item.id === ui.chartId);
   const { currency } = ledger.settings;
-  const breakdown = spendingBreakdown(view.history, chart?.tags ?? [], month);
+  const breakdown = spendingBreakdown(view.history, chart?.tags ?? null, { from: start, to: periodEnd(unit, start) });
   const net = breakdown.received - breakdown.spent;
+  // A tag keeps its color whatever the period: its place in the chart, or in the ledger's tag list for All tags.
+  const slots = new Map((chart?.tags ?? ledgerTags(ledger)).map((tag, index) => [tagKey(tag), index]));
+  const periods = [];
 
-  // Colors follow each tag's place in the chart, so sorting by amount never repaints a tag.
+  for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
+
   const rows = [
-    ...breakdown.slices.map((slice, index) => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: `var(--series-${index + 1})` }))
-      .filter(row => row.amount > 0).sort((a, b) => b.amount - a.amount),
-    ...(breakdown.other > 0 ? [{ key: 'other', label: 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+    ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
+      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(breakdown.other > 0 ? [{ key: 'other', label: chart ? 'Other' : 'Untagged', amount: breakdown.other, color: 'var(--series-other)' }] : [])
   ].map(row => ({
     ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, breakdown.spent),
     width: `${(row.amount / largestAmount(breakdown) * 100).toFixed(2)}%`
   }));
 
   batch(() => {
-    ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
-    ui.hasCharts = charts.length > 0;
-    ui.noCharts = !charts.length;
-    ui.singleChart = charts.length < 2;
-    ui.chartMonthLabel = monthPart ? monthName.format(new Date(`${month}-01T00:00`)) : year;
-    ui.chartAtLatest = month >= latest;
-    ui.chartYearOptions = [...new Set([...recordYears(view.history, today), year])].sort().reverse().map(value => ({ value, label: value }));
+    ui.chartChoices = [{ id: ALL_TAGS, name: 'All tags' }, ...charts].map(item => ({ value: item.id, label: item.name, selected: item.id === (chart?.id ?? ALL_TAGS) }));
+    ui.singleChart = !charts.length;
+    ui.chartBuiltIn = !chart;
+    ui.chartUnitChoices = periodUnits.map(choice => ({ ...choice, selected: choice.value === unit }));
+    ui.chartPeriodOptions = periods;
+    ui.chartPeriodLabel = periodLabel(unit, start);
+    ui.chartAtLatest = start >= latest;
+    ui.chartAtEarliest = start <= earliest;
     ui.chartReceived = formatMoney(breakdown.received, currency);
     ui.chartSpent = formatMoney(breakdown.spent, currency);
     ui.chartNet = formatMoney(net, currency);
