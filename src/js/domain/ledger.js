@@ -30,7 +30,7 @@ function calculateBalances(ledger, entries, through) {
  */
 export function deriveLedger(ledger, today) {
   const window = reservationWindow(ledger, today);
-  const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)));
+  const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)), today);
 
   const pending = entries.filter(entry => entry.status === 'pending')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -54,7 +54,7 @@ function checkVersion(entry, expectedVersion) {
 
 /** Manual entries on or before today post immediately. An existing bill stays pending until settled. */
 export function saveEntry(ledger, input, today) {
-  const existing = findEntry(ledger, input.id);
+  const existing = findEntry(ledger, input.id, today);
 
   checkVersion(existing, input.expectedVersion);
   requireValid(existing || validId(input.id), 'Invalid entry identifier.');
@@ -82,7 +82,7 @@ export function saveEntry(ledger, input, today) {
 
 /** A settlement replaces one pending entry. A committed retry returns the same ledger. */
 export function settleEntry(ledger, { id, expectedVersion, amount, date }, today) {
-  const entry = findEntry(ledger, id);
+  const entry = findEntry(ledger, id, today);
 
   if (entry?.status === 'posted') return ledger;
 

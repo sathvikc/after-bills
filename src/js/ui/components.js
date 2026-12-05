@@ -318,25 +318,29 @@ export function pendingRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = entryButton(() => editor.editEntry(element.row.record));
-      const settle = node('button', { type: 'button', className: 'button settle-check' }, icon('check'));
+      // The icon is the check, like a to-do circle: it sits where every row's icon sits, so the layout matches Activity.
+      const mark = node('span', { className: 'tile round', 'aria-hidden': 'true' });
+      const settle = node('button', { type: 'button', className: 'button settle-tile' }, mark, node('span', { className: 'settle-mark', 'aria-hidden': 'true' }, icon('check')));
 
       settle.addEventListener('click', event => editor.settle(element.row.record, event.currentTarget));
       element.className = 'record-row pending-row';
       element.append(parts.edit, settle);
-      element.parts = { ...parts, settle };
+      element.parts = { ...parts, settle, mark };
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, tile, amount, date, edit, settle } = element.parts;
+      const { name, detail, tile, amount, date, edit, settle, mark } = element.parts;
       const income = record.kind === 'income';
       const today = ui.today;
       const title = entryName(record);
       const late = daysBetween(record.date, today);
       const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
-      const text = tagDetail(record);
+      const autopay = record.seriesId && data.ledger.schedules.find(schedule => schedule.id === record.seriesId)?.autopay;
+      const text = [tagDetail(record), autopay && 'Autopay'].filter(Boolean).join(' · ');
 
       element.row = row;
       recordTile(tile, record);
+      recordTile(mark, record);
       name.textContent = title;
       detail.textContent = text;
       detail.hidden = !text;
@@ -346,7 +350,6 @@ export function pendingRows(editor) {
       date.classList.toggle('late', late > 0);
       edit.setAttribute('aria-label', `${title}, ${formatMoney(record.amount, currency())}, ${late > 0 ? when : `due ${when}`}${text ? `, ${text}` : ''}. Edit`);
       settle.setAttribute('aria-label', `${income ? 'Mark received' : 'Mark paid'}: ${title}`);
-      settle.classList.toggle('income', income);
     }
   };
 }

@@ -222,12 +222,18 @@
   padding: .65rem 1.1rem;
 }
 .record-row + .record-row { border-top: 1px solid var(--line-soft); }
-/* Unpaid rows: the Activity row plus a round check that marks it paid in one tap. */
-.pending-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.pending-row .button.entry-control { padding-right: .55rem; }
-.button.settle-check { width: 2.5rem; min-height: 2.5rem; margin-right: 1.1rem; padding: 0; border: 1.5px solid var(--line); border-radius: 50%; background: transparent; color: var(--muted); }
-.button.settle-check:hover:not(:disabled) { border-color: var(--accent); background: var(--subtle); color: var(--ink); }
-.button.settle-check .icon { width: 1.05rem; height: 1.05rem; }
+/* Unpaid rows: the Activity row, with its icon as a to-do circle that marks it paid. The button sits over the
+   row's own icon spot (kept as a placeholder), so the layout matches Activity exactly. */
+.pending-row { position: relative; }
+.pending-row .entry-control > .tile { visibility: hidden; }
+.button.settle-tile { position: absolute; top: 50%; left: 1.1rem; width: 2.35rem; min-height: 0; height: 2.35rem; padding: 0; border: 0; border-radius: 50%; background: none; transform: translateY(-50%); }
+/* 44 px touch target around the icon. */
+.button.settle-tile::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+.settle-tile .tile { width: 100%; height: 100%; }
+.settle-mark { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--line); color: var(--muted); }
+.settle-mark .icon { width: .62rem; height: .62rem; stroke-width: 3; }
+.settle-tile:hover .tile, .settle-tile:focus-visible .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
+.settle-tile:hover .settle-mark, .settle-tile:focus-visible .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 .item-date.late { color: var(--danger); font-weight: 650; }
 /* Paused or ended schedules recede. */
 .schedule-row.stopped .entry-control { opacity: .62; }
@@ -297,8 +303,7 @@
   .ledger-tools { padding: .75rem; }
   .ledger-group > h2 { padding-inline: .75rem; }
   .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
-  .pending-row .button.entry-control { padding-right: .45rem; }
-  .button.settle-check { margin-right: .75rem; }
+  .button.settle-tile { left: .75rem; width: 2.1rem; height: 2.1rem; }
   .entry-control .tile { width: 2.1rem; height: 2.1rem; }
   .empty-state { padding-top: 1.2rem; padding-bottom: 1.3rem; }
 }

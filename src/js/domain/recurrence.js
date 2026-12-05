@@ -34,21 +34,31 @@ export function* occurrenceDates(period, through = null) {
   }
 }
 
-function occurrence(schedule, period, date) {
+/**
+ * An occurrence is unpaid until you settle it, except with autopay: from its date on it reads as paid,
+ * at the scheduled amount, on that date. Autopay belongs to the schedule period, so turning it off
+ * applies from that day and earlier dates stay paid.
+ */
+function occurrence(schedule, period, date, today) {
+  const paid = Boolean(period.autopay && today && date <= today);
+
   return {
     ...entryDetails(period),
     id: occurrenceId(schedule.id, date),
     date,
-    status: 'pending',
-    settledOn: null,
+    status: paid ? 'posted' : 'pending',
+    settledOn: paid ? date : null,
     seriesId: schedule.id,
     occurrenceOn: date,
     version: period.version
   };
 }
 
-/** Expand upcoming periods through the horizon and include one occurrence beyond it per active schedule. */
-export function scheduledEntries(ledger, through) {
+/**
+ * Expand upcoming periods through the horizon and include one occurrence beyond it per active schedule.
+ * With `today`, autopay occurrences on or before it read as paid.
+ */
+export function scheduledEntries(ledger, through, today = null) {
   const stored = new Set(ledger.entries.map(entry => entry.id));
   const generated = [];
 
@@ -57,7 +67,7 @@ export function scheduledEntries(ledger, through) {
       for (const date of occurrenceDates(period, period.until ? through : null)) {
         if (stored.has(occurrenceId(schedule.id, date))) continue;
 
-        generated.push(occurrence(schedule, period, date));
+        generated.push(occurrence(schedule, period, date, today));
 
         if (date > through) break;
       }
@@ -89,12 +99,14 @@ export function nextPayday(ledger, after) {
 }
 
 /**
- * A stored entry, or the generated occurrence an `r:` identifier names, or null.
+ * A stored entry, or the generated occurrence an `r:` identifier names, or null. With `today`, an autopay
+ * occurrence on or before it reads as paid.
  * @param {import('./records.js').Ledger} ledger
  * @param {string} id
+ * @param {string|null} [today]
  * @returns {import('./records.js').Entry|null}
  */
-export function findEntry(ledger, id) {
+export function findEntry(ledger, id, today = null) {
   const stored = ledger.entries.find(entry => entry.id === id);
 
   if (stored) return stored;
@@ -114,7 +126,7 @@ export function findEntry(ledger, id) {
 
   const dates = occurrenceDates({ ...period, from: date }, date);
 
-  return dates.next().value === date ? occurrence(schedule, period, date) : null;
+  return dates.next().value === date ? occurrence(schedule, period, date, today) : null;
 }
 
 function closePeriods(periods, today) {

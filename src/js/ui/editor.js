@@ -436,6 +436,10 @@ export function createEditor(notify) {
 
     content.splice(3, 0, endField(schedule.endsOn ?? ''));
     content.push(node('label', { className: 'check-field' },
+      node('input', { type: 'checkbox', name: 'autopay', checked: Boolean(schedule.autopay) }),
+      node('span', { text: schedule.kind === 'income' ? 'Received automatically' : 'Paid automatically' }),
+      node('small', { className: 'muted', text: 'On its date it moves to Activity at this amount, without a tap. For autopay bills and fixed pay.' })));
+    content.push(node('label', { className: 'check-field' },
       node('input', { type: 'checkbox', name: 'paused', checked: schedule.paused }),
       node('span', { text: 'Paused' }),
       node('small', { className: 'muted', text: 'No new dates until you turn this off. Recorded payments stay.' })));
@@ -448,7 +452,7 @@ export function createEditor(notify) {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
         anchor: values.get('anchor'), frequency: values.get('frequency'),
-        endsOn: values.get('endsOn') || null, paused: values.has('paused')
+        endsOn: values.get('endsOn') || null, paused: values.has('paused'), autopay: values.has('autopay')
       });
 
       return 'Schedule saved.';

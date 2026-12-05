@@ -177,3 +177,26 @@ test('a one-time entry becomes a schedule in one change, recording its first dat
   assert.throws(() => repeatEntry(paid, { id: 'gone', expectedVersion: 1 }, schedule, today), /deleted in another tab/);
   assert.throws(() => repeatEntry(paid, { id: 'gas', expectedVersion: entry.version + 1 }, schedule, today));
 });
+
+test('autopay occurrences read as paid from their date, and turning it off keeps earlier dates paid', () => {
+  const netflix = { id: 'tv', kind: 'expense', amount: 1549, description: 'Netflix', tags: ['Subscriptions'], anchor: '2026-10-06', frequency: 'monthly', autopay: true };
+  let ledger = change(emptyLedger(), netflix, '2026-10-01');
+
+  assert.equal(findEntry(ledger, 'r:tv:2026-11-06', '2026-12-05').status, 'posted');
+  assert.equal(findEntry(ledger, 'r:tv:2026-11-06', '2026-12-05').settledOn, '2026-11-06');
+  assert.equal(findEntry(ledger, 'r:tv:2026-12-06', '2026-12-05').status, 'pending');
+  // Without today (the old behavior) nothing is paid automatically.
+  assert.equal(findEntry(ledger, 'r:tv:2026-11-06').status, 'pending');
+
+  const view = deriveLedger(ledger, '2026-12-05');
+
+  assert.deepEqual(view.history.map(entry => entry.date), ['2026-11-06', '2026-10-06']);
+  assert.equal(view.pending[0].date, '2026-12-06');
+  // Settling a paid autopay occurrence again changes nothing.
+  assert.equal(settleEntry(ledger, { id: 'r:tv:2026-11-06', expectedVersion: 1, amount: 1549, date: '2026-12-05' }, '2026-12-05'), ledger);
+
+  ledger = change(ledger, { ...netflix, autopay: false }, '2026-12-05');
+  assert.equal(findEntry(ledger, 'r:tv:2026-11-06', '2027-01-10').status, 'posted');
+  assert.equal(findEntry(ledger, 'r:tv:2027-01-06', '2027-01-10').status, 'pending');
+  assert.equal(Object.hasOwn(ledger.schedules[0], 'autopay'), false);
+});

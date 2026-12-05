@@ -193,12 +193,14 @@ export function scheduleDetails(value) {
 
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
   requireValid(frequencies.some(([frequency]) => frequency === value.frequency), 'Choose how often it repeats.');
-  const { anchor, frequency, endsOn = null, paycheck = false } = value;
+  const { anchor, frequency, endsOn = null, paycheck = false, autopay = false } = value;
 
   requireValid(endsOn === null || (isDate(endsOn) && endsOn >= anchor), 'Choose an end date on or after the first date.');
   requireValid(paycheck === false || (paycheck === true && details.kind === 'income'), 'Only income can be a paycheck.');
+  requireValid(typeof autopay === 'boolean', 'Invalid autopay setting.');
 
-  return { ...details, anchor, frequency, endsOn, paycheck };
+  // Autopay is stored only when on, so schedules saved without it read the same.
+  return autopay ? { ...details, anchor, frequency, endsOn, paycheck, autopay } : { ...details, anchor, frequency, endsOn, paycheck };
 }
 
 /**
