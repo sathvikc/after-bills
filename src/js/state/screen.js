@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartOrder, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
+import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
 import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -186,12 +186,18 @@ function chartsScreen() {
   // Hiding the rest leaves the chart's own tags as the whole: shares and the donut cover only them.
   const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
 
+  // Other opens the Ledger on the tags it covers: the hidden ones, or every spending tag the chart did not pick plus Untagged.
+  // Like any tag row, the list also holds expenses that count elsewhere because they carry a higher tag too.
+  const picked = new Set((chart?.tags ?? []).map(tagKey));
+  const otherTags = everyTag
+    ? (chart.hidden ?? []).map(tagKey)
+    : [...spendingTags(ledger).map(tagKey).filter(key => !picked.has(key)), UNTAGGED];
+
   const shown = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
     ...(breakdown.untagged > 0 ? [{ key: 'untagged', filterTags: [UNTAGGED], label: 'Untagged', amount: breakdown.untagged, color: 'var(--series-other)' }] : []),
-    // Other cannot open the Ledger: no tag filter means "none of these tags" or "only hidden tags".
-    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: null, label: 'Other', amount: breakdown.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
+    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: otherTags, label: 'Other', amount: breakdown.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
   ];
 
   const largest = Math.max(...shown.map(row => row.amount));

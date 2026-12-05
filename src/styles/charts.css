@@ -64,7 +64,7 @@
 }
 .chart-row > .icon { width: .9rem; height: .9rem; color: var(--muted); }
 .chart-row:enabled:hover .chart-row-name { text-decoration: underline; }
-/* Other is not a link: same look, no chevron or pointer. */
+/* A row with nothing to open: same look, no chevron or pointer. */
 .chart-row:disabled { cursor: default; opacity: 1; }
 .chart-row:disabled > .icon { visibility: hidden; }
 .chart-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: .4rem; }

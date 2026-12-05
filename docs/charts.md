@@ -35,11 +35,11 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 ## Charts and the Ledger
 
 - Tapping a row opens the Ledger's expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
+- Tapping Other ticks the tags it covers: on an every-tag chart the hidden tags; on a Picked tags + Other chart every spending tag the chart did not pick, plus Untagged. As with any row, the list can be longer than the amount, because it also holds expenses that count under a higher tag.
 - The Ledger button opens the whole chart: an Only picked tags chart ticks all its tags; the other kinds show every expense of the period.
 
 ## Limitations
 
-- Other is not tappable: no tag filter can express "none of these tags" or "only hidden tags".
 - Colors follow the chart's order: the first eight positions use the fixed palette, later ones get generated colors kept far from those. Reordering tags changes their colors.
 - Periods are month or calendar year only. The period helpers (`PERIOD_MONTHS` in `src/js/domain/dates.js`) are built so quarter or half year can be added later.
 - Backups are format 8. Hidden tags are saved with the chart; an older app version that imports the backup ignores them and shows those tags again.
