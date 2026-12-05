@@ -44,6 +44,11 @@ for (const asset of shell) {
   if (asset !== './') await readFile(asset);
 }
 
+// Preload hints name files directly, so a renamed module or a Lume update must not leave one pointing at nothing.
+const preloads = [...(await readFile('index.html', 'utf8')).matchAll(/rel="modulepreload" href="([^"]+)"/g)].map(match => match[1]);
+
+for (const href of preloads) assert(shell.has(href), `Preload is not in the offline shell: ${href}`);
+
 const manifest = JSON.parse(await readFile('manifest.webmanifest', 'utf8'));
 
 assert.equal(manifest.scope, './');

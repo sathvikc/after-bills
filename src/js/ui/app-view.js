@@ -2,11 +2,8 @@ import { effect } from 'lume-js';
 import { deriveScreen } from '../state/screen.js';
 import { data, refresh, ui } from '../state/store.js';
 import { icon } from './components.js';
-import { createEditor } from './editor.js';
-import { createChartsView } from './charts.js';
-import { settingsView } from './settings.js';
 import { createToast } from './toast.js';
-import { bindView, createHomeView, createLedgerView } from './views.js';
+import { bindView, createHomeView } from './views.js';
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pathname;
@@ -23,6 +20,35 @@ function ledgerHash(filter) {
   return filter === 'activity' ? '#ledger' : `#${filter}`;
 }
 
+const pageModules = {
+  ledger: () => import('./ledger.js'),
+  charts: () => import('./charts.js'),
+  settings: () => import('./settings.js')
+};
+
+/**
+ * The editor sheet loads on first use. Calls made before it arrives wait for it and then run.
+ * @param {ReturnType<typeof createToast>} notify
+ */
+function lazyEditor(notify) {
+  let loaded;
+
+  const load = () => loaded ??= import('./editor.js').then(({ createEditor }) => createEditor(notify)).catch(error => {
+    loaded = undefined;
+
+    throw error;
+  });
+
+  const open = name => (...args) => load().then(editor => editor[name](...args)).catch(() => {
+    notify('The form could not be opened. Check your connection and try again.', { error: true });
+  });
+
+  return {
+    editEntry: open('editEntry'), addIncome: open('addIncome'), settle: open('settle'), skip: open('skip'), editSchedule: open('editSchedule'),
+    preload: () => void load().catch(() => {})
+  };
+}
+
 /**
  * Wire the shell, routing, theme and the current page to the stores.
  * @returns {{notify: ReturnType<typeof createToast>}}
@@ -32,9 +58,11 @@ export function mountApp() {
   const view = document.querySelector('#view');
   const metadata = document.querySelector('meta[name="theme-color"]');
   const notify = createToast();
-  const editor = createEditor(notify);
+  const editor = lazyEditor(notify);
   let current;
   let navigated = false;
+  let mounting = 0;
+  let warmed = false;
 
   Object.assign(ui, route(), {
     addEntry: () => editor.editEntry(),
@@ -59,14 +87,35 @@ export function mountApp() {
     if (location.hash !== ledgerHash(filter)) history.replaceState(null, '', ledgerHash(filter));
   }
 
-  /** A page is built when it opens and its bindings are disposed when it closes. */
-  function mount(page) {
+  /** A page is built when it opens and its bindings are disposed when it closes. Its code loads first, so the swap itself is synchronous. */
+  async function mount(page) {
+    const ticket = ++mounting;
+    const module = await pageModules[page]?.();
+
+    if (ticket !== mounting || !data.ledger || ui.page !== page) return;
+
     current?.dispose?.();
 
-    current = page === 'settings' ? settingsView(notify) : page === 'charts' ? createChartsView(notify)
-      : page === 'ledger' ? createLedgerView(editor, selectFilter, notify) : createHomeView(editor, notify);
+    current = page === 'settings' ? module.settingsView(notify) : page === 'charts' ? module.createChartsView(notify)
+      : page === 'ledger' ? module.createLedgerView(editor, selectFilter, notify) : createHomeView(editor, notify);
 
+    current.page = page;
     view.replaceChildren(current.layout);
+
+    // After a route change, focus the new page's heading once it exists; the first load keeps focus.
+    if (navigated) {
+      navigated = false;
+      (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+
+    if (!warmed) {
+      warmed = true;
+      setTimeout(() => {
+        editor.preload();
+        for (const load of Object.values(pageModules)) void load().catch(() => {});
+      }, 2000);
+    }
   }
 
   window.addEventListener('hashchange', () => {
@@ -88,6 +137,8 @@ export function mountApp() {
     heading.classList.toggle('visually-hidden', page === 'home');
 
     if (!data.ledger) {
+      mounting++;
+
       if (current) view.replaceChildren();
 
       current?.dispose?.();
@@ -96,18 +147,7 @@ export function mountApp() {
       return;
     }
 
-    if (current?.page !== page) {
-      mount(page);
-      current.page = page;
-    }
-
-    // After a route change, focus the new page's heading once it exists; the first load keeps focus.
-    if (navigated) {
-      navigated = false;
-      (page === 'home' ? document.querySelector('#balance-label') ?? heading : heading).focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    }
-
+    if (current?.page !== page) void mount(page);
   }, [[ui, 'page', 'pageTitle'], [data, 'ledger']]);
 
   function applyTheme() {
