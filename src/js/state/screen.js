@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartOrder, spendingBreakdown } from '../domain/charts.js';
+import { chartCounter, chartOrder, spendingBreakdown } from '../domain/charts.js';
 import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -97,7 +97,7 @@ function ledgerScreen() {
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
   const opened = ui.chartFocus;
   const focusChart = opened && ledger.charts.find(chart => chart.id === opened.chartId);
-  const focus = focusChart && filter === 'activity' ? { chart: focusChart, key: opened.key } : null;
+  const focus = focusChart && filter === 'activity' ? { count: chartCounter(focusChart, tags), key: opened.key } : null;
   const focusLabel = focus ? `${opened.label} (${focusChart.name} chart)` : '';
   const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, focus });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel, focusLabel });
@@ -179,12 +179,13 @@ function chartsScreen() {
   const earliest = periodStart(unit, first);
   const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
   const { currency } = ledger.settings;
-  const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) });
+  const allTags = ledgerTags(ledger);
+  const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) }, allTags);
   const everyTag = chart?.rest === 'tags';
   const hidden = chart?.rest === 'hide';
   const net = breakdown.received - breakdown.spent;
   // A tag keeps its color whatever the period: its place in the chart, then its place in the ledger's tag list.
-  const slots = new Map(chartOrder(chart ?? { tags: [], rest: 'other' }, ledgerTags(ledger)).map((tag, index) => [tagKey(tag), index]));
+  const slots = new Map(chartOrder(chart ?? { tags: [], rest: 'other' }, allTags).map((tag, index) => [tagKey(tag), index]));
   const periods = [];
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
@@ -219,7 +220,8 @@ function chartsScreen() {
     ui.chartRows = rows;
     ui.chartGradient = rows.length ? donutGradient(rows, total) : '';
     ui.chartTotal = formatMoney(total, currency);
-    ui.chartCaption = hidden ? `of ${formatMoney(breakdown.spent, currency)} spent` : 'spent';
+    // Only these tags: the hole shows their total and what share of all spending it is, e.g. "5% of $2,247.94 spent".
+    ui.chartCaption = hidden && total ? `${percent(total, breakdown.spent)} of ${formatMoney(breakdown.spent, currency)} spent` : 'spent';
     ui.chartEmpty = hidden && breakdown.spent > 0 ? 'Nothing tagged for this chart in this period.' : 'Expenses you record in this period appear here.';
     ui.hasSpending = rows.length > 0;
     ui.noSpending = !rows.length;

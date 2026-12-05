@@ -1,4 +1,3 @@
-import { countedTag } from '../domain/charts.js';
 import { tagKey } from '../domain/records.js';
 
 /**
@@ -163,22 +162,22 @@ const emptyStates = {
 };
 
 /**
- * One chart row opened in the Ledger: the chart's tags and rest choice, and the row's tag key ('' for the Other or
- * Untagged row). Its period is the Ledger's own year or month filter.
- * @typedef {{chart: {tags: string[], rest: string}, key: string}} ChartFocus
+ * One chart row opened in the Ledger: the chart's counter (chartCounter) and the row's tag key ('' for the Other
+ * or Untagged row). Its period is the Ledger's own year or month filter.
+ * @typedef {{count: (entry: {tags?: string[]}) => string|undefined, key: string}} ChartFocus
  */
 
 /**
  * Whether a posted entry is one of the expenses a chart row counted, using the chart's own rule so the
  * Ledger total matches the row.
- * @param {{kind: string, settledOn: string|null, tags?: string[]}} entry
+ * @param {{kind: string, tags?: string[]}} entry
  * @param {ChartFocus} focus
  * @returns {boolean}
  */
-export function countsToward(entry, { chart, key }) {
+export function countsToward(entry, { count, key }) {
   if (entry.kind !== 'expense') return false;
 
-  const tag = countedTag(entry, chart);
+  const tag = count(entry);
 
   return tag === undefined ? key === '' : tagKey(tag) === key;
 }

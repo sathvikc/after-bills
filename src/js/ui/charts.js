@@ -39,17 +39,18 @@ function iconButton(label, symbol, handler, attributes = {}) {
   return node('button', { type: 'button', className: 'button icon-button', 'aria-label': label, 'data-onclick': handler, ...attributes }, icon(symbol));
 }
 
+// What the chart shows. The first two cover everything spent; the last covers only the picked tags.
 const restChoices = [
-  ['other', 'One Other row', 'Spending without these tags is summed into a single Other row.'],
-  ['tags', 'Each tag on its own row', 'Every other tag gets a row too, counted after these in A to Z order.'],
-  ['hide', 'Leave it out', 'Only these tags are drawn, and their shares add up to 100%.']
+  ['tags', 'Every tag', 'Everything you spent, one row per tag.'],
+  ['other', 'Picked tags + Other', 'Everything you spent: a row per picked tag, the rest in one Other row.'],
+  ['hide', 'Only picked tags', 'Just these tags. Their shares add up to 100% of their own total.']
 ];
 
 /** The sheet that names a chart and orders its tags. Its draft lives in its own store until Save. */
 function chartSheet(notify) {
   const draft = state({
     id: '', name: '', picked: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, error: '', noError: true, busy: false,
-    pickedRows: [], availableRows: [], pickHint: ''
+    pickedRows: [], availableRows: [], pickHint: '', noPickHint: false, tagsLabel: '', tagsHint: ''
   });
 
   const picked = node('ol', { className: 'chart-picked' });
@@ -63,18 +64,18 @@ function chartSheet(notify) {
       node('div', { className: 'form-stack' },
         node('label', { className: 'field' }, node('span', { text: 'Name' }),
           node('input', { type: 'text', 'data-bind': 'name', maxlength: MAX_CHART_NAME, placeholder: 'e.g. Spending', autocomplete: 'off', required: true })),
-        node('div', { className: 'field', role: 'group', 'aria-labelledby': 'chart-tags-label' },
-          node('span', { id: 'chart-tags-label', text: 'Tags, in order' }),
-          node('small', { className: 'muted', text: 'An entry counts toward the first tag here that it carries, whatever order you tagged it in.' }),
-          picked,
-          node('p', { className: 'muted', 'data-bind': 'pickHint' }),
-          available),
         node('fieldset', { className: 'rest-field' },
-          node('legend', { text: 'Spending without these tags' }),
+          node('legend', { text: 'Show' }),
           ...restChoices.map(([value, label, hint]) => node('label', { className: 'check-field' },
             node('input', { type: 'radio', name: 'chart-rest', value, 'data-bind': 'rest' }),
             node('span', { text: label }),
-            node('small', { className: 'muted', text: hint }))))),
+            node('small', { className: 'muted', text: hint })))),
+        node('div', { className: 'field', role: 'group', 'aria-labelledby': 'chart-tags-label' },
+          node('span', { id: 'chart-tags-label', 'data-bind': 'tagsLabel' }),
+          node('small', { className: 'muted', 'data-bind': 'tagsHint' }),
+          picked,
+          node('p', { className: 'muted', 'data-bind': 'pickHint', 'data-hidden': 'noPickHint' }),
+          available)),
       node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
       node('div', { className: 'sheet-actions' },
         node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'isNew', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
@@ -117,14 +118,21 @@ function chartSheet(notify) {
   group.add(effect(() => {
     const tags = data.ledger ? ledgerTags(data.ledger) : [];
     const chosen = new Set(draft.picked.map(tagKey));
-    draft.pickedRows = draft.picked.map((tag, index) => ({ key: tagKey(tag), tag, first: index === 0, last: index === draft.picked.length - 1 }));
-    // Showing every tag, the tags not listed follow in the chart's own order (A to Z), so the sheet shows the full order.
-    const rest = draft.rest === 'tags' ? chartOrder({ tags: draft.picked, rest: 'tags' }, tags).slice(draft.picked.length) : tags.filter(tag => !chosen.has(tagKey(tag)));
+    const everyTag = draft.rest === 'tags';
+    // Showing every tag, the list is the chart's whole counting order: tags you moved, then the rest most used first.
+    const order = chartOrder({ tags: draft.picked, rest: draft.rest }, tags);
 
-    draft.availableRows = rest.map(tag => ({ key: tagKey(tag), tag }));
-    draft.pickHint = draft.rest === 'tags'
-      ? (draft.picked.length ? 'Then every other tag, in this order. Tap one to count it earlier:' : 'Every tag counts in this order, A to Z. Tap one to count it first:')
-      : draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
+    draft.pickedRows = order.map((tag, index) => ({
+      key: tagKey(tag), tag, index, first: index === 0, last: index === order.length - 1,
+      auto: index >= draft.picked.length, autoStart: everyTag && index === draft.picked.length && index > 0
+    }));
+    draft.availableRows = everyTag ? [] : tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
+    draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
+    draft.tagsHint = everyTag
+      ? 'An expense with several tags counts toward the one highest here. Tags you have not moved are listed most used first.'
+      : 'An expense with several of these tags counts toward the one highest here.';
+    draft.pickHint = draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
+    draft.noPickHint = everyTag;
   }));
 
   // Editing the draft clears a stale error.
@@ -136,12 +144,13 @@ function chartSheet(notify) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
+      // Moving works on the order shown; everything down to the moved rows becomes your own order and is saved.
       const move = by => {
-        const tags = [...draft.picked];
+        const tags = draft.pickedRows.map(item => item.tag);
         const index = tags.indexOf(element.tag);
 
         [tags[index], tags[index + by]] = [tags[index + by], tags[index]];
-        draft.picked = tags;
+        draft.picked = tags.slice(0, Math.max(draft.picked.length, index + 1, index + by + 1));
       };
 
       const up = node('button', { type: 'button', className: 'button icon-button small', 'aria-label': 'Move up' }, icon('up'));
@@ -154,16 +163,18 @@ function chartSheet(notify) {
       element.append(node('span', { className: 'chart-swatch' }), node('span', { className: 'chart-picked-name' }), up, down, remove);
     },
     update(row, element) {
-      const index = draft.picked.indexOf(row.tag);
       const [up, down, remove] = element.querySelectorAll('button');
 
       element.tag = row.tag;
-      element.querySelector('.chart-swatch').style.setProperty('--swatch', seriesColor(index));
+      element.classList.toggle('auto-start', row.autoStart);
+      element.querySelector('.chart-swatch').style.setProperty('--swatch', seriesColor(row.index));
+      // A tag you have not moved has nothing to remove; on an every-tag chart, removing returns a tag to most-used order.
+      remove.hidden = row.auto;
       element.querySelector('.chart-picked-name').textContent = `#${row.tag}`;
       up.disabled = row.first;
       down.disabled = row.last;
       for (const [button, verb] of [[up, 'up'], [down, 'down'], [remove, 'Remove']]) {
-        button.setAttribute('aria-label', verb === 'Remove' ? `Remove #${row.tag}` : `Move #${row.tag} ${verb}`);
+        button.setAttribute('aria-label', verb === 'Remove' ? (draft.rest === 'tags' ? `Put #${row.tag} back in most-used order` : `Remove #${row.tag}`) : `Move #${row.tag} ${verb}`);
       }
     }
   }));

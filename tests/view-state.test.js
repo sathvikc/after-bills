@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spendingBreakdown } from '../src/js/domain/charts.js';
+import { chartCounter, spendingBreakdown } from '../src/js/domain/charts.js';
 import { tagKey } from '../src/js/domain/records.js';
 import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel } from '../src/js/state/view-state.js';
 
@@ -101,16 +101,17 @@ test('a chart row opened in the Ledger lists exactly the expenses that make up i
   const total = listing => listing.groups.reduce((sum, group) => sum + group.rows.reduce((rows, row) => rows + row.record.amount, 0), 0);
 
   for (const chart of [{ tags: ['Groceries'], rest: 'other' }, { tags: ['Car'], rest: 'tags' }, { tags: ['Groceries', 'Car'], rest: 'hide' }, { tags: [], rest: 'tags' }]) {
-    const breakdown = spendingBreakdown(history, chart, range);
+    const allTags = ['Groceries', 'Whole Foods', 'Transport', 'Car'];
+    const breakdown = spendingBreakdown(history, chart, range, allTags);
     const rows = [...breakdown.slices.map(slice => [tagKey(slice.tag), slice.amount]), ['', breakdown.other]];
 
     for (const [key, amount] of rows) {
-      assert.equal(total(ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { chart, key } })), amount, `${JSON.stringify(chart)} row "${key}"`);
+      assert.equal(total(ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { count: chartCounter(chart, allTags), key } })), amount, `${JSON.stringify(chart)} row "${key}"`);
     }
   }
 
   // Both grocery entries count toward Groceries when it is listed, whatever order they were tagged in.
-  const listing = ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { chart: { tags: ['Groceries'], rest: 'tags' }, key: 'groceries' } });
+  const listing = ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { count: chartCounter({ tags: ['Groceries'], rest: 'tags' }, []), key: 'groceries' } });
 
   assert.deepEqual(listing.groups.flatMap(group => group.rows.map(row => row.record.id)).sort(), ['groc', 'wf']);
 });

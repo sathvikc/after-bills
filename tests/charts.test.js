@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartDetails, chartOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -39,24 +39,28 @@ test('the breakdown keeps to the period and reports income separately', () => {
   assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
-test('showing every tag counts in the chart order: listed tags first, then every other tag A to Z', () => {
-  const all = spendingBreakdown(history, ALL_TAGS_CHART, december);
+test('showing every tag counts in the chart order: listed tags first, then every other tag most used first', () => {
+  // The ledger's tags, most used first (ledgerTags order).
+  const allTags = ['Transport', 'Car', 'dining', 'Work', 'Housing', 'Salary'];
+  const all = spendingBreakdown(history, ALL_TAGS_CHART, december, allTags);
 
-  // The car wash is tagged Transport, Car: Car comes first A to Z, whatever order the entry was tagged in.
-  assert.deepEqual(all.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  // The car wash is tagged Transport, Car: Transport is used more, so it counts there whatever the entry's order.
+  assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
   assert.equal(all.other, 500);
   assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.other), all.spent);
 
   const both = [posted('a', 'expense', 100, '2026-12-01', ['Whole Foods', 'Groceries']), posted('b', 'expense', 200, '2026-12-02', ['Groceries', 'Whole Foods'])];
 
-  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december).slices, [{ tag: 'Groceries', amount: 300 }]);
-  assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december).slices, [{ tag: 'Whole Foods', amount: 300 }]);
+  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Groceries', 'Whole Foods']).slices, [{ tag: 'Groceries', amount: 300 }]);
+  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Whole Foods', 'Groceries']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
+  assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december, ['Groceries', 'Whole Foods']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
 
-  // Listing Transport first moves the car wash to it.
-  const transportFirst = spendingBreakdown(history, { tags: ['Transport'], rest: 'tags' }, december);
-
-  assert.deepEqual(transportFirst.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
-  assert.deepEqual(chartOrder({ tags: ['Rent'], rest: 'tags' }, ['car', 'Rent', 'Amazon', 'bills']), ['Rent', 'Amazon', 'bills', 'car']);
+  // Listing Car first moves the car wash to it; a tag the ledger list lacks still gets a row after the rest.
+  assert.deepEqual(spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december, allTags).slices[0], { tag: 'Car', amount: 1850 });
+  assert.equal(chartCounter(ALL_TAGS_CHART, ['Car'])({ tags: ['Unknown', 'Car'] }), 'Car');
+  assert.equal(chartCounter(ALL_TAGS_CHART, [])({ tags: ['Unknown'] }), 'Unknown');
+  assert.equal(chartCounter({ tags: ['Car'], rest: 'other' }, allTags)({ tags: ['Transport'] }), undefined);
+  assert.deepEqual(chartOrder({ tags: ['Rent'], rest: 'tags' }, ['car', 'Rent', 'Amazon', 'bills']), ['Rent', 'car', 'Amazon', 'bills']);
   assert.deepEqual(chartOrder({ tags: ['Rent', 'Car'], rest: 'other' }, ['Amazon']), ['Rent', 'Car']);
 });
 
