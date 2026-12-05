@@ -4,8 +4,9 @@ export const MAX_CHART_NAME = 40;
 
 /**
  * What a chart does with spending outside its tags: 'other' sums it into one Other row; 'tags' gives each
- * remaining expense to its own first tag, so the chart covers every tag with the listed ones counted first.
- * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'}} Chart
+ * remaining expense to its own first tag, so the chart covers every tag with the listed ones counted first;
+ * 'hide' leaves that spending out of the donut and the percentages, which cover only the chart's tags.
+ * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide'}} Chart
  */
 
 /** The chart every new ledger starts with. Its fixed ID keeps backups from two devices from doubling it. */
@@ -23,7 +24,7 @@ export function chartDetails(value) {
   requireValid(name && name.length <= MAX_CHART_NAME, `Name the chart in ${MAX_CHART_NAME} characters or fewer.`);
   const tags = normalizeTags(value.tags, { limit: Infinity });
   // Charts saved before the choice existed sum the rest into Other.
-  const rest = value.rest === 'tags' ? 'tags' : 'other';
+  const rest = value.rest === 'tags' || value.rest === 'hide' ? value.rest : 'other';
 
   requireValid(tags.length > 0 || rest === 'tags', 'Pick at least one tag, or show every tag.');
 

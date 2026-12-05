@@ -135,3 +135,28 @@ test('ledgers and backups from before charts get All tags or none, and backups c
   assert.deepEqual(merged.charts.map(chart => chart.name), ['All tags', 'Mine', 'Who']);
   assert.equal(importCounts(local, merged).charts, 1);
 });
+
+test('a chart can leave out the spending outside its tags, and only needs a tag to do it', () => {
+  assert.equal(chartDetails({ id: 'c1', name: 'A', tags: ['Food'], rest: 'hide' }).rest, 'hide');
+  assert.equal(chartDetails({ id: 'c1', name: 'A', tags: ['Food'], rest: 'nonsense' }).rest, 'other');
+  assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: [], rest: 'hide' }), /at least one tag/);
+  assert.equal(saveChart(emptyLedger(), { id: 'a', name: 'A', tags: ['Food'], rest: 'hide' }).charts.at(-1).rest, 'hide');
+});
+
+test('hiding the rest leaves the breakdown math alone, so the screen can drop Other', () => {
+  const history = [
+    { kind: 'expense', amount: 999, settledOn: '2026-12-03', tags: ['Subscriptions'] },
+    { kind: 'expense', amount: 347_784, settledOn: '2026-12-04', tags: ['Food'] }
+  ];
+  const hidden = spendingBreakdown(history, { tags: ['Subscriptions'], rest: 'hide' }, december);
+
+  assert.deepEqual(hidden, spendingBreakdown(history, { tags: ['Subscriptions'], rest: 'other' }, december));
+  assert.equal(hidden.slices[0].amount + hidden.other, hidden.spent);
+});
+
+test('a chart that hides the rest survives a backup', () => {
+  const source = saveChart(emptyLedger(), { id: 'subs', name: 'Subscriptions', tags: ['Subscriptions'], rest: 'hide' });
+
+  assert.equal(parseBackup(exportBackup(source)).charts.at(-1).rest, 'hide');
+  assert.deepEqual(parseBackup(exportBackup(source)).charts, source.charts);
+});
