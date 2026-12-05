@@ -1,5 +1,6 @@
+import { chartDetails } from './charts.js';
 import { addDays, isDate, laterDate } from './dates.js';
-import { entryDetails, ledgerTags, matchTagSpelling, requireValid, settingsDetails, validId } from './records.js';
+import { entryDetails, ledgerTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findEntry, nextPayday, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
@@ -181,4 +182,43 @@ export function changeSettings(ledger, input, expected) {
   const updates = Object.fromEntries(changed.map(key => [key, settings[key]]));
 
   return { ...ledger, settings: { ...current, ...updates } };
+}
+
+/**
+ * Rename a tag on every entry, schedule and chart. Renaming onto a tag already in use merges the two under the
+ * existing spelling; a change of case alone respells the tag. Changed records get a new version, so a form
+ * still open on one of them is refused instead of saving the old name back.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {{from: string, to: string}} input
+ * @returns {import('./records.js').Ledger}
+ */
+export function renameTag(ledger, { from, to }) {
+  const [name] = normalizeTags([to]);
+
+  requireValid(name, 'Enter a new name for the tag.');
+
+  const old = tagKey(from);
+  const known = ledgerTags(ledger);
+
+  requireValid(known.some(tag => tagKey(tag) === old), 'This tag is no longer in use. Pick it again.');
+
+  const spelled = tagKey(name) === old ? name : known.find(tag => tagKey(tag) === tagKey(name)) ?? name;
+  const version = ledger.revision + 1;
+  const carries = tags => (tags ?? []).some(tag => tagKey(tag) === old);
+  const swap = tags => normalizeTags(tags.map(tag => tagKey(tag) === old ? spelled : tag), { truncate: true, limit: Infinity });
+  const record = item => carries(item.tags) ? { ...item, tags: swap(item.tags), version } : item;
+
+  return {
+    ...ledger,
+    entries: ledger.entries.map(record),
+    schedules: ledger.schedules.map(schedule => {
+      const periods = schedule.periods.map(record);
+      const changed = carries(schedule.tags) || periods.some((period, index) => period !== schedule.periods[index]);
+
+      return changed ? { ...record(schedule), periods, version } : schedule;
+    }),
+    charts: (ledger.charts ?? []).map(chart => carries(chart.tags) || carries(chart.hidden)
+      ? chartDetails({ ...chart, tags: swap(chart.tags), ...(chart.hidden ? { hidden: swap(chart.hidden) } : {}) })
+      : chart)
+  };
 }

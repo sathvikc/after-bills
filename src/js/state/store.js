@@ -3,7 +3,7 @@ import { persist } from 'lume-js/addons';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
-import { changeSettings, deleteEntry, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
+import { changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -30,7 +30,7 @@ export const ui = state({
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
   toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: '',
-  lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '',
+  lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
   chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: ''
@@ -125,6 +125,7 @@ export const actions = {
   changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
   saveChart: input => write(ledger => saveChart(ledger, input)),
   deleteChart: id => write(ledger => deleteChart(ledger, id)),
+  renameTag: input => write(ledger => renameTag(ledger, input)),
   /** Merge a backup file and report how many entries and schedules it added. */
   importBackup: async file => {
     const backup = parseBackup(await file.text());

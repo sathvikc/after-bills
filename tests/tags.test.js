@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { deriveLedger, saveEntry } from '../src/js/domain/ledger.js';
+import { deriveLedger, renameTag, saveEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
 import { entryName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
@@ -141,4 +141,44 @@ test('names fall back to the first tag, details skip it, and the tag filter keep
   assert.deepEqual(withTags(records, ['car', UNTAGGED]).map(entryName), ['Cash', 'Old', 'Fuel']);
   assert.deepEqual(withTags(records, ['gone']), []);
   assert.equal(withTags(records, []), records);
+});
+
+test('renaming a tag changes every entry, schedule and chart, and merges onto a tag already in use', () => {
+  let ledger = add(add(emptyLedger(), 'a', ['Whole Foods', 'Groceries']), 'b', ['whole foods']);
+
+  ledger = changeSchedule(ledger, {
+    id: 'box', expectedVersion: null, kind: 'expense', amount: 3000, description: 'Veg box',
+    anchor: today, frequency: 'monthly', tags: ['Whole Foods']
+  }, today);
+  ledger = { ...ledger, revision: 5, charts: [
+    { id: 'all-tags', name: 'All tags', tags: ['Groceries'], rest: 'tags', hidden: ['Whole Foods'] },
+    { id: 'food', name: 'Food', tags: ['Whole Foods', 'Dining'], rest: 'other' }
+  ] };
+
+  const renamed = renameTag(ledger, { from: 'WHOLE FOODS', to: ' #Costco ' });
+
+  assert.deepEqual(renamed.entries.map(entry => [entry.tags, entry.version]), [[['Costco', 'Groceries'], 6], [['Costco'], 6]]);
+  assert.deepEqual(renamed.schedules[0].tags, ['Costco']);
+  assert.deepEqual(renamed.schedules[0].periods.map(period => period.tags), [['Costco']]);
+  assert.equal(renamed.schedules[0].version, 6);
+  assert.deepEqual(findEntry(renamed, 'r:box:2026-05-01').tags, ['Costco']);
+  assert.deepEqual(renamed.charts[0].hidden, ['Costco']);
+  assert.deepEqual(renamed.charts[1].tags, ['Costco', 'Dining']);
+
+  // Onto a tag in use: one tag under its existing spelling, and a hidden tag that is now listed stays listed.
+  const merged = renameTag(ledger, { from: 'Whole Foods', to: 'groceries' });
+
+  assert.deepEqual(merged.entries.map(entry => entry.tags), [['Groceries'], ['Groceries']]);
+  assert.deepEqual(merged.charts[0], { id: 'all-tags', name: 'All tags', tags: ['Groceries'], rest: 'tags' });
+
+  // Case alone respells; records without the tag are left as they were.
+  const respelled = renameTag(ledger, { from: 'groceries', to: 'GROCERIES' });
+
+  assert.deepEqual(respelled.entries[0].tags, ['Whole Foods', 'GROCERIES']);
+  assert.equal(respelled.entries[1], ledger.entries[1]);
+  assert.equal(respelled.schedules[0], ledger.schedules[0]);
+
+  assert.throws(() => renameTag(ledger, { from: 'Whole Foods', to: ' # ' }), /new name/);
+  assert.throws(() => renameTag(ledger, { from: 'Whole Foods', to: 'x'.repeat(25) }), /at most 24/);
+  assert.throws(() => renameTag(ledger, { from: 'Gone', to: 'New' }), /no longer in use/);
 });

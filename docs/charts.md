@@ -6,6 +6,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 - An entry has up to 10 tags of up to 24 characters each. Tags replace categories: use them for the kind of spending (Groceries), the place (Costco) or anything else you want to total.
 - Matching ignores case and a leading `#`: `#groceries` and `Groceries` are the same tag.
+- Settings > Tags renames a tag on every entry, schedule and chart at once. Renaming onto a tag already in use merges the two under that tag's spelling. Importing a backup made before the rename brings the old name back on the records it adds.
 - The order you type an entry's tags in never decides where it counts on a chart. Only the chart's own order does.
 - Entry rows show every tag. The one exception is an entry with no description: it is named after its first tag, so that tag is not repeated under the name.
 
@@ -40,7 +41,6 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 - Other is not tappable: no tag filter can express "none of these tags" or "only hidden tags".
 - Colors follow the chart's order: the first eight positions use the fixed palette, later ones get generated colors kept far from those. Reordering tags changes their colors.
-- A chart stores tag names. There is no tag rename, so retagging entries under a new name leaves the old name in saved charts until you edit them.
 - Periods are month or calendar year only. The period helpers (`PERIOD_MONTHS` in `src/js/domain/dates.js`) are built so quarter or half year can be added later.
 - Backups are format 8. Hidden tags are saved with the chart; an older app version that imports the backup ignores them and shows those tags again.
 

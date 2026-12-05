@@ -239,12 +239,26 @@ function backupReminder() {
   });
 }
 
+/** The tags Settings can rename, A to Z, after a prompt to pick one. */
+function tagRename() {
+  const ledger = data.ledger;
+
+  if (!ledger) return;
+
+  const tags = ledgerTags(ledger).sort((a, b) => a.localeCompare(b));
+
+  batch(() => {
+    ui.renameOptions = [{ value: '', label: 'Choose a tag' }, ...tags.map(tag => ({ value: tag, label: `#${tag}` }))];
+    ui.noTagsToRename = !tags.length;
+  });
+}
+
 /**
  * Derive every displayed value into `ui`, so the DOM only ever binds to flat keys and keyed lists.
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename)];
 
   return () => stops.forEach(stop => stop());
 }

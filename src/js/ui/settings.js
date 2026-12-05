@@ -1,7 +1,7 @@
 import { effect } from 'lume-js';
-import { createCleanupGroup, watch } from 'lume-js/addons';
+import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { settingsDetails } from '../domain/records.js';
+import { MAX_TAG_LENGTH, normalizeTags, settingsDetails, tagKey } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions, data, ui } from '../state/store.js';
 import { bankAmount, exportBackupFile, node, panel, segmentedChoice } from './components.js';
@@ -38,6 +38,18 @@ function importMessage({ entries, schedules, charts, openingBalance }) {
   return parts.length ? `Imported ${parts.join(', ')}.` : 'Nothing new to import. This ledger already has every record in the backup.';
 }
 
+function tagRenameForm() {
+  return node('form', { className: 'panel-body form-stack', 'data-onsubmit': 'renameTag' },
+    node('p', { className: 'muted', text: 'Changes the tag on every entry, schedule and chart. Renaming it to a tag you already use joins the two.' }),
+    node('label', { className: 'field' },
+      node('span', { text: 'Tag' }),
+      node('span', { className: 'select-shell' }, node('select', { name: 'renameFrom', required: true, 'data-bind': 'renameFrom', 'data-disabled': 'noTagsToRename' }))),
+    node('label', { className: 'field' },
+      node('span', { text: 'New name' }),
+      node('input', { name: 'renameTo', required: true, maxlength: MAX_TAG_LENGTH, autocomplete: 'off', 'data-bind': 'renameTo', 'data-disabled': 'noTagsToRename' })),
+    node('div', { className: 'inline-actions' }, node('button', { className: 'button secondary', type: 'submit', text: 'Rename tag', 'data-disabled': 'renameBusy' })));
+}
+
 function backups() {
   return node('div', { className: 'panel-body form-stack' },
     node('p', { className: 'muted', text: 'Export a copy of your ledger or import a backup. Matching records already on this device are kept.' }),
@@ -57,7 +69,7 @@ export function settingsView(notify) {
   const group = createCleanupGroup();
 
   const layout = node('div', { className: 'stack settings-view' },
-    panel('Ledger balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Backups', backups(), { symbol: 'archive' }),
+    panel('Ledger balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Tags', tagRenameForm(), { symbol: 'tag' }), panel('Backups', backups(), { symbol: 'archive' }),
     node('p', { className: 'muted app-version', text: `After Bills v${APP_VERSION}` }));
 
   // The form edits against the settings it last showed, so a change from another tab is refused, not overwritten.
@@ -86,6 +98,28 @@ export function settingsView(notify) {
         notify('Ledger balance saved.');
       } catch (failure) {
         notify(failure.message, { error: true });
+      }
+    },
+    async renameTag(event) {
+      event.preventDefault();
+
+      const from = ui.renameFrom;
+
+      ui.renameBusy = true;
+
+      try {
+        const [to] = normalizeTags([ui.renameTo]);
+
+        await actions.renameTag({ from, to: ui.renameTo });
+        // A Ledger filter ticking the old tag follows it to the new name.
+        ui.tags = [...new Set(ui.tags.map(key => key === tagKey(from) ? tagKey(to) : key))];
+        ui.renameFrom = '';
+        ui.renameTo = '';
+        notify(`Renamed #${from} to #${to}.`);
+      } catch (failure) {
+        notify(failure.message, { error: true });
+      } finally {
+        ui.renameBusy = false;
       }
     },
     chooseBackup: () => layout.querySelector('input[type="file"]').click(),
@@ -126,6 +160,17 @@ export function settingsView(notify) {
       notify(failure.message, { error: true });
     }
   }, { immediate: false }));
+
+  group.add(repeat(layout.querySelector('select[name="renameFrom"]'), ui, 'renameOptions', {
+    key: option => option.value,
+    element: 'option',
+    create(option, element) {
+      element.value = option.value;
+    },
+    update(option, element) {
+      element.textContent = option.label;
+    }
+  }));
 
   group.add(bindView(layout));
 
