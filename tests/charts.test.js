@@ -34,8 +34,8 @@ test('each expense counts once, toward the first chart tag it carries in chart o
 test('the breakdown keeps to the period and reports income separately', () => {
   const november = spendingBreakdown(history, listed(['Car']), { from: '2026-11-01', to: '2026-11-30' });
 
-  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], other: 0 });
-  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], other: 0 });
+  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], untagged: 0, other: 0 });
+  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], untagged: 0, other: 0 });
   assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
@@ -46,8 +46,9 @@ test('showing every tag counts in the chart order: listed tags first, then every
 
   // The car wash is tagged Transport, Car: Transport is used more, so it counts there whatever the entry's order.
   assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
-  assert.equal(all.other, 500);
-  assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.other), all.spent);
+  assert.equal(all.untagged, 500);
+  assert.equal(all.other, 0);
+  assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.untagged), all.spent);
 
   const both = [posted('a', 'expense', 100, '2026-12-01', ['Whole Foods', 'Groceries']), posted('b', 'expense', 200, '2026-12-02', ['Groceries', 'Whole Foods'])];
 
@@ -207,7 +208,7 @@ test('a pair keeps its usual order even when the other tag beats more tags', () 
   assert.ok(order.indexOf('Whole Foods') < order.indexOf('Groceries'));
 });
 
-test('a hidden tag gets no row on an every-tag chart; its expenses count toward their next tag or Untagged', () => {
+test('a hidden tag gets no row on an every-tag chart; its expenses count toward their next tag or Other', () => {
   const chart = chartDetails({ id: 'all-tags', name: 'All tags', tags: ['Whole Foods', 'Groceries'], rest: 'tags', hidden: ['Whole Foods', 'Costco', 'Costco'] });
 
   // A tag both listed and hidden stays listed; duplicates go.
@@ -219,6 +220,16 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
   assert.equal(count({ tags: ['Costco', 'Groceries', 'Household'] }), 'Groceries');
   assert.equal(count({ tags: ['Costco'] }), undefined);
   assert.equal(chartDetails({ id: 'c', name: 'C', tags: ['Car'], rest: 'other', hidden: ['Costco'] }).hidden, undefined);
+
+  // Untagged holds only expenses with no tags, so it matches the Ledger's Untagged filter; hidden-only ones are Other.
+  const spent = [posted('a', 'expense', 100, '2026-12-01', ['Costco']), posted('b', 'expense', 200, '2026-12-01', []), posted('c', 'expense', 400, '2026-12-01', ['Costco', 'Groceries'])];
+  const breakdown = spendingBreakdown(spent, chart, december, ['Costco', 'Groceries']);
+
+  assert.deepEqual([breakdown.untagged, breakdown.other], [200, 100]);
+  assert.deepEqual(breakdown.slices.filter(slice => slice.amount), [{ tag: 'Groceries', amount: 400 }]);
+
+  // A chart of picked tags still counts untagged expenses in Other.
+  assert.deepEqual([spendingBreakdown(spent, listed(['Groceries']), december).untagged, spendingBreakdown(spent, listed(['Groceries']), december).other], [0, 300]);
 });
 
 test('charts list only tags used on expenses', () => {

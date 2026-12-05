@@ -189,7 +189,9 @@ function chartsScreen() {
   const shown = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: everyTag ? [UNTAGGED] : null, label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+    ...(breakdown.untagged > 0 ? [{ key: 'untagged', filterTags: [UNTAGGED], label: 'Untagged', amount: breakdown.untagged, color: 'var(--series-other)' }] : []),
+    // Other cannot open the Ledger: no tag filter means "none of these tags" or "only hidden tags".
+    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: null, label: 'Other', amount: breakdown.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
   ];
 
   const largest = Math.max(...shown.map(row => row.amount));

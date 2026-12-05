@@ -167,18 +167,21 @@ export function chartCounter(chart, allTags = []) {
 /**
  * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
  * carries (the chart's order, not the entry's). With rest 'tags', an expense carrying none of them counts
- * toward its highest tag in chartOrder. What is left is Other, so the slices and Other add up to what was spent.
+ * toward its highest tag in chartOrder. On such a chart an expense with no tags is Untagged; everything else left
+ * over is Other (on an every-tag chart, expenses whose only tags are hidden). Slices, Untagged and Other add up to
+ * what was spent. Charts of picked tags count untagged expenses in Other.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
  * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @param {string[]} [allTags] Every tag in the ledger in usualTagOrder; needed when the chart shows every tag.
- * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], other: number}}
+ * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], untagged: number, other: number}}
  */
 export function spendingBreakdown(history, chart, range, allTags = []) {
   const slices = new Map(chart.tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
   const countedTag = chartCounter(chart, allTags);
   let spent = 0;
   let received = 0;
+  let untagged = 0;
   let other = 0;
 
   for (const entry of history) {
@@ -192,6 +195,11 @@ export function spendingBreakdown(history, chart, range, allTags = []) {
     spent += entry.amount;
     const tag = countedTag(entry);
 
+    if (tag === undefined && chart.rest === 'tags' && !entry.tags?.length) {
+      untagged += entry.amount;
+      continue;
+    }
+
     if (tag === undefined) {
       other += entry.amount;
       continue;
@@ -202,5 +210,5 @@ export function spendingBreakdown(history, chart, range, allTags = []) {
     slices.get(tagKey(tag)).amount += entry.amount;
   }
 
-  return { spent, received, slices: [...slices.values()], other };
+  return { spent, received, slices: [...slices.values()], untagged, other };
 }

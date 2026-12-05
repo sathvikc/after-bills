@@ -149,7 +149,7 @@ function chartSheet(notify) {
     draft.availableRows = (everyTag ? draft.hidden : tags.filter(tag => !chosen.has(tagKey(tag)))).map(tag => ({ key: tagKey(tag), tag }));
     draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
     draft.tagsHint = everyTag
-      ? 'An expense with several tags counts toward the one highest here. ✕ hides a tag: its expenses count toward their next tag, or Untagged.'
+      ? 'An expense with several tags counts toward the one highest here. ✕ hides a tag: its expenses count toward their next tag, or Other when they have no other tag.'
       : 'An expense with several of these tags counts toward the one highest here.';
     draft.pickHint = everyTag ? 'Hidden. Tap a tag to show it again:' : draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
     draft.noPickHint = everyTag && !draft.hidden.length;

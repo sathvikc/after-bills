@@ -20,7 +20,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 | Show | Rows | Shares are of |
 |---|---|---|
-| Every tag | One per tag, in the chart's order, plus Untagged | Everything spent |
+| Every tag | One per tag, in the chart's order, plus Untagged (no tags at all) and Other (only hidden tags) | Everything spent |
 | Picked tags + Other | One per picked tag, plus Other for everything else | Everything spent |
 | Only picked tags | One per picked tag; everything else is left out | The picked tags' own total. The centre says what share of all spending that is, e.g. "5% of $2,247.94 spent" |
 
@@ -29,7 +29,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 - Every ledger starts with All tags (Every tag). It can be edited but not deleted.
 - Until you first save it, its order is your usual order: of two tags, the one you type first more often on expenses carrying both goes higher. Expenses with only one of the two say nothing about that pair. Pairs that never meet, or tie, fall back to how many expenses use each tag. If your habits loop (A before B, B before C, C before A), one pair has to break.
 - The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add entries. Tags you create later join at the end, in your usual order.
-- ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Untagged when they carry nothing else. Hidden tags are listed under the order with a tap to show them again.
+- ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Other when every tag they carry is hidden. Untagged keeps only expenses with no tags, so it lists the same expenses as the Ledger's Untagged filter. Hidden tags are listed under the order with a tap to show them again.
 
 ## Charts and the Ledger
 
@@ -38,8 +38,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 ## Limitations
 
-- Other is not tappable: no tag filter can express "none of these tags".
-- An expense whose only tags are hidden counts in the Untagged row, but the Ledger's Untagged filter does not list it, because it still has tags.
+- Other is not tappable: no tag filter can express "none of these tags" or "only hidden tags".
 - Colors follow the chart's order: the first eight positions use the fixed palette, later ones get generated colors kept far from those. Reordering tags changes their colors.
 - A chart stores tag names. There is no tag rename, so retagging entries under a new name leaves the old name in saved charts until you edit them.
 - Periods are month or calendar year only. The period helpers (`PERIOD_MONTHS` in `src/js/domain/dates.js`) are built so quarter or half year can be added later.
