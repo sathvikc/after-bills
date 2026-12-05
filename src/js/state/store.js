@@ -34,7 +34,7 @@ export const ui = state({
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
   chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '',
-  chartView: 'share', notShare: false, notPace: true, notMonths: true, chartMonths: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
+  chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: ''
 });
 

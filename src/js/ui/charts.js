@@ -253,12 +253,15 @@ export function createChartsView(notify) {
   const rows = node('ul', { className: 'chart-rows' });
   const units = node('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'Period' });
   const periods = node('select', { 'data-bind': 'chartStart', 'aria-label': 'Jump to period' });
-  const views = segmentedChoice('chart-view', 'Chart view', [['share', 'Share', 'charts'], ['pace', 'Pace', 'activity'], ['months', 'Months', 'bars']], ui.chartView, { bind: 'chartView' });
+  // A view saved by another version of the app falls back to the donut.
+  if (!['share', 'pace', 'bars'].includes(ui.chartView)) ui.chartView = 'share';
+
+  const views = segmentedChoice('chart-view', 'Chart view', [['share', 'Share', 'charts'], ['pace', 'Pace', 'activity'], ['bars', 'Bars', 'bars']], ui.chartView, { bind: 'chartView' });
   const lines = svgNode('svg', { class: 'pace-lines', viewBox: '0 0 100 40', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   const lastLine = svgNode('path', { class: 'pace-last' });
   const nowLine = svgNode('path', { class: 'pace-now' });
   const marker = svgNode('line', { class: 'pace-at', y1: '0', y2: '40' });
-  const bars = node('div', { className: 'month-bars', 'data-hidden': 'notMonths' });
+  const bars = node('div', { className: 'chart-bars', 'data-hidden': 'notBars' });
 
   views.classList.add('chart-views');
   lines.append(marker, lastLine, nowLine);
@@ -305,7 +308,7 @@ export function createChartsView(notify) {
         node('div', { className: 'chart-actions' }, views,
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
-        node('div', { 'data-hidden': 'noSpending' }, donut, pace, bars, rows),
+        node('div', { 'data-hidden': 'noSpending' }, node('div', { className: 'chart-view' }, donut, pace, bars), rows),
         node('div', { 'data-hidden': 'hasSpending' },
           empty)),
       node('div', { 'data-hidden': 'hasCharts' },
@@ -412,23 +415,20 @@ export function createChartsView(notify) {
     }
   }));
 
-  group.add(repeat(bars, ui, 'chartMonths', {
-    key: bar => bar.month,
-    element: 'button',
+  group.add(repeat(bars, ui, 'chartBars', {
+    key: bar => bar.from,
+    element: 'div',
     create(bar, element) {
-      element.type = 'button';
-      element.className = 'month-bar';
-      element.append(node('span', { className: 'month-fill' }), node('span', { className: 'month-label' }));
-      // A month's bar opens that month as the donut.
-      element.addEventListener('click', () => Object.assign(ui, { chartUnit: 'month', chartStart: element.bar.month, chartView: 'share', paceAt: -1 }));
+      element.className = 'bar';
+      element.setAttribute('role', 'img');
+      element.append(node('span', { className: 'bar-fill' }), node('span', { className: 'bar-label' }));
     },
     update(bar, element) {
-      element.bar = bar;
       element.setAttribute('aria-label', bar.name);
-      element.classList.toggle('selected', bar.selected);
-      element.querySelector('.month-fill').style.height = bar.height;
-      element.querySelector('.month-fill').style.background = bar.fill;
-      element.querySelector('.month-label').textContent = bar.label;
+      element.classList.toggle('current', bar.current);
+      element.querySelector('.bar-fill').style.height = bar.height;
+      element.querySelector('.bar-fill').style.background = bar.fill;
+      element.querySelector('.bar-label').textContent = bar.label;
     }
   }));
 

@@ -234,11 +234,11 @@ function chartsScreen() {
     ui.chartSummary = rows.map(row => `${row.label} ${row.money}, ${row.share}`).join('; ');
     ui.notShare = viewName !== 'share';
     ui.notPace = viewName !== 'pace';
-    ui.notMonths = viewName !== 'months';
+    ui.notBars = viewName !== 'bars';
 
     if (viewName === 'pace') Object.assign(ui, pace(unit, start, today, breakdownOf, totalOf, currency));
 
-    if (viewName === 'months') ui.chartMonths = months(unit, start, breakdownOf, totalOf, rowsOf, currency);
+    if (viewName === 'bars') ui.chartBars = bars(unit, start, today, breakdownOf, totalOf, rowsOf, currency);
   });
 }
 
@@ -297,40 +297,46 @@ function pace(unit, start, today, breakdownOf, totalOf, currency) {
   };
 }
 
-/** Months: twelve bars, the chosen year or the year up to the chosen month, each stacked like the donut. */
-function months(unit, start, breakdownOf, totalOf, rowsOf, currency) {
-  const last = unit === 'year' ? stepPeriod('month', start, 11) : start;
-  const bars = [];
+/**
+ * Bars: what the chart counted on each day of a month, or in each month of a year, stacked like the donut.
+ * The step holding today is marked.
+ */
+function bars(unit, start, today, breakdownOf, totalOf, rowsOf, currency) {
+  const end = periodEnd(unit, start);
+  const daily = unit === 'month';
+  const inPeriod = ui.dashboard.history.filter(entry => entry.settledOn && entry.settledOn >= start && entry.settledOn <= end);
+  const steps = [];
 
-  for (let index = -11; index <= 0; index++) {
-    const month = stepPeriod('month', last, index);
-    const part = breakdownOf({ from: month, to: periodEnd('month', month) });
+  for (let from = start; from <= end; from = daily ? addDays(from, 1) : stepPeriod('month', from, 1)) {
+    const to = daily ? from : periodEnd('month', from);
+    const part = breakdownOf({ from, to }, inPeriod);
 
-    bars.push({ month, total: totalOf(part), rows: rowsOf(part) });
+    steps.push({ from, to, total: totalOf(part), rows: rowsOf(part) });
   }
 
-  const top = Math.max(1, ...bars.map(bar => bar.total));
-  const end = periodEnd(unit, start);
+  const top = Math.max(1, ...steps.map(step => step.total));
 
-  return bars.map(({ month, total, rows }) => {
-    let from = 0;
+  return steps.map(({ from, to, total, rows }) => {
+    let low = 0;
     // Stack in the chart's order, not by amount, so a tag sits at the same height in every bar.
     const stops = [...rows].sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity)).map(row => {
-      const to = from + row.amount / (total || 1) * 100;
-      const stop = `${row.color} ${from.toFixed(2)}% ${to.toFixed(2)}%`;
+      const high = low + row.amount / (total || 1) * 100;
+      const stop = `${row.color} ${low.toFixed(2)}% ${high.toFixed(2)}%`;
 
-      from = to;
+      low = high;
 
       return stop;
     });
+    const day = Number(from.slice(8));
 
     return {
-      month,
-      label: narrowMonth.format(new Date(month)),
+      from,
+      // Days are labelled weekly (1, 8, 15, 22, 29) so the numbers fit under thin bars.
+      label: daily ? (day % 7 === 1 ? String(day) : '') : narrowMonth.format(new Date(from)),
       height: `${(total / top * 100).toFixed(2)}%`,
       fill: stops.length ? `linear-gradient(to top, ${stops.join(', ')})` : 'none',
-      selected: month >= start && month <= end,
-      name: `${monthName.format(new Date(`${month}T00:00`))}, ${formatMoney(total, currency)}. Show this month`
+      current: today >= from && today <= to,
+      name: `${daily ? dateLabel(from, today) : monthName.format(new Date(`${from}T00:00`))}, ${formatMoney(total, currency)}`
     };
   });
 }

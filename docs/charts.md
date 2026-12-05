@@ -34,12 +34,13 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 ## Views
 
-The icons left of Ledger and Edit switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
+The icons left of Ledger and Edit (Share, Pace, Bars) switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
 
 - Share: the donut for the period on screen.
 - Pace: the chart's running total through the period, day by day for a month or month by month for a year, over the whole previous period as a fainter line. The total is everything spent, or only the picked tags on an Only picked tags chart. Tap or drag across the lines to read a day; past the last day of the current period, this period's figure stays on its last day.
-- Months: twelve bars, the chosen year or the twelve months up to the chosen month, stacked in the chart's order with the donut's colors. Tapping a bar opens that month as the donut.
-- When the period on screen has no spending, every view shows the empty state, even if other months have bars.
+- Bars: what the chart counted on each day of a month, or in each month of a year, stacked in the chart's order with the donut's colors. Today's bar is outlined. Bars are not links; a big bill such as rent can dwarf the other days.
+- All three views use one fixed height, so switching never moves the rows.
+- When the period on screen has no spending, every view shows the empty state, even if the previous period had spending.
 
 ## Charts and the Ledger
 

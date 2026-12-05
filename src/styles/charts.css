@@ -42,7 +42,7 @@
   place-items: center;
   width: min(12.5rem, 60vw);
   aspect-ratio: 1;
-  margin: .25rem auto 1rem;
+  margin: auto;
   border-radius: 50%;
   background: var(--donut, var(--subtle));
 }
@@ -95,28 +95,32 @@
 .chart-picked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-picked .button.icon-button { width: 40px; min-height: 40px; }
 
+/* Share, Pace and Bars share one box, so switching views never moves the rows below. */
+.chart-view { display: grid; height: 13.5rem; margin: .25rem 0 1rem; }
+.chart-view > * { grid-area: 1 / 1; min-height: 0; }
+
 /* Pace: this period's running total over the previous period's, in a 100 x 40 box stretched to the width. */
-.pace { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+.pace { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .35rem; }
 .pace-readout { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .pace-key::before { content: ''; display: inline-block; width: .9rem; height: 3px; margin-right: .35rem; border-radius: 2px; background: var(--accent); vertical-align: middle; }
 .pace-key.then { color: var(--muted); }
 .pace-key.then::before { background: var(--muted); opacity: .6; }
-.pace-lines { width: 100%; height: 11rem; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.pace-lines { width: 100%; height: 100%; overflow: visible; touch-action: pan-y; cursor: crosshair; }
 .pace-lines path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .pace-now { stroke: var(--accent); }
 .pace-last { stroke: var(--muted); opacity: .6; }
 .pace-at { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .pace-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; }
 
-/* Months: twelve bars stacked by the chart's rows; a bar opens its month. */
-.month-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .3rem; height: 12rem; margin: .4rem 0 .8rem; }
-.month-bar { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
-.month-fill { align-self: end; width: 100%; border-radius: .25rem .25rem 0 0; }
-.month-label { padding-top: .3rem; text-align: center; }
-.month-bar.selected .month-label { color: var(--ink); font-weight: 750; }
-.month-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: .3rem; }
+/* Bars: one per day of a month or month of a year, stacked by the chart's rows. */
+.chart-bars { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 2px; }
+.bar { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; color: var(--muted); font-size: .72rem; }
+.bar-fill { align-self: end; width: 100%; border-radius: 2px 2px 0 0; }
+.bar-label { height: 1.1rem; padding-top: .3rem; overflow: visible; text-align: center; white-space: nowrap; }
+.bar.current .bar-label { color: var(--ink); font-weight: 750; }
+.bar.current .bar-fill { box-shadow: 0 0 0 1px var(--ink); }
 
 @media (forced-colors: active) {
   .chart-choices input:checked + span { border-color: Highlight; }
-  .chart-swatch, .chart-bar span, .month-fill { forced-color-adjust: none; }
+  .chart-swatch, .chart-bar span, .bar-fill { forced-color-adjust: none; }
 }
