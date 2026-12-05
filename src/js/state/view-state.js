@@ -163,9 +163,9 @@ const emptyStates = {
 };
 
 /**
- * One chart row opened in the Ledger: the chart's tags and rest choice, the row's tag key ('' for the Other or
- * Untagged row) and the chart's period as inclusive dates.
- * @typedef {{chart: {tags: string[], rest: string}, key: string, from: string, to: string}} ChartFocus
+ * One chart row opened in the Ledger: the chart's tags and rest choice, and the row's tag key ('' for the Other or
+ * Untagged row). Its period is the Ledger's own year or month filter.
+ * @typedef {{chart: {tags: string[], rest: string}, key: string}} ChartFocus
  */
 
 /**
@@ -175,8 +175,8 @@ const emptyStates = {
  * @param {ChartFocus} focus
  * @returns {boolean}
  */
-export function countsToward(entry, { chart, key, from, to }) {
-  if (entry.kind !== 'expense' || !entry.settledOn || entry.settledOn < from || entry.settledOn > to) return false;
+export function countsToward(entry, { chart, key }) {
+  if (entry.kind !== 'expense') return false;
 
   const tag = countedTag(entry, chart);
 
@@ -230,12 +230,13 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
 /**
  * How many choices differ from Activity with everything, and a short summary of them. The type applies to Activity only.
  * The chosen tags count as one choice; past two, the summary names the first and how many more.
- * The year or month applies to Activity and Upcoming only.
- * @param {{filter: string, kind: string, tagLabels: string[], periodLabel?: string}} options
+ * The year or month applies to Activity and Upcoming only. An opened chart row comes first.
+ * @param {{filter: string, kind: string, tagLabels: string[], periodLabel?: string, focusLabel?: string}} options
  * @returns {{count: number, summary: string}}
  */
-export function filterSummary({ filter, kind, tagLabels, periodLabel = '' }) {
+export function filterSummary({ filter, kind, tagLabels, periodLabel = '', focusLabel = '' }) {
   const parts = [
+    filter === 'activity' ? focusLabel : '',
     filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
     filter === 'recurring' ? '' : periodLabel,

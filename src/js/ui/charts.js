@@ -14,11 +14,11 @@ import { bindView } from './views.js';
  * @param {{focusKey: string, label: string}} row
  */
 function openRow(row) {
-  Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], ledgerYear: '', ledgerMonth: '', search: '' });
-  ui.chartFocus = {
-    chartId: ui.chartShownId, key: row.focusKey, label: row.label,
-    from: ui.chartStart, to: periodEnd(ui.chartUnit, ui.chartStart), periodLabel: ui.chartPeriodLabel
-  };
+  const [year, month] = ui.chartStart.split('-');
+
+  // The chart's period becomes the Ledger's own When filter, so the Filters sheet shows it.
+  Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', ledgerYear: year, ledgerMonth: ui.chartUnit === 'month' ? month : '' });
+  ui.chartFocus = { chartId: ui.chartShownId, key: row.focusKey, label: row.label };
   location.hash = '#ledger';
 }
 

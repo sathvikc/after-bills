@@ -25,6 +25,12 @@ function filterSheet() {
           node('h2', { id: 'filter-title', text: 'Filters' }),
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
         node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
+        // A chart row opened from Charts. It uses the chart's counting rule, so it is not one of the tag choices below.
+        node('div', { className: 'filter-group', hidden: true, 'data-hidden': 'noFocus' },
+          node('p', { className: 'filter-label', text: 'From chart' }),
+          node('p', { className: 'focus-filter' }, icon('charts'), node('span', { 'data-bind': 'focusLabel' }),
+            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFocus', 'aria-label': 'Remove chart filter' }, icon('close'), 'Remove')),
+          node('small', { className: 'muted', text: 'Only the expenses this chart row counted, each once.' })),
         node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
         node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'period-filter-label', 'data-hidden': 'periodHidden' },
           node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
@@ -114,10 +120,7 @@ export function createLedgerView(editor, selectFilter, notify) {
     node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
       node('span', { className: 'muted', text: 'Showing ' }), node('span', { 'data-bind': 'filterSummary' }),
       node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })),
-    // A chart row opened here: its own chip, cleared on its own, so the other filters keep working beside it.
-    node('p', { className: 'filter-summary focus-summary', hidden: true, 'data-hidden': 'noFocus' },
-      icon('charts'), node('span', { 'data-bind': 'focusLabel' }),
-      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFocus', 'aria-label': 'Clear chart filter' }, icon('close'), 'Clear')));
+);
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
     tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty);
@@ -134,6 +137,7 @@ export function createLedgerView(editor, selectFilter, notify) {
       ui.tags = [];
       ui.ledgerYear = '';
       ui.ledgerMonth = '';
+      ui.chartFocus = null;
     },
     clearFocus: () => { ui.chartFocus = null; }
   });

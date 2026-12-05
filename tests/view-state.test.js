@@ -44,6 +44,9 @@ test('the filter summary names a non-default view, a type on Activity only, and 
   assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: ['#Car', 'Untagged'] }), { count: 1, summary: '#Car · Untagged' });
   assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: ['#Car', '#EMI', '#Rent'] }), { count: 2, summary: 'Recurring · #Car +2' });
   assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'December 2026', focusLabel: '#Food (Spending chart)' }),
+    { count: 2, summary: '#Food (Spending chart) · December 2026' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'all', tagLabels: [], focusLabel: '#Food (Spending chart)' }), { count: 1, summary: 'Upcoming' });
 });
 
 test('every ledger view keeps records with any chosen tag', () => {
@@ -102,12 +105,12 @@ test('a chart row opened in the Ledger lists exactly the expenses that make up i
     const rows = [...breakdown.slices.map(slice => [tagKey(slice.tag), slice.amount]), ['', breakdown.other]];
 
     for (const [key, amount] of rows) {
-      assert.equal(total(ledgerListing(ledger, view, { ...options, focus: { chart, key, ...range } })), amount, `${JSON.stringify(chart)} row "${key}"`);
+      assert.equal(total(ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { chart, key } })), amount, `${JSON.stringify(chart)} row "${key}"`);
     }
   }
 
   // Both grocery entries count toward Groceries when it is listed, whatever order they were tagged in.
-  const listing = ledgerListing(ledger, view, { ...options, focus: { chart: { tags: ['Groceries'], rest: 'tags' }, key: 'groceries', ...range } });
+  const listing = ledgerListing(ledger, view, { ...options, period: '2026-12', focus: { chart: { tags: ['Groceries'], rest: 'tags' }, key: 'groceries' } });
 
   assert.deepEqual(listing.groups.flatMap(group => group.rows.map(row => row.record.id)).sort(), ['groc', 'wf']);
 });

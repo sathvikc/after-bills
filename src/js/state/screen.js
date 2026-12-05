@@ -94,12 +94,13 @@ function ledgerScreen() {
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
-  // A chart row opened here keeps its own filter until cleared; it goes away with its chart.
+  // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
   const opened = ui.chartFocus;
   const focusChart = opened && ledger.charts.find(chart => chart.id === opened.chartId);
-  const focus = focusChart && filter === 'activity' ? { chart: focusChart, key: opened.key, from: opened.from, to: opened.to } : null;
+  const focus = focusChart && filter === 'activity' ? { chart: focusChart, key: opened.key } : null;
+  const focusLabel = focus ? `${opened.label} (${focusChart.name} chart)` : '';
   const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period, focus });
-  const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
+  const filters = filterSummary({ filter, kind, tagLabels, periodLabel, focusLabel });
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
@@ -119,7 +120,7 @@ function ledgerScreen() {
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
     ui.hasFocus = Boolean(focus);
     ui.noFocus = !focus;
-    ui.focusLabel = focus ? `${opened.label} · ${opened.periodLabel} · ${focusChart.name}` : '';
+    ui.focusLabel = focusLabel;
   });
 }
 
