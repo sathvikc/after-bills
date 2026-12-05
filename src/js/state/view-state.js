@@ -60,7 +60,7 @@ export function entryName(entry) {
 }
 
 /**
- * Tags as "#Groceries · #Patel". An entry with no description is named after its first tag, so that one is left out.
+ * Tags as "#Groceries · #Amazon". An entry with no description is named after its first tag, so that one is left out.
  * @param {{description: string, kind: string, tags?: string[]}} record
  * @returns {string}
  */

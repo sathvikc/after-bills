@@ -57,10 +57,10 @@ function tagField() {
   return node('div', { className: 'tag-field' },
     node('label', { className: 'field' }, node('span', { text: 'Tags (optional)' }),
       node('input', {
-        className: 'tag-input', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Groceries, Patel',
+        className: 'tag-input', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'e.g. Groceries, Amazon',
         'data-bind': 'tagText', 'data-onkeydown': 'tagKeydown'
       }),
-      node('small', { className: 'muted', text: 'Name the place, the kind of spending or both, like Groceries, Patel or Gas. Enter or a comma adds a tag.' })),
+      node('small', { className: 'muted', text: 'Name the place, the kind of spending or both, like Groceries, Amazon or Gas. Enter or a comma adds a tag.' })),
     node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' }),
     node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used', 'data-hidden': 'noSuggestions' }),
     node('input', { type: 'hidden', name: 'tags', 'data-bind': 'tagsJson' }));

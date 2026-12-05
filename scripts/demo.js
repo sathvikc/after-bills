@@ -78,7 +78,7 @@ for (const [index, month] of months.entries()) {
       ['Whole Foods run', ['Whole Foods', 'Groceries']],
       ['Trader Joe\'s', ['Groceries', 'Trader Joes']],
       ['Costco', ['Costco', 'Groceries', 'Household']],
-      ['Patel Brothers', ['Groceries', 'India']]
+      ['Amazon Fresh', ['Groceries', 'Amazon']]
     ]);
 
     add('expense', between(4_500, 16_000), store[0], day(month, week + between(0, 2)), store[1]);

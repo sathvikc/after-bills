@@ -100,11 +100,11 @@ test('backups round-trip tags, records saved before tags export, format 5 catego
 test('a category becomes the first tag, EMI by its short name, within the tag limit', () => {
   const base = { kind: 'expense', amount: 100, description: '' };
 
-  assert.deepEqual(entryDetails({ ...base, category: 'Groceries', tags: ['Patel'] }), { ...base, tags: ['Groceries', 'Patel'] });
+  assert.deepEqual(entryDetails({ ...base, category: 'Groceries', tags: ['Amazon'] }), { ...base, tags: ['Groceries', 'Amazon'] });
   assert.deepEqual(entryDetails({ ...base, category: 'Installments (EMI)', tags: ['emi', 'Car'] }).tags, ['EMI', 'Car']);
   assert.deepEqual(entryDetails({ ...base, category: '', tags: [] }).tags, []);
   assert.equal(entryDetails({ ...base, category: 'Shopping', tags: Array.from({ length: 10 }, (_, index) => `t${index}`) }).tags.length, 10);
-  assert.deepEqual(entryDetails({ ...base, category: 'Other', tags: ['Patel'] }).tags, ['Patel']);
+  assert.deepEqual(entryDetails({ ...base, category: 'Other', tags: ['Amazon'] }).tags, ['Amazon']);
 });
 
 test('a stored ledger moves categories into tags, in one spelling, and an upgraded one is left alone', () => {
@@ -113,31 +113,31 @@ test('a stored ledger moves categories into tags, in one spelling, and an upgrad
 
   const stored = {
     ...emptyLedger(),
-    entries: [entry('a', 'Groceries', ['groceries', 'Patel']), entry('b', '', ['GROCERIES'])],
+    entries: [entry('a', 'Groceries', ['groceries', 'Amazon']), entry('b', '', ['GROCERIES'])],
     schedules: [{ ...period, id: 'tv', paused: false, periods: [period] }]
   };
 
   const upgraded = upgradeLedger(stored);
 
-  assert.deepEqual(upgraded.entries.map(item => [Object.hasOwn(item, 'category'), item.tags]), [[false, ['Groceries', 'Patel']], [false, ['Groceries']]]);
+  assert.deepEqual(upgraded.entries.map(item => [Object.hasOwn(item, 'category'), item.tags]), [[false, ['Groceries', 'Amazon']], [false, ['Groceries']]]);
   assert.deepEqual([upgraded.schedules[0].tags, upgraded.schedules[0].periods[0].tags], [['Subscriptions'], ['Subscriptions']]);
   assert.equal(upgradeLedger(upgraded), upgraded);
   assert.equal(findEntry(upgraded, 'r:tv:2026-05-01').tags[0], 'Subscriptions');
 });
 
 test('names fall back to the first tag, details skip it, and the tag filter keeps records with any chosen tag', () => {
-  const plain = { kind: 'expense', description: '', tags: ['Groceries', 'Patel'] };
+  const plain = { kind: 'expense', description: '', tags: ['Groceries', 'Amazon'] };
 
   assert.equal(entryName(plain), 'Groceries');
-  assert.equal(tagDetail(plain), '#Patel');
-  assert.equal(tagDetail({ ...plain, description: 'Weekly shop' }), '#Groceries · #Patel');
+  assert.equal(tagDetail(plain), '#Amazon');
+  assert.equal(tagDetail({ ...plain, description: 'Weekly shop' }), '#Groceries · #Amazon');
   // A description that matches a tag keeps the tag visible: Costco tagged #Costco still shows it.
-  assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Groceries · #Patel');
+  assert.equal(tagDetail({ ...plain, description: 'groceries' }), '#Groceries · #Amazon');
   assert.equal(entryName({ kind: 'income', description: '', tags: [] }), 'Income');
   const records = [plain, { kind: 'expense', description: 'Cash', tags: [] }, { description: 'Old' }, { kind: 'expense', description: 'Fuel', tags: ['Car'] }];
 
   assert.deepEqual(withTags(records, [UNTAGGED]).map(entryName), ['Cash', 'Old']);
-  assert.deepEqual(withTags(records, ['patel', 'car']).map(entryName), ['Groceries', 'Fuel']);
+  assert.deepEqual(withTags(records, ['amazon', 'car']).map(entryName), ['Groceries', 'Fuel']);
   assert.deepEqual(withTags(records, ['car', UNTAGGED]).map(entryName), ['Cash', 'Old', 'Fuel']);
   assert.deepEqual(withTags(records, ['gone']), []);
   assert.equal(withTags(records, []), records);
