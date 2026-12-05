@@ -200,7 +200,6 @@ function chartsScreen() {
     ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
     ui.hasCharts = charts.length > 0;
     ui.noCharts = !charts.length;
-    ui.singleChart = charts.length < 2;
     ui.chartUnitChoices = periodUnits.map(choice => ({ ...choice, selected: choice.value === unit }));
     ui.chartPeriodOptions = periods;
     ui.chartPeriodLabel = periodLabel(unit, start);

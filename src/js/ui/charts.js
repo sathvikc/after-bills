@@ -20,6 +20,22 @@ function openInLedger(tags) {
   location.hash = '#ledger';
 }
 
+/**
+ * Scroll the chart strip sideways, never the page, so the picked chip is in view.
+ * @param {HTMLElement} chip
+ */
+function revealChip(chip) {
+  const strip = chip.closest('.chart-strip');
+
+  if (!strip) return;
+
+  const left = chip.offsetLeft;
+  const right = left + chip.offsetWidth;
+
+  if (left < strip.scrollLeft) strip.scrollLeft = left;
+  else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
+}
+
 /** The whole chart in the Ledger: a chart of only its picked tags ticks them all; the others cover every expense. */
 function openChart() {
   const chart = data.ledger?.charts.find(item => item.id === ui.chartShownId);
@@ -248,11 +264,11 @@ export function createChartsView(notify) {
         iconButton('Next', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
       summary,
       node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
-        node('div', { className: 'chart-toolbar' }, node('div', { 'data-hidden': 'singleChart' }, choices),
-          node('div', { className: 'chart-actions' },
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit'),
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'newChart' }, icon('plus'), 'New'))),
+        node('div', { className: 'chart-strip' }, choices,
+          node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
+        node('div', { className: 'chart-actions' },
+          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
+          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
         node('div', { 'data-hidden': 'noSpending' }, donut, rows),
         node('div', { 'data-hidden': 'hasSpending' },
           empty)),
@@ -294,6 +310,8 @@ export function createChartsView(notify) {
     },
     update(choice, element) {
       element.querySelector('input').checked = choice.selected;
+
+      if (choice.selected) revealChip(element);
       element.querySelector('span').textContent = choice.label;
     }
   }));
@@ -309,6 +327,8 @@ export function createChartsView(notify) {
     },
     update(choice, element) {
       element.querySelector('input').checked = choice.selected;
+
+      if (choice.selected) revealChip(element);
     }
   }));
 

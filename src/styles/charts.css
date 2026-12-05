@@ -10,13 +10,23 @@
 .chart-totals dd.negative { color: var(--danger); }
 
 .chart-body { display: grid; gap: 1rem; }
-.chart-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.chart-actions { display: flex; gap: .25rem; margin-left: auto; }
-.chart-actions .icon { width: .95rem; height: .95rem; }
-.chart-choices { display: flex; flex-wrap: wrap; gap: .35rem; }
-.chart-choices label { position: relative; }
+/* One row of chart chips that scrolls sideways, with New as the last chip. */
+.chart-strip { position: relative; display: flex; gap: .35rem; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: .45rem; }
+/* A styled WebKit scrollbar stays drawn instead of hiding as an overlay, so the strip reads as scrollable. */
+.chart-strip::-webkit-scrollbar { height: 4px; }
+.chart-strip::-webkit-scrollbar-track { border-radius: 999px; background: var(--line-soft); }
+.chart-strip::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--muted); }
+@supports not selector(::-webkit-scrollbar) {
+  .chart-strip { scrollbar-width: thin; scrollbar-color: var(--muted) var(--line-soft); }
+}
+.chart-actions { display: flex; justify-content: flex-end; gap: .25rem; margin-top: -.6rem; }
+.chart-actions .icon, .chart-new .icon { width: .95rem; height: .95rem; }
+.chart-choices { display: flex; gap: .35rem; }
+.chart-choices label { position: relative; flex: none; }
+.chart-new { display: inline-flex; flex: none; align-items: center; gap: .3rem; min-height: 36px; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .84rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.chart-new:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chart-choices input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.chart-choices span { display: inline-flex; align-items: center; min-height: 36px; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .84rem; font-weight: 650; }
+.chart-choices span { display: inline-flex; white-space: nowrap; align-items: center; min-height: 36px; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .84rem; font-weight: 650; }
 .chart-choices input:checked + span { border-color: var(--accent); background: var(--subtle); color: var(--ink); }
 .chart-choices input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
 
