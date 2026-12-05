@@ -173,6 +173,7 @@ function chartsScreen() {
   const { currency } = ledger.settings;
   const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) });
   const everyTag = chart?.rest === 'tags';
+  const hidden = chart?.rest === 'hide';
   const net = breakdown.received - breakdown.spent;
   // A tag keeps its color whatever the period: its place in the chart, then its place in the ledger's tag list.
   const listed = chart?.tags ?? [];
@@ -181,14 +182,17 @@ function chartsScreen() {
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
 
-  const rows = [
+  // Hiding the rest leaves the chart's own tags as the whole: shares and the donut cover only them.
+  const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
+
+  const shown = [
     ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.other > 0 ? [{ key: 'other', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
-  ].map(row => ({
-    ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, breakdown.spent),
-    width: `${(row.amount / largestAmount(breakdown) * 100).toFixed(2)}%`
-  }));
+    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', label: everyTag ? 'Untagged' : 'Other', amount: breakdown.other, color: 'var(--series-other)' }] : [])
+  ];
+
+  const largest = Math.max(...shown.map(row => row.amount));
+  const rows = shown.map(row => ({ ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, total), width: `${(row.amount / largest * 100).toFixed(2)}%` }));
 
   batch(() => {
     ui.chartChoices = charts.map(item => ({ value: item.id, label: item.name, selected: item === chart }));
@@ -205,16 +209,14 @@ function chartsScreen() {
     ui.chartNet = formatMoney(net, currency);
     ui.chartNetNegative = net < 0;
     ui.chartRows = rows;
-    ui.chartGradient = rows.length ? donutGradient(rows, breakdown.spent) : '';
+    ui.chartGradient = rows.length ? donutGradient(rows, total) : '';
+    ui.chartTotal = formatMoney(total, currency);
+    ui.chartCaption = hidden ? `of ${formatMoney(breakdown.spent, currency)} spent` : 'spent';
+    ui.chartEmpty = hidden && breakdown.spent > 0 ? 'Nothing tagged for this chart in this period.' : 'Expenses you record in this period appear here.';
     ui.hasSpending = rows.length > 0;
     ui.noSpending = !rows.length;
     ui.chartSummary = rows.map(row => `${row.label} ${row.money}, ${row.share}`).join('; ');
   });
-}
-
-/** The largest row, which fills the bar track; every other bar is relative to it. */
-function largestAmount(breakdown) {
-  return Math.max(breakdown.other, ...breakdown.slices.map(slice => slice.amount));
 }
 
 /** The Home reminder after two weeks without an export, and the last export line in Settings. */

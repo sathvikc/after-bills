@@ -60,6 +60,11 @@
 .empty-action { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; padding-bottom: .5rem; }
 .empty-action .icon, .chart-picked .icon { width: 1rem; height: 1rem; }
 
+.rest-field { display: grid; gap: .2rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rest-field legend { margin-bottom: .3rem; padding: 0; font-size: .86rem; font-weight: 650; }
+.rest-field .check-field { padding: .35rem 0; }
+.rest-field .check-field small { line-height: 1.35; }
+
 .chart-picked { display: grid; gap: .3rem; margin: .2rem 0 0; padding: 0; list-style: none; }
 .chart-picked:empty { display: none; }
 .chart-picked li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: .35rem; padding: .15rem .2rem .15rem .6rem; border: 1px solid var(--line); border-radius: .7rem; }
