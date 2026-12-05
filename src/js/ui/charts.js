@@ -6,7 +6,7 @@ import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
-import { closeOnBackdrop, emptyState, icon, node } from './components.js';
+import { closeOnBackdrop, emptyState, icon, node, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 /**
@@ -46,6 +46,7 @@ function openChart() {
 /** Step the chosen period back or forward by one. */
 function step(by) {
   ui.chartStart = stepPeriod(ui.chartUnit, ui.chartStart, by);
+  ui.paceAt = -1;
 }
 
 /** Switch between month and year, landing on the latest period inside the one on screen that is not in the future. */
@@ -54,6 +55,16 @@ function chooseUnit(unit) {
 
   ui.chartStart = periodStart(unit, end < ui.today ? end : ui.today);
   ui.chartUnit = unit;
+  ui.paceAt = -1;
+}
+
+/** An SVG element; the line view is the only place the app draws one besides icons. */
+function svgNode(tag, attributes = {}) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+
+  return element;
 }
 
 function iconButton(label, symbol, handler, attributes = {}) {
@@ -242,7 +253,32 @@ export function createChartsView(notify) {
   const rows = node('ul', { className: 'chart-rows' });
   const units = node('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'Period' });
   const periods = node('select', { 'data-bind': 'chartStart', 'aria-label': 'Jump to period' });
-  const donut = node('div', { className: 'donut', role: 'img', 'data-aria-label': 'chartSummary' },
+  const views = segmentedChoice('chart-view', 'Chart view', [['share', 'Share', 'charts'], ['pace', 'Pace', 'activity'], ['months', 'Months', 'bars']], ui.chartView, { bind: 'chartView' });
+  const lines = svgNode('svg', { class: 'pace-lines', viewBox: '0 0 100 40', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  const lastLine = svgNode('path', { class: 'pace-last' });
+  const nowLine = svgNode('path', { class: 'pace-now' });
+  const marker = svgNode('line', { class: 'pace-at', y1: '0', y2: '40' });
+  const bars = node('div', { className: 'month-bars', 'data-hidden': 'notMonths' });
+
+  views.classList.add('chart-views');
+  lines.append(marker, lastLine, nowLine);
+
+  // Tapping or dragging across the lines reads that day (or month) into the line above them.
+  const pick = event => {
+    const box = lines.getBoundingClientRect();
+
+    ui.paceAt = Math.max(0, Math.round((event.clientX - box.left) / box.width * ui.paceSteps));
+  };
+
+  lines.addEventListener('pointerdown', pick);
+  lines.addEventListener('pointermove', event => { if (event.buttons) pick(event); });
+
+  const pace = node('div', { className: 'pace', role: 'img', 'data-aria-label': 'paceSummary', 'data-hidden': 'notPace' },
+    node('p', { className: 'pace-readout' }, node('span', { className: 'pace-key', 'data-bind': 'paceNow' }), node('span', { className: 'pace-key then', 'data-bind': 'paceThen' })),
+    lines,
+    node('div', { className: 'pace-axis' }, node('span', { 'data-bind': 'paceFirst' }), node('span', { 'data-bind': 'paceLast' })));
+
+  const donut = node('div', { className: 'donut', role: 'img', 'data-aria-label': 'chartSummary', 'data-hidden': 'notShare' },
     node('div', { className: 'donut-hole' }, node('strong', { 'data-bind': 'chartTotal' }), node('span', { 'data-bind': 'chartCaption' })));
 
   const summary = node('dl', { className: 'chart-totals' },
@@ -266,10 +302,10 @@ export function createChartsView(notify) {
       node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
         node('div', { className: 'chart-strip' }, choices,
           node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
-        node('div', { className: 'chart-actions' },
+        node('div', { className: 'chart-actions' }, views,
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
-        node('div', { 'data-hidden': 'noSpending' }, donut, rows),
+        node('div', { 'data-hidden': 'noSpending' }, donut, pace, bars, rows),
         node('div', { 'data-hidden': 'hasSpending' },
           empty)),
       node('div', { 'data-hidden': 'hasCharts' },
@@ -376,6 +412,29 @@ export function createChartsView(notify) {
     }
   }));
 
+  group.add(repeat(bars, ui, 'chartMonths', {
+    key: bar => bar.month,
+    element: 'button',
+    create(bar, element) {
+      element.type = 'button';
+      element.className = 'month-bar';
+      element.append(node('span', { className: 'month-fill' }), node('span', { className: 'month-label' }));
+      // A month's bar opens that month as the donut.
+      element.addEventListener('click', () => Object.assign(ui, { chartUnit: 'month', chartStart: element.bar.month, chartView: 'share', paceAt: -1 }));
+    },
+    update(bar, element) {
+      element.bar = bar;
+      element.setAttribute('aria-label', bar.name);
+      element.classList.toggle('selected', bar.selected);
+      element.querySelector('.month-fill').style.height = bar.height;
+      element.querySelector('.month-fill').style.background = bar.fill;
+      element.querySelector('.month-label').textContent = bar.label;
+    }
+  }));
+
+  group.add(watch(ui, 'pacePath', path => nowLine.setAttribute('d', path)));
+  group.add(watch(ui, 'paceLastPath', path => lastLine.setAttribute('d', path)));
+  group.add(watch(ui, 'paceAtX', x => { marker.setAttribute('x1', x); marker.setAttribute('x2', x); }));
   group.add(watch(ui, 'chartGradient', gradient => donut.style.setProperty('--donut', gradient || 'none')));
   group.add(bindView(layout));
   // The sheet binds to its own draft store, so it joins the page only after the page's bindings exist.

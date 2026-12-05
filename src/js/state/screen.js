@@ -1,7 +1,7 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
 import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
-import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
+import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
@@ -185,6 +185,7 @@ function chartsScreen() {
 
   // Hiding the rest leaves the chart's own tags as the whole: shares and the donut cover only them.
   const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
+  const viewName = ui.chartView;
 
   // Other opens the Ledger on the tags it covers: the hidden ones, or every spending tag the chart did not pick plus Untagged.
   // Like any tag row, the list also holds expenses that count elsewhere because they carry a higher tag too.
@@ -193,12 +194,17 @@ function chartsScreen() {
     ? (chart.hidden ?? []).map(tagKey)
     : [...spendingTags(ledger).map(tagKey).filter(key => !picked.has(key)), UNTAGGED];
 
-  const shown = [
-    ...breakdown.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
-      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(breakdown.untagged > 0 ? [{ key: 'untagged', filterTags: [UNTAGGED], label: 'Untagged', amount: breakdown.untagged, color: 'var(--series-other)' }] : []),
-    ...(breakdown.other > 0 && !hidden ? [{ key: 'other', filterTags: otherTags, label: 'Other', amount: breakdown.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
+  // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
+  const rowsOf = part => [
+    ...part.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
+      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(part.untagged > 0 ? [{ key: 'untagged', filterTags: [UNTAGGED], label: 'Untagged', amount: part.untagged, color: 'var(--series-other)' }] : []),
+    ...(part.other > 0 && !hidden ? [{ key: 'other', filterTags: otherTags, label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
   ];
+  // What the chart totals: everything spent, or only the picked tags when the rest is hidden.
+  const totalOf = part => hidden ? part.slices.reduce((sum, slice) => sum + slice.amount, 0) : part.spent;
+  const breakdownOf = (range, entries = view.history) => spendingBreakdown(entries, chart ?? { tags: [], rest: 'other' }, range, allTags);
+  const shown = rowsOf(breakdown);
 
   const largest = Math.max(...shown.map(row => row.amount));
   const rows = shown.map(row => ({ ...row, money: formatMoney(row.amount, currency), share: percent(row.amount, total), width: `${(row.amount / largest * 100).toFixed(2)}%` }));
@@ -226,6 +232,106 @@ function chartsScreen() {
     ui.hasSpending = rows.length > 0;
     ui.noSpending = !rows.length;
     ui.chartSummary = rows.map(row => `${row.label} ${row.money}, ${row.share}`).join('; ');
+    ui.notShare = viewName !== 'share';
+    ui.notPace = viewName !== 'pace';
+    ui.notMonths = viewName !== 'months';
+
+    if (viewName === 'pace') Object.assign(ui, pace(unit, start, today, breakdownOf, totalOf, currency));
+
+    if (viewName === 'months') ui.chartMonths = months(unit, start, breakdownOf, totalOf, rowsOf, currency);
+  });
+}
+
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
+const narrowMonth = new Intl.DateTimeFormat(undefined, { month: 'narrow', timeZone: 'UTC' });
+
+/**
+ * Pace: the chart's running total through the period, day by day (a month) or month by month (a year), drawn
+ * against the whole previous period. The current period stops at today. Paths use a 100 x 40 box.
+ */
+function pace(unit, start, today, breakdownOf, totalOf, currency) {
+  const stepUnit = unit === 'year' ? 'month' : 'day';
+  const steps = from => {
+    const end = periodEnd(unit, from);
+    const list = [];
+
+    for (let day = from; day <= end; day = stepUnit === 'day' ? addDays(day, 1) : stepPeriod('month', day, 1)) list.push(day);
+
+    return list;
+  };
+  // Each step's running total, counting only entries inside the period so a step looks at a short list.
+  const running = (from, upTo) => {
+    const end = periodEnd(unit, from);
+    const inPeriod = ui.dashboard.history.filter(entry => entry.settledOn && entry.settledOn >= from && entry.settledOn <= end);
+    let sum = 0;
+
+    return steps(from).filter(day => day <= upTo).map(day => {
+      sum += totalOf(breakdownOf({ from: day, to: stepUnit === 'day' ? day : periodEnd('month', day) }, inPeriod));
+
+      return { day, sum };
+    });
+  };
+  const before = stepPeriod(unit, start, -1);
+  const now = running(start, today);
+  const then = running(before, '9999-12-31');
+  const width = Math.max(steps(start).length, then.length) - 1 || 1;
+  const top = Math.max(1, ...now.map(point => point.sum), ...then.map(point => point.sum));
+  const x = index => (index / width * 100).toFixed(2);
+  const y = sum => (40 - sum / top * 38).toFixed(2);
+  const path = points => points.map((point, index) => `${index ? 'L' : 'M'}${x(index)} ${y(point.sum)}`).join(' ');
+  const at = Math.min(ui.paceAt >= 0 ? ui.paceAt : now.length - 1, Math.max(now.length, then.length) - 1);
+  const label = day => stepUnit === 'day' ? dateLabel(day, day) : `${shortMonth.format(new Date(day))} ${day.slice(0, 4)}`;
+  const point = (points, index) => points[Math.min(index, points.length - 1)];
+  const readout = points => points.length ? `${label(point(points, at).day)}: ${formatMoney(point(points, at).sum, currency)}` : 'Nothing yet';
+
+  return {
+    pacePath: now.length > 1 ? path(now) : now.length ? `M0 ${y(now[0].sum)} L0.5 ${y(now[0].sum)}` : '',
+    paceLastPath: path(then),
+    paceAtX: x(Math.max(at, 0)),
+    paceSteps: width,
+    paceNow: readout(now),
+    paceThen: readout(then),
+    paceFirst: stepUnit === 'day' ? '1' : narrowMonth.format(new Date(start)),
+    paceLast: stepUnit === 'day' ? String(width + 1) : narrowMonth.format(new Date(periodEnd(unit, start))),
+    paceSummary: `Spending so far, ${readout(now)}; previous period ${readout(then)}`
+  };
+}
+
+/** Months: twelve bars, the chosen year or the year up to the chosen month, each stacked like the donut. */
+function months(unit, start, breakdownOf, totalOf, rowsOf, currency) {
+  const last = unit === 'year' ? stepPeriod('month', start, 11) : start;
+  const bars = [];
+
+  for (let index = -11; index <= 0; index++) {
+    const month = stepPeriod('month', last, index);
+    const part = breakdownOf({ from: month, to: periodEnd('month', month) });
+
+    bars.push({ month, total: totalOf(part), rows: rowsOf(part) });
+  }
+
+  const top = Math.max(1, ...bars.map(bar => bar.total));
+  const end = periodEnd(unit, start);
+
+  return bars.map(({ month, total, rows }) => {
+    let from = 0;
+    // Stack in the chart's order, not by amount, so a tag sits at the same height in every bar.
+    const stops = [...rows].sort((a, b) => (a.slot ?? Infinity) - (b.slot ?? Infinity)).map(row => {
+      const to = from + row.amount / (total || 1) * 100;
+      const stop = `${row.color} ${from.toFixed(2)}% ${to.toFixed(2)}%`;
+
+      from = to;
+
+      return stop;
+    });
+
+    return {
+      month,
+      label: narrowMonth.format(new Date(month)),
+      height: `${(total / top * 100).toFixed(2)}%`,
+      fill: stops.length ? `linear-gradient(to top, ${stops.join(', ')})` : 'none',
+      selected: month >= start && month <= end,
+      name: `${monthName.format(new Date(`${month}T00:00`))}, ${formatMoney(total, currency)}. Show this month`
+    };
   });
 }
 

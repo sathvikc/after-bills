@@ -32,6 +32,15 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 - The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add entries. Tags you create later join at the end, in your usual order.
 - ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Other when every tag they carry is hidden. Untagged keeps only expenses with no tags, so it lists the same expenses as the Ledger's Untagged filter. Hidden tags are listed under the order with a tap to show them again.
 
+## Views
+
+The icons left of Ledger and Edit switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
+
+- Share: the donut for the period on screen.
+- Pace: the chart's running total through the period, day by day for a month or month by month for a year, over the whole previous period as a fainter line. The total is everything spent, or only the picked tags on an Only picked tags chart. Tap or drag across the lines to read a day; past the last day of the current period, this period's figure stays on its last day.
+- Months: twelve bars, the chosen year or the twelve months up to the chosen month, stacked in the chart's order with the donut's colors. Tapping a bar opens that month as the donut.
+- When the period on screen has no spending, every view shows the empty state, even if other months have bars.
+
 ## Charts and the Ledger
 
 - Tapping a row opens the Ledger's expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
@@ -47,4 +56,3 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 ## Ideas not built
 
 - One Charts and Ledger page with a chart/table toggle, and saved one-tap filters.
-- A per-chart trend across months, and "+$x vs last month" per row.

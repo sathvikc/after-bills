@@ -19,7 +19,13 @@
 @supports not selector(::-webkit-scrollbar) {
   .chart-strip { scrollbar-width: thin; scrollbar-color: var(--muted) var(--line-soft); }
 }
-.chart-actions { display: flex; justify-content: flex-end; gap: .25rem; margin-top: -.6rem; }
+.chart-actions { display: flex; align-items: center; justify-content: flex-end; gap: .25rem; margin-top: -.6rem; }
+/* Share, Pace, Months: icons only; the words stay for screen readers through the legend and labels. */
+.chart-views { margin-right: auto; }
+.chart-views .segmented { grid-auto-columns: 44px; }
+.chart-views .segmented label { min-height: 36px; }
+.chart-views .segmented span { font-size: 0; }
+.chart-views .icon { width: 1.05rem; height: 1.05rem; }
 .chart-actions .icon, .chart-new .icon { width: .95rem; height: .95rem; }
 .chart-choices { display: flex; gap: .35rem; }
 .chart-choices label { position: relative; flex: none; }
@@ -89,7 +95,28 @@
 .chart-picked-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-picked .button.icon-button { width: 40px; min-height: 40px; }
 
+/* Pace: this period's running total over the previous period's, in a 100 x 40 box stretched to the width. */
+.pace { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+.pace-readout { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.pace-key::before { content: ''; display: inline-block; width: .9rem; height: 3px; margin-right: .35rem; border-radius: 2px; background: var(--accent); vertical-align: middle; }
+.pace-key.then { color: var(--muted); }
+.pace-key.then::before { background: var(--muted); opacity: .6; }
+.pace-lines { width: 100%; height: 11rem; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.pace-lines path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pace-now { stroke: var(--accent); }
+.pace-last { stroke: var(--muted); opacity: .6; }
+.pace-at { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pace-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; }
+
+/* Months: twelve bars stacked by the chart's rows; a bar opens its month. */
+.month-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .3rem; height: 12rem; margin: .4rem 0 .8rem; }
+.month-bar { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
+.month-fill { align-self: end; width: 100%; border-radius: .25rem .25rem 0 0; }
+.month-label { padding-top: .3rem; text-align: center; }
+.month-bar.selected .month-label { color: var(--ink); font-weight: 750; }
+.month-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: .3rem; }
+
 @media (forced-colors: active) {
   .chart-choices input:checked + span { border-color: Highlight; }
-  .chart-swatch, .chart-bar span { forced-color-adjust: none; }
+  .chart-swatch, .chart-bar span, .month-fill { forced-color-adjust: none; }
 }

@@ -44,6 +44,7 @@ const paths = {
   close: 'm6 6 12 12M18 6 6 18',
   search: 'M15.5 15.5 21 21m-4-10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z',
   activity: 'M4 4v16h16M7 14l4-4 3 3 5-6',
+  bars: 'M4 20h16 M7 16v-4 M12 16V6 M17 16V9',
   chevron: 'm9 6 6 6-6 6',
   back: 'm15 6-6 6 6 6',
   up: 'm6 15 6-6 6 6',
