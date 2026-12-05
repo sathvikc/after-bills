@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { spendingBreakdown } from '../domain/charts.js';
+import { chartOrder, spendingBreakdown } from '../domain/charts.js';
 import { daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
@@ -184,8 +184,7 @@ function chartsScreen() {
   const hidden = chart?.rest === 'hide';
   const net = breakdown.received - breakdown.spent;
   // A tag keeps its color whatever the period: its place in the chart, then its place in the ledger's tag list.
-  const listed = chart?.tags ?? [];
-  const slots = new Map([...listed, ...(everyTag ? ledgerTags(ledger) : [])].map(tagKey).filter((key, index, keys) => keys.indexOf(key) === index).map((key, index) => [key, index]));
+  const slots = new Map(chartOrder(chart ?? { tags: [], rest: 'other' }, ledgerTags(ledger)).map((tag, index) => [tagKey(tag), index]));
   const periods = [];
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });

@@ -4,7 +4,7 @@ export const MAX_CHART_NAME = 40;
 
 /**
  * What a chart does with spending outside its tags: 'other' sums it into one Other row; 'tags' gives each
- * remaining expense to its own first tag, so the chart covers every tag with the listed ones counted first;
+ * remaining expense to its first tag A to Z (chartOrder), so the chart covers every tag with the listed ones first;
  * 'hide' leaves that spending out of the donut and the percentages, which cover only the chart's tags.
  * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide'}} Chart
  */
@@ -78,9 +78,27 @@ export function deleteChart(ledger, id) {
   return { ...ledger, charts: charts.filter(chart => chart.id !== id) };
 }
 
+/** Tags not listed on a chart that shows every tag follow the listed ones in this name order. */
+const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b);
+
 /**
- * The tag an expense counts toward on a chart: the first of the chart's tags it carries (the chart's order,
- * not the entry's), or with rest 'tags' its own first tag. Undefined means it falls outside the chart's tags.
+ * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the ledger's tags A to Z.
+ * The editor shows this order, so what you see is what decides each expense.
+ * @param {{tags: string[], rest: string}} chart
+ * @param {string[]} allTags Every tag in the ledger.
+ * @returns {string[]}
+ */
+export function chartOrder({ tags, rest }, allTags) {
+  if (rest !== 'tags') return [...tags];
+
+  const listed = new Set(tags.map(tagKey));
+
+  return [...tags, ...allTags.filter(tag => !listed.has(tagKey(tag))).sort(byName)];
+}
+
+/**
+ * The tag an expense counts toward on a chart: whichever of its tags comes first in the chart's order
+ * (chartOrder), never the order the entry was tagged in. Undefined means it falls outside the chart's tags.
  * @param {{tags?: string[]}} entry
  * @param {{tags: string[], rest: string}} chart
  * @returns {string|undefined}
@@ -90,13 +108,13 @@ export function countedTag(entry, { tags, rest }) {
   const keys = tags.map(tagKey);
   const listed = carried.filter(item => keys.includes(tagKey(item))).sort((a, b) => keys.indexOf(tagKey(a)) - keys.indexOf(tagKey(b)))[0];
 
-  return listed ?? (rest === 'tags' ? carried[0] : undefined);
+  return listed ?? (rest === 'tags' ? [...carried].sort(byName)[0] : undefined);
 }
 
 /**
  * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
  * carries (the chart's order, not the entry's). With rest 'tags', an expense carrying none of them counts
- * toward its own first tag. What is left is Other, so the slices and Other add up to what was spent.
+ * toward its first tag A to Z. What is left is Other, so the slices and Other add up to what was spent.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
  * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.

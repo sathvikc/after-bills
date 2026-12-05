@@ -1,7 +1,7 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { on } from 'lume-js/handlers';
-import { ALL_TAGS_CHART, MAX_CHART_NAME } from '../domain/charts.js';
+import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME } from '../domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
@@ -41,7 +41,7 @@ function iconButton(label, symbol, handler, attributes = {}) {
 
 const restChoices = [
   ['other', 'One Other row', 'Spending without these tags is summed into a single Other row.'],
-  ['tags', 'Each tag on its own row', 'Spending without these tags counts toward its own first tag.'],
+  ['tags', 'Each tag on its own row', 'Every other tag gets a row too, counted after these in A to Z order.'],
   ['hide', 'Leave it out', 'Only these tags are drawn, and their shares add up to 100%.']
 ];
 
@@ -118,8 +118,13 @@ function chartSheet(notify) {
     const tags = data.ledger ? ledgerTags(data.ledger) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     draft.pickedRows = draft.picked.map((tag, index) => ({ key: tagKey(tag), tag, first: index === 0, last: index === draft.picked.length - 1 }));
-    draft.availableRows = tags.filter(tag => !chosen.has(tagKey(tag))).map(tag => ({ key: tagKey(tag), tag }));
-    draft.pickHint = draft.picked.length ? 'Tap to add more:' : draft.rest === 'tags' ? 'Optional. Tap tags that should count first:' : 'Tap tags to add them:';
+    // Showing every tag, the tags not listed follow in the chart's own order (A to Z), so the sheet shows the full order.
+    const rest = draft.rest === 'tags' ? chartOrder({ tags: draft.picked, rest: 'tags' }, tags).slice(draft.picked.length) : tags.filter(tag => !chosen.has(tagKey(tag)));
+
+    draft.availableRows = rest.map(tag => ({ key: tagKey(tag), tag }));
+    draft.pickHint = draft.rest === 'tags'
+      ? (draft.picked.length ? 'Then every other tag, in this order. Tap one to count it earlier:' : 'Every tag counts in this order, A to Z. Tap one to count it first:')
+      : draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
   }));
 
   // Editing the draft clears a stale error.

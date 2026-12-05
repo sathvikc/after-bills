@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartDetails, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartDetails, chartOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -39,17 +39,25 @@ test('the breakdown keeps to the period and reports income separately', () => {
   assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
-test('showing every tag counts listed tags first, then each expense toward its own first tag', () => {
+test('showing every tag counts in the chart order: listed tags first, then every other tag A to Z', () => {
   const all = spendingBreakdown(history, ALL_TAGS_CHART, december);
 
-  assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  // The car wash is tagged Transport, Car: Car comes first A to Z, whatever order the entry was tagged in.
+  assert.deepEqual(all.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
   assert.equal(all.other, 500);
   assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.other), all.spent);
 
-  // Listing Car first moves the car wash from Transport to Car whichever order the entry has its tags in.
-  const carFirst = spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december);
+  const both = [posted('a', 'expense', 100, '2026-12-01', ['Whole Foods', 'Groceries']), posted('b', 'expense', 200, '2026-12-02', ['Groceries', 'Whole Foods'])];
 
-  assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december).slices, [{ tag: 'Groceries', amount: 300 }]);
+  assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december).slices, [{ tag: 'Whole Foods', amount: 300 }]);
+
+  // Listing Transport first moves the car wash to it.
+  const transportFirst = spendingBreakdown(history, { tags: ['Transport'], rest: 'tags' }, december);
+
+  assert.deepEqual(transportFirst.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  assert.deepEqual(chartOrder({ tags: ['Rent'], rest: 'tags' }, ['car', 'Rent', 'Amazon', 'bills']), ['Rent', 'Amazon', 'bills', 'car']);
+  assert.deepEqual(chartOrder({ tags: ['Rent', 'Car'], rest: 'other' }, ['Amazon']), ['Rent', 'Car']);
 });
 
 test('new ledgers start with All tags, older charts sum the rest into Other and get All tags once', () => {
