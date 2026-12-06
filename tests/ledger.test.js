@@ -221,3 +221,38 @@ test('amount fields fill from the right like banking apps, with no decimal point
   assert.equal(typedMoney('1234', 'KWD'), '1.234');
   assert.equal(parseMoney(typedMoney('9'.repeat(20), 'USD'), 'USD'), 999999999999);
 });
+
+test('history lists the latest settlement first and the later saved payment first within a day', () => {
+  let ledger = emptyLedger();
+
+  ledger.settings.openingBalance = 1000;
+  ledger = add(ledger, 'first', 100, '2026-01-11');
+  ledger = add(ledger, 'second', 100, '2026-01-12');
+  ledger = add(ledger, 'third', 100, '2026-01-13');
+
+  const pay = (id, date) => {
+    const entry = findEntry(ledger, id);
+
+    ledger = settleEntry(ledger, { id, expectedVersion: entry.version, amount: 100, date }, today);
+    ledger = { ...ledger, revision: ledger.revision + 1 };
+  };
+
+  pay('first', '2026-01-08');
+  pay('second', '2026-01-09');
+  pay('third', '2026-01-08');
+
+  assert.deepEqual(deriveLedger(ledger, today).history.map(entry => entry.id), ['second', 'third', 'first']);
+});
+
+test('saving settings that match what the form opened with changes nothing, even after another tab edited them', () => {
+  const ledger = emptyLedger();
+  const same = { ...ledger.settings };
+
+  assert.equal(changeSettings(ledger, same, same), ledger);
+
+  const edited = { ...ledger, settings: { ...ledger.settings, theme: 'dark' } };
+
+  assert.equal(changeSettings(edited, same, same), edited);
+  assert.throws(() => changeSettings(edited, { ...same, theme: 'light' }, same), /changed in another tab/);
+  assert.equal(changeSettings(edited, { ...same, openingBalance: 500 }, same).settings.theme, 'dark');
+});

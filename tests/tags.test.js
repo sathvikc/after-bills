@@ -182,3 +182,14 @@ test('renaming a tag changes every entry, schedule and chart, and merges onto a 
   assert.throws(() => renameTag(ledger, { from: 'Whole Foods', to: 'x'.repeat(25) }), /at most 24/);
   assert.throws(() => renameTag(ledger, { from: 'Gone', to: 'New' }), /no longer in use/);
 });
+
+test('renaming a tag works on a ledger stored before charts existed', () => {
+  const ledger = add(emptyLedger(), 'fuel', ['Car']);
+
+  delete ledger.charts;
+
+  const renamed = renameTag(ledger, { from: 'car', to: 'Vehicle' });
+
+  assert.deepEqual(renamed.entries[0].tags, ['Vehicle']);
+  assert.deepEqual(renamed.charts, []);
+});

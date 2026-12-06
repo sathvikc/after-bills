@@ -240,3 +240,74 @@ test('charts list only tags used on expenses', () => {
   assert.deepEqual(spendingTags(ledger).sort(), ['Costco', 'Groceries']);
   assert.deepEqual(usualTagOrder(ledger), ['Groceries', 'Costco']);
 });
+
+test('a chart name must be text, and a chart needs a valid identifier', () => {
+  assert.throws(() => chartDetails({ id: 'car', name: 42, tags: ['Car'] }), /Name the chart/);
+  assert.throws(() => chartDetails({ id: 'car', tags: ['Car'] }), /Name the chart/);
+  assert.throws(() => chartDetails({ id: 'car', name: '   ', tags: ['Car'] }), /Name the chart/);
+  assert.throws(() => chartDetails({ id: 'car', name: 'x'.repeat(41), tags: ['Car'] }), /40 characters/);
+  assert.throws(() => chartDetails({ id: 'not valid', name: 'Car', tags: ['Car'] }), /Invalid chart identifier/);
+  assert.throws(() => chartDetails(null), /Invalid chart identifier/);
+  assert.equal(chartDetails({ id: 'car', name: '  My   car  ', tags: ['Car'] }).name, 'My car');
+  assert.equal(chartDetails({ id: 'car', name: 'x'.repeat(40), tags: ['Car'] }).name.length, 40);
+});
+
+test('old charts that already include All tags only gain the rest choice', () => {
+  const stored = [{ id: 'car', name: 'Car', tags: ['Car'] }, { id: 'all-tags', name: 'All tags', tags: [] }];
+  const upgraded = upgradeCharts(stored);
+
+  assert.deepEqual(upgraded.map(chart => [chart.id, chart.rest]), [['car', 'other'], ['all-tags', 'other']]);
+
+  // A chart that already chose keeps its choice while the others are upgraded.
+  const mixed = upgradeCharts([{ id: 'all-tags', name: 'All tags', tags: [], rest: 'tags' }, { id: 'car', name: 'Car', tags: ['Car'] }]);
+
+  assert.deepEqual(mixed.map(chart => chart.rest), ['tags', 'other']);
+  assert.deepEqual(upgradeCharts([]), []);
+});
+
+test('saving and deleting charts work on a ledger stored before charts existed', () => {
+  const ledger = emptyLedger();
+
+  delete ledger.charts;
+
+  const saved = saveChart(ledger, { id: 'car', name: 'Car', tags: ['Car'] });
+
+  assert.deepEqual(saved.charts.map(chart => chart.id), ['car']);
+  assert.throws(() => deleteChart(ledger, 'car'), /already deleted/);
+  assert.deepEqual(deleteChart(saved, 'car').charts, []);
+  assert.throws(() => deleteChart(saved, 'missing'), /already deleted/);
+});
+
+test('entries and schedules saved before tags existed are ignored by the usual tag order and counter', () => {
+  const ledger = {
+    schedules: [{ kind: 'expense' }],
+    entries: [{ kind: 'expense' }, { kind: 'expense', tags: ['A', 'B'] }, { kind: 'income', tags: ['Salary'] }]
+  };
+
+  assert.deepEqual(usualTagOrder(ledger), ['A', 'B']);
+  assert.equal(chartCounter({ tags: ['A'], rest: 'other' })({}), undefined);
+  assert.equal(chartCounter(ALL_TAGS_CHART, ['A'])({}), undefined);
+  assert.equal(chartCounter({ tags: ['A'], rest: 'other' })({ tags: ['B'] }), undefined);
+});
+
+test('a tag the ledger list has not seen still counts on an every-tag chart unless it is hidden', () => {
+  const counter = chartCounter({ ...ALL_TAGS_CHART, hidden: ['Gifts'] }, ['Food']);
+
+  assert.equal(counter({ tags: ['New'] }), 'New');
+  assert.equal(counter({ tags: ['Gifts'] }), undefined);
+  assert.equal(counter({ tags: ['New', 'Food'] }), 'Food');
+  assert.equal(counter({ tags: ['Gifts', 'new'] }), 'new');
+});
+
+test('when tag pairs loop, the tag that wins the most remaining pairs goes first', () => {
+  const entry = tags => ({ kind: 'expense', tags });
+
+  // A before B, B before C and C before A loop. C also comes before D and E, so it beats A and B
+  // even though A is used more often.
+  const ledger = {
+    schedules: [],
+    entries: [['A', 'B'], ['B', 'C'], ['C', 'A'], ['C', 'D'], ['C', 'E'], ['A'], ['A'], ['A']].map(entry)
+  };
+
+  assert.deepEqual(usualTagOrder(ledger), ['C', 'A', 'B', 'D', 'E']);
+});

@@ -4,7 +4,7 @@ import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
 import { deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry, scheduledEntries } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
 
 const details = { id: 'rent', kind: 'expense', amount: 100, description: 'Rent', category: 'Housing', anchor: '2024-01-31', frequency: 'monthly' };
 
@@ -199,4 +199,42 @@ test('autopay occurrences read as paid from their date, and turning it off keeps
   assert.equal(findEntry(ledger, 'r:tv:2026-11-06', '2027-01-10').status, 'posted');
   assert.equal(findEntry(ledger, 'r:tv:2027-01-06', '2027-01-10').status, 'pending');
   assert.equal(Object.hasOwn(ledger.schedules[0], 'autopay'), false);
+});
+
+test('a weekly schedule near the year 9999 stops at the last date that exists', () => {
+  const period = { anchor: '9999-12-20', frequency: 'weekly', from: '9999-12-20', until: null, endsOn: null };
+
+  assert.deepEqual([...occurrenceDates(period)], ['9999-12-20', '9999-12-27']);
+  assert.deepEqual([...occurrenceDates({ ...period, frequency: 'biweekly' })], ['9999-12-20']);
+  assert.deepEqual([...occurrenceDates({ ...period, anchor: '9999-12-31', from: '9999-12-31' })], ['9999-12-31']);
+});
+
+test('occurrences keep to the through date, the inclusive end date and the exclusive until date', () => {
+  const period = { anchor: '2026-01-31', frequency: 'monthly', from: '2026-01-31', until: null, endsOn: null };
+
+  assert.deepEqual([...occurrenceDates(period, '2026-03-31')], ['2026-01-31', '2026-02-28', '2026-03-31']);
+  assert.deepEqual([...occurrenceDates({ ...period, endsOn: '2026-02-28' }, '2026-12-31')], ['2026-01-31', '2026-02-28']);
+  assert.deepEqual([...occurrenceDates({ ...period, until: '2026-02-28' }, '2026-12-31')], ['2026-01-31']);
+  assert.deepEqual([...occurrenceDates({ ...period, from: '2026-02-01' }, '2026-04-30')], ['2026-02-28', '2026-03-31', '2026-04-30']);
+  assert.deepEqual([...occurrenceDates({ ...period, from: '2026-02-01', until: '2026-02-01' })], []);
+  assert.deepEqual([...occurrenceDates({ ...period, anchor: '9999-11-30', from: '9999-11-30' })], ['9999-11-30', '9999-12-30']);
+});
+
+test('deleting a schedule leaves unrelated one-time entries and other schedules alone', () => {
+  const today = '2026-01-10';
+  let ledger = saveEntry(emptyLedger(), { id: 'lunch', expectedVersion: null, kind: 'expense', amount: 100, date: '2026-01-20', description: '', category: '' }, today);
+
+  ledger = change(ledger, { ...details, id: 'rent', anchor: '2026-01-15' }, today);
+  ledger = change(ledger, { ...details, id: 'gym', anchor: '2026-01-16' }, today);
+
+  const entries = scheduledEntries(ledger, '2026-03-01', today);
+  const rent = ledger.schedules.find(schedule => schedule.id === 'rent');
+  const result = deleteSchedule({ ...ledger, entries }, { id: 'rent', expectedVersion: rent.version });
+
+  assert.ok(result.entries.some(entry => entry.id === 'lunch'));
+  assert.ok(result.entries.some(entry => entry.seriesId === 'gym'));
+  assert.ok(!result.entries.some(entry => entry.seriesId === 'rent'));
+  assert.deepEqual(result.schedules.map(schedule => schedule.id), ['gym']);
+  assert.equal(deleteSchedule(result, { id: 'rent', expectedVersion: rent.version }), result);
+  assert.throws(() => deleteSchedule(ledger, { id: 'gym', expectedVersion: 99 }), /changed in another tab/);
 });

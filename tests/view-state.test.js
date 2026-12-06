@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, monthlyCost } from '../src/js/state/view-state.js';
+import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -105,4 +106,62 @@ test('Upcoming splits at payday and Recurring groups bills, income and stopped s
     ['Paused or ended', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
   ]);
   assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
+});
+
+test('a date shows its year only when it is not in the current year', () => {
+  assert.doesNotMatch(dateLabel('2026-03-05', '2026-12-04'), /2026/);
+  assert.match(dateLabel('2025-12-31', '2026-01-01'), /2025/);
+  assert.match(dateLabel('2027-01-01', '2026-12-31'), /2027/);
+  assert.match(dateLabel('2026-03-05', '2026-12-04'), /5/);
+});
+
+test('tag details skip the first tag when it already names a description-less entry', () => {
+  assert.equal(tagDetail({ description: 'Fuel', kind: 'expense', tags: ['Car', 'Transport'] }), '#Car · #Transport');
+  assert.equal(tagDetail({ description: '', kind: 'expense', tags: ['Car', 'Transport'] }), '#Transport');
+  assert.equal(tagDetail({ description: '', kind: 'expense', tags: ['Car'] }), '');
+  assert.equal(tagDetail({ description: 'Fuel', kind: 'expense' }), '');
+  assert.equal(tagDetail({ description: '', kind: 'expense', tags: [] }), '');
+  assert.equal(entryName({ description: '', kind: 'income' }), 'Income');
+  assert.equal(entryName({ description: '', kind: 'expense', tags: [] }), 'Expense');
+  assert.equal(entryName({ description: '', kind: 'expense', tags: ['Car'] }), 'Car');
+});
+
+test('Activity keeps only the chosen type, and each empty result says what to change', () => {
+  const pay = { id: 'pay', kind: 'income', amount: 412500, description: 'Pay', tags: [], settledOn: '2026-12-01' };
+  const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: [], settledOn: '2026-12-02' };
+  const view = { history: [rent, pay], pending: [] };
+  const ledger = { schedules: [] };
+  const options = { today: '2026-12-04', filter: 'activity', search: '', kind: 'all', tags: [] };
+  const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
+
+  assert.deepEqual(ids(ledgerListing(ledger, view, options)), ['rent', 'pay']);
+  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, kind: 'income' })), ['pay']);
+  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, kind: 'expense' })), ['rent']);
+
+  const none = { history: [], pending: [] };
+
+  assert.equal(ledgerListing(ledger, none, options).empty.text, 'Add an expense or income to start your ledger.');
+  assert.equal(ledgerListing(ledger, none, { ...options, kind: 'income' }).empty.text, 'No income has been recorded.');
+  assert.equal(ledgerListing(ledger, none, { ...options, kind: 'expense' }).empty.text, 'No expenses have been recorded.');
+  assert.equal(ledgerListing(ledger, none, { ...options, filter: 'upcoming' }).empty.title, 'Nothing upcoming');
+  assert.equal(ledgerListing(ledger, none, { ...options, filter: 'recurring' }).empty.title, 'No recurring schedules');
+  assert.equal(ledgerListing(ledger, none, options).count, 0);
+  assert.equal(ledgerListing(ledger, none, options).empty.key, 'activity|No activity yet|Add an expense or income to start your ledger.');
+
+  // A search with no match asks for a different search; with a type but no search it is still the type's empty state.
+  assert.equal(ledgerListing(ledger, view, { ...options, search: 'zzz' }).empty.text, 'Try a different search.');
+  assert.equal(ledgerListing(ledger, view, { ...options, search: '   ' }).count, 2);
+  assert.equal(ledgerListing(ledger, view, { ...options, kind: 'income', search: 'rent' }).empty.title, 'No matching entries');
+  assert.equal(ledgerListing(ledger, view, { ...options, tags: ['Car'] }).empty.text, 'Try a different search or filter.');
+  assert.equal(ledgerListing(ledger, view, { ...options, period: '2025' }).empty.text, 'Try a different search or filter.');
+  assert.equal(ledgerListing(ledger, view, { ...options, period: '2026-12', kind: 'income' }).count, 1);
+});
+
+test('the filter summary names the type on Activity only', () => {
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Income' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: [] }), { count: 1, summary: 'Expenses' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [] }), { count: 0, summary: '' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'all', tagLabels: ['Car'], periodLabel: '2026' }), { count: 3, summary: 'Upcoming · 2026 · Car' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', tagLabels: ['Car'], periodLabel: 'May 2026' }), { count: 3, summary: 'Income · May 2026 · Car' });
 });
