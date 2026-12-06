@@ -83,16 +83,15 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
 });
 
 
-test('Upcoming splits at payday and Recurring groups bills, income and stopped schedules with monthly totals', () => {
+test('Upcoming lists overdue, then everything scheduled, and Recurring groups bills, income and stopped schedules with monthly totals', () => {
   const pending = (id, kind, amount, date, seriesId = null) => ({ id, kind, amount, date, seriesId, description: id, tags: [] });
   const view = { history: [], pending: [pending('late', 'expense', 500, '2026-12-01'), pending('emi', 'expense', 38900, '2026-12-10', 's-emi'), pending('pay', 'income', 412500, '2026-12-15', 's-pay'), pending('emi-2', 'expense', 38900, '2027-01-10', 's-emi')] };
   const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
   const titles = listing => listing.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => row.record.id)]);
 
-  assert.deepEqual(titles(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming', payday: '2026-12-15' })), [
+  assert.deepEqual(titles(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming' })), [
     ['Overdue', 500n, 0n, ['late']],
-    [`Before payday · ${dateLabel('2026-12-15', '2026-12-04')}`, 38900n, 0n, ['emi']],
-    ['Later', 0n, 412500n, ['pay']]
+    ['Scheduled', 38900n, 412500n, ['emi', 'pay']]
   ]);
 
   const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
@@ -201,27 +200,17 @@ test('Upcoming narrowed by a tag, Untagged, a search and a month shows exactly w
   assert.deepEqual(run({ search: 'housing' }), ['rent']);
 });
 
-test('Upcoming puts overdue first, then before payday, then later, and drops empty groups', () => {
+test('Upcoming puts overdue first, then everything from today on in date order, with no split at payday', () => {
   const pending = [
     pendingEntry('old', 'expense', 100, '2026-11-20'),
     pendingEntry('today', 'expense', 200, '2026-12-04'),
-    pendingEntry('soon', 'expense', 300, '2026-12-14'),
+    pendingEntry('payday-bill', 'expense', 300, '2026-12-15'),
     pendingEntry('far', 'expense', 400, '2027-02-01')
   ];
 
-  const run = payday => ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', payday }).groups.map(group => [group.key, group.rows.length]);
+  const groups = ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming' }).groups;
 
-  assert.deepEqual(run('2026-12-15'), [['h:overdue', 1], ['h:payday', 2], ['h:later', 1]]);
-  assert.deepEqual(run(null), [['h:overdue', 1], ['h:scheduled', 3]]);
-  assert.deepEqual(run('2026-12-04'), [['h:overdue', 1], ['h:later', 3]]);
-});
-
-test('a bill due on payday is reserved from the balance, so Upcoming lists it before payday', { todo: 'possible bug: Home reserves bills dated on payday (window is inclusive) but Upcoming files them under Later because the split is date < payday' }, () => {
-  const pending = [pendingEntry('rent', 'expense', 100, '2026-12-15'), pendingEntry('after', 'expense', 100, '2026-12-16')];
-  const listing = ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', payday: '2026-12-15' });
-  const before = listing.groups.find(group => group.key === 'h:payday');
-
-  assert.deepEqual(before?.rows.map(row => row.record.id), ['rent']);
+  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:overdue', ['old']], ['h:scheduled', ['today', 'payday-bill', 'far']]]);
 });
 
 test('Recurring keeps a schedule running on the day it ends and moves it to Paused or ended the day after', () => {

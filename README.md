@@ -12,16 +12,16 @@ There's no account, server or tracking. Everything is stored on your device, and
 
 | Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay, grouped into before payday and later" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
+| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay: overdue first, then everything scheduled in date order" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
 
 Screenshots use the demo ledger from `npm run demo`.
 
 ## Features
 
-- **Available to spend**: your cash balance minus every unpaid bill due before your next payday, overdue ones included. When it goes negative, Home says how much you're short and which bills cause it.
-- **Payday from your pay**: the next date of any repeating income sets the window. On payday the window moves on to the following one. Without repeating income it rolls 30 days ahead.
+- **Available to spend**: your cash balance minus every unpaid bill due by your next payday (that day included), overdue ones too. When it goes negative, Home says how much you're short and which bills cause it.
+- **Payday from your pay**: the next date you still expect repeating income sets the window; a pay date you skipped or already received doesn't count. On payday the window moves on to the following one. Without repeating income it rolls 30 days ahead.
 - **Repeating bills and income**: weekly, every 2 weeks or monthly, with an optional end date (good for EMIs). The Recurring view lists bills and income with what each group costs a month; open a schedule to edit, pause or delete it, or to set it as paid automatically so it moves to Activity on its date without a tap (for autopay bills and fixed pay). Changes apply from today and keep past history. Editing a one-time entry uses the same sheet as Add, so picking a repeat turns it into a schedule.
-- **One-tap Mark paid / Mark received**: tap the icon (it carries a small check) on an Upcoming row, with Undo and Change amount in the confirmation. Upcoming groups bills into Overdue, Before payday and Later with totals. Open a bill to skip a single date of a schedule without touching the rest.
+- **One-tap Mark paid / Mark received**: tap the icon (it carries a small check) on an Upcoming row, with Undo and Change amount in the confirmation. Upcoming lists Overdue first, then everything scheduled in date order, with totals. Open a bill to skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
 - **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in the Ledger. Rules and limits: [docs/charts.md](docs/charts.md).

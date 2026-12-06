@@ -407,7 +407,7 @@ test('with a paycheck and a side income, payday is whichever comes first and mov
   assert.equal(nextPayday(ledger, '2026-01-15'), '2026-01-19');
 });
 
-test('a payday whose income was skipped does not end the reservation window', { todo: 'possible bug: nextPayday reads schedule dates only, so a skipped pay date still ends the window and bills after it go unreserved' }, () => {
+test('a payday whose income was skipped does not end the reservation window', () => {
   let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
   const payday = findEntry(ledger, 'r:pay:2026-01-15');
 
@@ -427,4 +427,22 @@ test('deleting a schedule on a day after payments keeps those payments in histor
   assert.deepEqual(view.history.map(entry => [entry.id, entry.seriesId, entry.amount]), [['gym-2026-01-15', null, 2500]]);
   assert.deepEqual(view.pending, []);
   assert.equal(view.cash, -2500n);
+});
+
+test('pay already received early, or moved, sets the window by when pay is still expected', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
+  const january = findEntry(ledger, 'r:pay:2026-01-15');
+  const received = { ...settleEntry(ledger, { id: january.id, expectedVersion: january.version, amount: january.amount, date: '2026-01-09' }, '2026-01-09'), revision: 1 };
+
+  // January's pay arrived on the 9th, so February's is the next one to wait for.
+  assert.equal(nextPayday(received, '2026-01-10'), '2026-02-15');
+
+  const moved = { ...saveEntry(ledger, { ...january, expectedVersion: january.version, date: '2026-01-13' }, '2026-01-10'), revision: 1 };
+
+  assert.equal(nextPayday(moved, '2026-01-10'), '2026-01-13');
+
+  // Moved earlier than tomorrow, it is overdue pay, not the next payday.
+  const late = { ...saveEntry(ledger, { ...january, expectedVersion: january.version, date: '2026-01-08' }, '2026-01-07'), revision: 1 };
+
+  assert.equal(nextPayday(late, '2026-01-10'), '2026-02-15');
 });

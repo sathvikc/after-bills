@@ -183,24 +183,21 @@ const emptyStates = {
  * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
- * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string, payday?: string|null}} options
- *   `period` is "YYYY" or "YYYY-MM" to keep one year or month. `payday` is the next payday; Upcoming splits there.
+ * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
+ *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
  */
-export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '', payday = null }) {
+export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '' }) {
   let groups;
 
   if (filter === 'upcoming') {
     const items = searchRecords(withTags(nextPerSchedule(view.pending.filter(entry => entry.date.startsWith(period)), today), tags), search);
 
-    // Before payday is what Home reserves from the balance; Later is everything after it.
     const ahead = items.filter(entry => entry.date >= today);
     const group = (key, title, entries) => ({ key, type: 'pending', title, ...totals(entries), rows: entries.map(entry => row('u', entry, today)) });
 
     groups = [
       group('h:overdue', 'Overdue', items.filter(entry => entry.date < today)),
-      ...(payday
-        ? [group('h:payday', `Before payday · ${dateLabel(payday, today)}`, ahead.filter(entry => entry.date < payday)), group('h:later', 'Later', ahead.filter(entry => entry.date >= payday))]
-        : [group('h:scheduled', 'Scheduled', ahead)])
+      group('h:scheduled', 'Scheduled', ahead)
     ];
   } else if (filter === 'recurring') {
     const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));
