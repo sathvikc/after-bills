@@ -24,7 +24,7 @@ Screenshots use demo data.
 - **One-tap Mark paid / Mark received**: tap the icon (it carries a small check) on an Upcoming row, with Undo and Change amount in the confirmation. Upcoming groups bills into Overdue, Before payday and Later with totals. Open a bill to skip a single date of a schedule without touching the rest.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
-- **Charts** by month or year: a donut and a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in the Ledger. Rules and limits: [docs/charts.md](docs/charts.md).
+- **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in the Ledger. Rules and limits: [docs/charts.md](docs/charts.md).
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backup reminder** on Home when you haven't exported for two weeks.
 - **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
