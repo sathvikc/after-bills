@@ -14,7 +14,7 @@ There's no account, server or tracking. Everything is stored on your device, and
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay, grouped into before payday and later" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
 
-Screenshots use demo data.
+Screenshots use the demo ledger from `npm run demo`.
 
 ## Features
 
@@ -29,23 +29,25 @@ Screenshots use demo data.
 - **Backup reminder** on Home when you haven't exported for two weeks.
 - **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
 - **Light, dark or system theme.**
-- **Works offline** and installs to your Home Screen.
+- **Works offline** and installs like an app on your phone or computer.
 
-## Install on iPhone
+## Install
 
-1. Open [After Bills](https://sathvikc.github.io/after-bills/) in Safari.
-2. Share → **Add to Home Screen**.
-3. Use After Bills from the Home Screen.
+Open [After Bills](https://sathvikc.github.io/after-bills/) in any modern browser. To install it like an app:
 
-The Home Screen app keeps its own storage, separate from browser tabs. Import any backup from inside the installed app. When a new version has downloaded, the app shows a **Reload** prompt.
+- **iPhone or iPad**: in Safari (or Chrome or Edge on iOS 16.4 and later), tap Share, then **Add to Home Screen**.
+- **Android**: in Chrome, open the ⋮ menu, then **Add to Home screen** or **Install app**.
+- **Computer**: in Chrome or Edge, click the install icon in the address bar. In Safari on a Mac, choose **File → Add to Dock**. Firefox on a computer can't install web apps, but After Bills works in a tab.
+
+On iPhone and iPad the installed app keeps its own storage, separate from browser tabs, so import your backup from inside the installed app. When a new version has downloaded, the app shows a **Reload** prompt.
 
 ### Your data
 
-- It's stored in IndexedDB on this device only, and the app asks the browser to keep it persistent. Browsers decide whether to grant that, often only for installed apps.
+- Your ledger stays on your device, in the browser's own storage (IndexedDB). The app asks the browser not to clear it; browsers decide whether to agree, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
-- **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail.
+- **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail. For now a second file, `after-bills-launch-log-YYYY-MM-DD-HHMM.json`, comes with it: timings of recent app launches, to trace a slow start on iPhone. It holds no ledger data.
 - **Import JSON** checks the whole file before saving anything, adds its records and keeps your local copy when IDs match. Importing an older backup brings back records deleted since. An empty ledger takes the backup's currency and opening balance.
-- Backups are format 8 and include your charts. App versions before 0.35.1 can't read them. Older backups still import, with their categories turned into tags.
+- A backup holds your whole ledger: entries, schedules, charts and settings. Its format is version 8, which app versions before 0.35.1 can't read. Older backups still import, with their categories turned into tags.
 - Export before clearing site data or switching browsers or devices.
 
 ## Development
@@ -53,10 +55,10 @@ The Home Screen app keeps its own storage, separate from browser tabs. Import an
 The app needs no build step. Node 22+ is used for tooling only.
 
 ```sh
-npm start          # http://127.0.0.1:4173/after-bills/
-npm test           # domain tests (node:test)
-npm run check      # syntax, tests and offline assets
-npm run demo       # print an 18-month demo ledger as a backup
+npm start           # http://127.0.0.1:4173/after-bills/
+npm test            # unit tests (node:test)
+npm run check       # syntax, tests and offline assets
+npm run demo        # print an 18-month demo ledger as a backup
 npm run screenshots # retake docs/screenshots from the demo ledger (needs Google Chrome)
 ```
 
