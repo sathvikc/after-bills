@@ -39,21 +39,6 @@ export function backupFileName(at) {
 }
 
 /**
- * How many entries, schedules and charts an import added, and whether it took the backup's opening balance.
- * @param {import('./records.js').Ledger} before
- * @param {import('./records.js').Ledger} after
- * @returns {{entries: number, schedules: number, charts: number, openingBalance: boolean}}
- */
-export function importCounts(before, after) {
-  return {
-    entries: after.entries.length - before.entries.length,
-    schedules: after.schedules.length - before.schedules.length,
-    charts: (after.charts ?? []).length - (before.charts ?? []).length,
-    openingBalance: after.settings.openingBalance !== before.settings.openingBalance
-  };
-}
-
-/**
  * Serialize the ledger as a versioned JSON backup without storage revisions.
  * @param {import('./records.js').Ledger} ledger
  * @returns {string}
@@ -166,39 +151,26 @@ export function parseBackup(text) {
   return { settings, entries, schedules, charts };
 }
 
-function newRecords(current, imported) {
-  const ids = new Set(current.map(record => record.id));
-
-  return imported.filter(record => !ids.has(record.id));
-}
-
-/** Local records win on matching IDs. Import never converts currencies. */
-export function mergeBackup(ledger, backup) {
-  const hasAmounts = ledger.entries.length || ledger.schedules.length || ledger.settings.openingBalance !== 0;
-
-  requireValid(!hasAmounts || backup.settings.currency === ledger.settings.currency, 'This backup uses a different currency from this ledger.');
+/**
+ * The ledger an import leaves: the backup's settings, entries, schedules and charts exactly as they were exported,
+ * in place of this device's. Every record takes the next revision as its version, so a form opened before the
+ * import is refused instead of writing over it. When the ledger already matches the backup, it is returned as is.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {{settings: object, entries: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a ledger.
+ * @returns {import('./records.js').Ledger}
+ */
+export function replaceLedger(ledger, backup) {
   const version = ledger.revision + 1;
-  const addedSchedules = newRecords(ledger.schedules, backup.schedules);
-  const addedEntries = newRecords(ledger.entries, backup.entries);
-  const addedCharts = newRecords(ledger.charts ?? [], backup.charts ?? []);
-  const localSettings = settingsDetails(ledger.settings);
 
-  const settings = hasAmounts ? localSettings : {
-    ...backup.settings,
-    theme: ledger.revision ? localSettings.theme : backup.settings.theme
-  };
-
-  const changedSettings = Object.keys(settings).some(key => settings[key] !== localSettings[key]);
-
-  if (!addedSchedules.length && !addedEntries.length && !addedCharts.length && !changedSettings) return ledger;
-
-  return {
+  const next = {
     ...ledger,
-    settings,
-    entries: [...ledger.entries, ...addedEntries.map(entry => ({ ...entry, version }))],
-    charts: [...(ledger.charts ?? []), ...addedCharts],
-    schedules: [...ledger.schedules, ...addedSchedules.map(schedule => ({
+    settings: settingsDetails(backup.settings),
+    entries: backup.entries.map(entry => ({ ...entry, version })),
+    charts: backup.charts ?? [],
+    schedules: backup.schedules.map(schedule => ({
       ...schedule, version, periods: schedule.periods.map(period => ({ ...period, version }))
-    }))]
+    }))
   };
+
+  return exportBackup(next) === exportBackup(ledger) ? ledger : next;
 }

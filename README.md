@@ -46,9 +46,9 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 - Your ledger stays on your device, in the browser's own storage (IndexedDB). The app asks the browser not to clear it; browsers decide whether to agree, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
 - **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail. For now a second file, `after-bills-launch-log-YYYY-MM-DD-HHMM.json`, comes with it: timings of recent app launches, to trace a slow start on iPhone. It holds no ledger data.
-- **Import JSON** checks the whole file before saving anything, adds its records and keeps your local copy when IDs match. Importing an older backup brings back records deleted since. An empty ledger takes the backup's currency and opening balance.
+- **Import JSON** checks the whole file before saving anything, then replaces everything on this device with the backup: entries, schedules, charts and settings, exactly as they were exported. The ledger it replaced stays on the device: the import message has **Undo**, and Settings offers **Restore it** until the next import. Importing the same backup again changes nothing.
 - A backup holds your whole ledger: entries, schedules, charts and settings. Its format is version 8, which app versions before 0.35.1 can't read. Older backups still import, with their categories turned into tags.
-- Export before clearing site data or switching browsers or devices.
+- To move to another browser or device, export here and import there; the new one then matches this one exactly. Export before clearing site data.
 
 ## Development
 

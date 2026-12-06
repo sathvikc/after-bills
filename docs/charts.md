@@ -6,7 +6,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 - An entry has up to 10 tags of up to 24 characters each. Tags replace categories: use them for the kind of spending (Groceries), the place (Costco) or anything else you want to total.
 - Matching ignores case and a leading `#`: `#groceries` and `Groceries` are the same tag.
-- Settings > Tags renames a tag on every entry, schedule and chart at once. Renaming onto a tag already in use merges the two under that tag's spelling. Importing a backup made before the rename brings the old name back on the records it adds.
+- Settings > Tags renames a tag on every entry, schedule and chart at once. Renaming onto a tag already in use merges the two under that tag's spelling. Importing a backup made before the rename brings back that whole ledger, old tag names included.
 - The order you type an entry's tags in never decides where it counts on a chart. Only the chart's own order does.
 - Entry rows show every tag. The one exception is an entry with no description: it is named after its first tag, so that tag is not repeated under the name.
 

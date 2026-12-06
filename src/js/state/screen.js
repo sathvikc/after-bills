@@ -1,7 +1,7 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
 import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
-import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
+import { addDays, daysBetween, localToday, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
@@ -354,6 +354,10 @@ function backupReminder() {
     ui.noBackupDue = !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
     ui.backupTitle = !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
     ui.backupInfo = lastExportOn ? `Last export ${dateLabel(lastExportOn, today)}.` : 'Not exported yet on this device.';
+    ui.noPrevious = !ui.previousImport;
+    ui.previousInfo = ui.previousImport
+      ? `Previous ledger, kept ${dateLabel(localToday(new Date(ui.previousImport.savedAt)), today)}: ${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`}.`
+      : '';
   });
 }
 

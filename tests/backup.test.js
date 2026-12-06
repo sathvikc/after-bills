@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { backupDue, backupFileName, exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
-import { saveEntry, skipEntry } from '../src/js/domain/ledger.js';
+import { backupDue, backupFileName, exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
+import { saveChart } from '../src/js/domain/charts.js';
+import { deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
 
 function withEntry(ledger, id, amount) {
   return saveEntry(ledger, {
@@ -26,21 +27,10 @@ test('a backup round-trips exact data including recurrence exceptions', () => {
 
   source = skipEntry(source, { id: occurrence.id, expectedVersion: occurrence.version });
   const text = exportBackup(source);
-  const restored = mergeBackup(emptyLedger(), parseBackup(text));
+  const restored = replaceLedger(emptyLedger(), parseBackup(text));
 
   assert.equal(exportBackup(restored), text);
   assert.equal(findEntry(restored, occurrence.id).status, 'skipped');
-});
-
-test('merge keeps local collisions, adds new records and is idempotent', () => {
-  const source = withEntry(withEntry(emptyLedger(), 'same', 100), 'new', 300);
-  const local = withEntry(withEntry(emptyLedger(), 'same', 250), 'local', 200);
-  const backup = parseBackup(exportBackup(source));
-  const merged = mergeBackup(local, backup);
-
-  assert.deepEqual(merged.entries.map(entry => entry.amount), [250, 200, 300]);
-  assert.equal(mergeBackup(merged, backup), merged);
-  assert.throws(() => mergeBackup(merged, { ...backup, settings: { ...backup.settings, currency: 'EUR' } }), /different currency/);
 });
 
 test('malformed records, unsupported formats and duplicate identifiers reject the whole file', () => {
@@ -64,7 +54,7 @@ test('version 3 backups preserve installment cutoff dates and version 2 schedule
     category: 'Installments (EMI)', anchor: today, frequency: 'monthly', endsOn: '2026-06-01'
   }, today);
 
-  const restored = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
+  const restored = replaceLedger(emptyLedger(), parseBackup(exportBackup(source)));
 
   assert.equal(restored.schedules[0].endsOn, '2026-06-01');
   assert.equal(findEntry(restored, 'r:laptop:2026-07-01'), null);
@@ -77,24 +67,14 @@ test('version 3 backups preserve installment cutoff dates and version 2 schedule
   assert.throws(() => parseBackup(JSON.stringify(json)), /invalid records/);
   json.version = 2;
   schedule.category = schedule.periods[0].category = 'Shopping';
-  const legacy = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json)));
+  const legacy = replaceLedger(emptyLedger(), parseBackup(JSON.stringify(json)));
 
   assert.equal(legacy.schedules[0].endsOn, null);
   assert.equal(findEntry(legacy, 'r:laptop:2026-07-01').status, 'pending');
 });
 
-test('backup files are named by local date and time, and an import reports what it added', () => {
+test('backup files are named by local date and time', () => {
   assert.equal(backupFileName(new Date(2026, 11, 3, 9, 5)), 'after-bills-backup-2026-12-03-0905.json');
-
-  const source = withEntry(emptyLedger(), 'one', 200);
-
-  source.settings = { ...source.settings, openingBalance: 5000 };
-  const merged = mergeBackup(emptyLedger(), parseBackup(exportBackup(source)));
-  const more = withEntry(emptyLedger(), 'two', 300);
-
-  assert.deepEqual(importCounts(emptyLedger(), merged), { entries: 1, schedules: 0, charts: 0, openingBalance: true });
-  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(source)))), { entries: 0, schedules: 0, charts: 0, openingBalance: false });
-  assert.deepEqual(importCounts(merged, mergeBackup(merged, parseBackup(exportBackup(more)))), { entries: 1, schedules: 0, charts: 0, openingBalance: false });
 });
 
 test('the backup reminder shows for a ledger with records after two weeks or with no export', () => {
@@ -133,46 +113,6 @@ test('a ledger stored before charts, tags, paychecks and end dates exports them 
   assert.deepEqual([exported.endsOn, exported.paycheck, exported.tags], [null, false, []]);
   assert.deepEqual([exported.periods[0].endsOn, exported.periods[0].paycheck, exported.periods[0].tags], [null, false, []]);
   assert.deepEqual(parseBackup(JSON.stringify(backup)).charts, []);
-});
-
-test('importing into a ledger without a charts list adds the backup charts and counts them', () => {
-  const source = emptyLedger();
-  const local = emptyLedger();
-
-  source.charts = [...source.charts, { id: 'car', name: 'Car', tags: ['Car'], rest: 'other' }];
-  delete local.charts;
-
-  const backup = parseBackup(exportBackup(source));
-  const merged = mergeBackup(local, backup);
-
-  assert.deepEqual(merged.charts.map(chart => chart.id), ['all-tags', 'car']);
-  assert.equal(importCounts(local, merged).charts, 2);
-  assert.equal(importCounts(merged, local).charts, -2);
-
-  // A backup parsed from a file without charts (version 6) has none to add.
-  const legacy = mergeBackup(local, { ...backup, charts: undefined });
-
-  assert.equal(legacy, local);
-});
-
-test('an empty ledger imports the backup theme only until it has been edited once', () => {
-  const source = emptyLedger();
-
-  source.settings = { currency: 'EUR', openingBalance: 0, theme: 'dark' };
-
-  const backup = parseBackup(exportBackup(source));
-
-  assert.equal(mergeBackup(emptyLedger(), backup).settings.theme, 'dark');
-  assert.equal(mergeBackup({ ...emptyLedger(), revision: 3 }, backup).settings.theme, 'system');
-  assert.equal(mergeBackup({ ...emptyLedger(), revision: 3 }, backup).settings.currency, 'EUR');
-});
-
-test('a ledger with amounts keeps its own settings and an identical empty backup changes nothing', () => {
-  const local = withEntry(emptyLedger(), 'mine', 100);
-  const backup = parseBackup(exportBackup(emptyLedger()));
-
-  assert.equal(mergeBackup(local, backup), local);
-  assert.equal(mergeBackup(emptyLedger(), backup).revision, 0);
 });
 
 test('schedule periods must be dated, ordered and consistent with the paused state', () => {
@@ -269,53 +209,125 @@ test('a backup that names fields this app does not know imports without them', (
   backup.ledger.entries[0].secret = 'x';
   backup.extra = true;
 
-  const merged = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(backup)));
+  const restored = replaceLedger(emptyLedger(), parseBackup(JSON.stringify(backup)));
 
-  assert.equal(Object.hasOwn(merged.entries[0], 'secret'), false);
-  assert.equal(JSON.parse(exportBackup(merged)).ledger.entries[0].secret, undefined);
+  assert.equal(Object.hasOwn(restored.entries[0], 'secret'), false);
+  assert.equal(JSON.parse(exportBackup(restored)).ledger.entries[0].secret, undefined);
 });
 
-test('when both devices changed the same entry, this device keeps its own and the import reports nothing added', () => {
-  const mine = withEntry(emptyLedger(), 'shared', 250);
-  const theirs = withEntry(emptyLedger(), 'shared', 900);
-  const merged = mergeBackup(mine, parseBackup(exportBackup(theirs)));
+/** What the store does after each write: one more revision. */
+const commit = (ledger, next) => ({ ...next, revision: ledger.revision + 1 });
 
-  assert.equal(merged, mine);
-  assert.equal(merged.entries[0].amount, 250);
-  assert.deepEqual(importCounts(mine, merged), { entries: 0, schedules: 0, charts: 0, openingBalance: false });
+const schedule = (ledger, input, today) => commit(ledger, changeSchedule(ledger, {
+  description: '', tags: [], expectedVersion: ledger.schedules.find(item => item.id === input.id)?.version ?? null, ...input
+}, today));
+
+const entry = (ledger, input, today) => commit(ledger, saveEntry(ledger, {
+  expectedVersion: ledger.entries.find(item => item.id === input.id)?.version ?? null, kind: 'expense', description: '', tags: [], date: today, ...input
+}, today));
+
+/** Device A: a ledger with everything the backup holds. */
+function deviceA() {
+  let a = emptyLedger();
+
+  a = commit(a, { ...a, settings: { currency: 'EUR', openingBalance: 100_000, theme: 'dark' } });
+  a = schedule(a, { id: 'rent', kind: 'expense', amount: 80_000, description: 'Rent', tags: ['Housing'], anchor: '2026-01-01', frequency: 'monthly' }, '2026-01-01');
+  a = schedule(a, { id: 'pay', kind: 'income', amount: 200_000, description: 'Pay', paycheck: true, anchor: '2026-01-05', frequency: 'monthly' }, '2026-01-01');
+  a = entry(a, { id: 'shared', amount: 450, description: 'Coffee', tags: ['Food'] }, '2026-01-02');
+  a = commit(a, saveChart(a, { id: 'food', name: 'Food', tags: ['Food'] }));
+
+  const rent = findEntry(a, 'r:rent:2026-01-01');
+
+  return commit(a, settleEntry(a, { id: rent.id, expectedVersion: rent.version, amount: 80_000, date: '2026-01-03' }, '2026-01-03'));
+}
+
+/** Device B: non-empty and different from A in every way, including edits to records with the same ids. */
+function deviceB() {
+  let b = emptyLedger();
+
+  b = commit(b, { ...b, settings: { currency: 'USD', openingBalance: 5_000, theme: 'light' } });
+  b = schedule(b, { id: 'rent', kind: 'expense', amount: 95_000, description: 'Flat', tags: ['Home'], anchor: '2026-01-15', frequency: 'weekly' }, '2026-01-01');
+  b = schedule(b, { id: 'gym', kind: 'expense', amount: 3_000, description: 'Gym', anchor: '2026-01-10', frequency: 'monthly' }, '2026-01-01');
+  b = entry(b, { id: 'shared', amount: 999, description: 'Tea', tags: ['Drinks'] }, '2026-01-04');
+  b = entry(b, { id: 'taxi', amount: 2_500, description: 'Taxi' }, '2026-01-04');
+  b = entry(b, { id: 'deleted-on-a', amount: 700, description: 'Lunch' }, '2026-01-04');
+  b = commit(b, saveChart(b, { id: 'food', name: 'Eating out', tags: ['Drinks'] }));
+  b = commit(b, saveChart(b, { id: 'travel', name: 'Travel', tags: ['Transport'] }));
+
+  return b;
+}
+
+const exported = ledger => JSON.parse(exportBackup(ledger));
+
+test('after an import the other device matches the backup exactly, and nothing of its own survives', () => {
+  const a = deviceA();
+  const b = deviceB();
+  const b2 = replaceLedger(b, parseBackup(exportBackup(a)));
+
+  assert.notDeepEqual(exported(b), exported(a));
+  assert.deepEqual(exported(b2), exported(a));
+  assert.deepEqual(b2.settings, { currency: 'EUR', openingBalance: 100_000, theme: 'dark' });
+  assert.equal(b2.entries.some(item => ['taxi', 'deleted-on-a'].includes(item.id)), false);
+  assert.equal(b2.schedules.some(item => item.id === 'gym'), false);
+  assert.equal(b2.charts.some(chart => chart.id === 'travel'), false);
+  assert.equal(findEntry(b2, 'shared').amount, 450);
+  assert.equal(b2.revision, b.revision);
 });
 
-test('when both devices edited the same schedule, this device keeps its own periods whole', () => {
-  const mine = scheduleLedger();
-  const edited = changeSchedule(mine, {
-    id: 'water', expectedVersion: mine.schedules[0].version, kind: 'expense', amount: 2400,
-    description: 'Water', category: '', anchor: '2026-04-01', frequency: 'monthly'
-  }, '2026-06-10');
+test('importing the same backup again returns the same ledger', () => {
+  const backup = parseBackup(exportBackup(deviceA()));
+  const b2 = replaceLedger(deviceB(), backup);
 
-  const merged = mergeBackup(mine, parseBackup(exportBackup(edited)));
-
-  assert.equal(merged, mine);
-  assert.equal(findEntry(merged, 'r:water:2026-07-01').amount, 1600);
+  assert.equal(replaceLedger(b2, backup), b2);
+  assert.equal(replaceLedger(replaceLedger(b2, backup), backup), b2);
 });
 
-test('a schedule only the other device has arrives with its history and its place in the future', () => {
-  const theirs = changeSchedule(emptyLedger(), {
-    id: 'gym', expectedVersion: null, kind: 'expense', amount: 3000, description: 'Gym', tags: ['Health'],
-    anchor: '2026-04-01', frequency: 'monthly', recordFirst: true
-  }, '2026-04-01');
+test('every record in the result takes the next revision, so an old form is refused', () => {
+  const a = deviceA();
+  const b = deviceB();
+  const before = findEntry(b, 'shared');
+  const b2 = replaceLedger(b, parseBackup(exportBackup(a)));
+  const version = b.revision + 1;
 
-  const merged = mergeBackup(scheduleLedger(), parseBackup(exportBackup(theirs)));
+  assert.ok(b2.entries.length > 0 && b2.schedules.length > 0);
+  assert.ok(b2.entries.every(item => item.version === version));
+  assert.ok(b2.schedules.every(item => item.version === version && item.periods.every(period => period.version === version)));
+  assert.notEqual(before.version, version);
 
-  assert.deepEqual(merged.schedules.map(schedule => schedule.id), ['water', 'gym']);
-  assert.equal(findEntry(merged, 'r:gym:2026-04-01').status, 'posted');
-  assert.equal(findEntry(merged, 'r:gym:2026-05-01').status, 'pending');
-  assert.deepEqual(importCounts(scheduleLedger(), merged), { entries: 1, schedules: 1, charts: 0, openingBalance: false });
+  assert.throws(() => saveEntry(b2, {
+    id: 'shared', expectedVersion: before.version, kind: 'expense', amount: 1, date: '2026-01-04', description: '', tags: []
+  }, '2026-01-04'), /changed in another tab/);
 });
 
-test('a record the other device deleted comes back when its older backup is imported', () => {
-  const before = withEntry(emptyLedger(), 'lunch', 800);
-  const backup = parseBackup(exportBackup(before));
-  const after = { ...before, entries: [] };
+test('a backup from before charts replaces the device and leaves no charts', () => {
+  const json = exported(deviceA());
 
-  assert.equal(mergeBackup(after, backup).entries.length, 1);
+  json.version = 6;
+  delete json.ledger.charts;
+
+  const b2 = replaceLedger(deviceB(), parseBackup(JSON.stringify(json)));
+
+  assert.deepEqual(b2.charts, []);
+  assert.deepEqual(b2.schedules.map(item => item.id), ['rent', 'pay']);
+  assert.deepEqual(b2.settings, { currency: 'EUR', openingBalance: 100_000, theme: 'dark' });
+  assert.equal(b2.entries.some(item => item.id === 'taxi'), false);
+});
+
+test('a schedule deleted after some dates were paid does not count those payments twice on the other device', () => {
+  let a = deviceA();
+  let b = replaceLedger(emptyLedger(), parseBackup(exportBackup(a)));
+
+  const rent = findEntry(a, 'r:rent:2026-02-01');
+
+  a = commit(a, settleEntry(a, { id: rent.id, expectedVersion: rent.version, amount: 80_000, date: '2026-02-02' }, '2026-02-02'));
+  a = commit(a, deleteSchedule(a, { id: 'rent', expectedVersion: a.schedules.find(item => item.id === 'rent').version }));
+
+  b = replaceLedger(b, parseBackup(exportBackup(a)));
+
+  const today = '2026-02-10';
+
+  assert.equal(b.schedules.some(item => item.id === 'rent'), false);
+  assert.equal(deriveLedger(b, today).cash, deriveLedger(a, today).cash);
+  assert.equal(b.entries.filter(item => item.amount === 80_000).length, 2);
+  assert.deepEqual(exported(b), exported(a));
 });

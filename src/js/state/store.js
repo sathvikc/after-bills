@@ -1,6 +1,6 @@
 import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
-import { exportBackup, importCounts, mergeBackup, parseBackup } from '../domain/backup.js';
+import { exportBackup, parseBackup, replaceLedger } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
 import { changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
@@ -33,7 +33,7 @@ export const ui = state({
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
-  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', launches: [], resumes: [],
+  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', launches: [], resumes: [], previousImport: null, previousInfo: '', noPrevious: true,
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: ''
 });
@@ -81,6 +81,13 @@ export function refresh() {
   return reading;
 }
 
+/** What Settings says about the ledger kept before the last import. */
+async function loadPrevious() {
+  const previous = await database.readPrevious().catch(() => null);
+
+  ui.previousImport = previous ? { entries: previous.ledger.entries.length, savedAt: previous.savedAt } : null;
+}
+
 let persistence;
 
 /** Ask once per session to keep the ledger out of best-effort storage that the browser may clear. */
@@ -90,8 +97,8 @@ function requestPersistence() {
     .catch(() => false);
 }
 
-async function write(operation) {
-  const snapshot = await database.write(ledger => operation(ledger, localToday()));
+async function write(operation, options) {
+  const snapshot = await database.write(ledger => operation(ledger, localToday()), options);
 
   accept(snapshot);
   ui.storageError = '';
@@ -128,21 +135,37 @@ export const actions = {
   saveChart: input => write(ledger => saveChart(ledger, input)),
   deleteChart: id => write(ledger => deleteChart(ledger, id)),
   renameTag: input => write(ledger => renameTag(ledger, input)),
-  /** Merge a backup file and report how many entries and schedules it added. */
+  /**
+   * Replace this device's ledger with a backup file, keeping the replaced one so it can be restored.
+   * @returns {Promise<{replaced: boolean, entries: number, schedules: number, charts: number}>}
+   */
   importBackup: async file => {
     const backup = parseBackup(await file.text());
-    let counts;
+    let replaced = false;
 
-    await write(ledger => {
-      const merged = mergeBackup(ledger, backup);
+    const ledger = await write(current => {
+      const next = replaceLedger(current, backup);
 
-      counts = importCounts(ledger, merged);
+      replaced = next !== current;
 
-      return merged;
-    });
+      return next;
+    }, { keepPrevious: true });
 
-    return counts;
+    // Filters picked for the old ledger could hide everything in the new one.
+    Object.assign(ui, { tags: [], search: '', ledgerYear: '', ledgerMonth: '' });
+    await loadPrevious();
+
+    return { replaced, entries: ledger.entries.length, schedules: ledger.schedules.length, charts: ledger.charts.length };
   },
+  /** Put back the ledger from before the last import; the ledger it replaces is kept in turn, so this can be undone too. */
+  restorePrevious: async () => {
+    const previous = await database.readPrevious();
+
+    requireValid(previous, 'There is no ledger from before an import on this device.');
+    await write(current => replaceLedger(current, previous.ledger), { keepPrevious: true });
+    await loadPrevious();
+  },
+  loadPrevious: () => loadPrevious(),
   exportBackup: async () => exportBackup(await database.read())
 };
 

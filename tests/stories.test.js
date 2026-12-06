@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
 import { changeSettings, deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
@@ -171,76 +171,65 @@ function twoDevices() {
   a = commit(a, saveChart(a, { id: 'food', name: 'Food', tags: ['Food'] }));
 
   // B starts empty and takes A's first backup, as on a new phone.
-  const first = parseBackup(exportBackup(a));
-  const b = commit(emptyLedger(), mergeBackup(emptyLedger(), first));
+  const b = commit(emptyLedger(), replaceLedger(emptyLedger(), parseBackup(exportBackup(a))));
 
-  return { a, b, first };
+  return { a, b };
 }
 
 const ids = records => records.map(record => record.id).sort();
+const importInto = (ledger, from) => commit(ledger, replaceLedger(ledger, parseBackup(exportBackup(from))));
 
-test('a second device starts as a copy of the first from its backup, with nothing added or lost', () => {
+test('a second device starts as a copy of the first from its backup', () => {
   const { a, b } = twoDevices();
 
   assert.equal(exportBackup(b), exportBackup(a));
-  assert.deepEqual(importCounts(emptyLedger(), b), { entries: 1, schedules: 1, charts: 1, openingBalance: true });
   assert.deepEqual(b.settings, a.settings);
   assert.equal(view(b, '2026-01-02').available, view(a, '2026-01-02').available);
 });
 
-test('two devices that each added records and exchanged backups end up with every record once', () => {
+test('after each import the receiving device equals the sender, and what only it had is gone', () => {
   let { a, b } = twoDevices();
 
   a = addEntry(a, { id: 'lunch-a', amount: 1200, description: 'Lunch', tags: ['Food'] }, '2026-01-05');
   a = settle(a, 'r:rent:2026-01-01', '2026-01-03');
   a = schedule(a, { id: 'gym', kind: 'expense', amount: 3000, description: 'Gym', tags: ['Health'], anchor: '2026-01-10', frequency: 'monthly' }, '2026-01-05');
 
-  b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['food'] }, '2026-01-06');
+  b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
   b = addEntry(b, { id: 'taxi-b', amount: 2500, description: 'Taxi', tags: ['Transport'] }, '2026-01-06');
   b = commit(b, saveChart(b, { id: 'travel', name: 'Travel', tags: ['Transport'] }));
 
-  const fromA = parseBackup(exportBackup(a));
-  const fromB = parseBackup(exportBackup(b));
-  const aBefore = a;
-  const bBefore = b;
+  b = importInto(b, a);
 
-  b = commit(b, mergeBackup(b, fromA));
-  a = commit(a, mergeBackup(a, fromB));
-
-  assert.deepEqual(importCounts(bBefore, b), { entries: 2, schedules: 1, charts: 0, openingBalance: false });
-  assert.deepEqual(importCounts(aBefore, a), { entries: 2, schedules: 0, charts: 1, openingBalance: false });
-  assert.deepEqual(ids(a.entries), ['coffee', 'lunch-a', 'lunch-b', 'r:rent:2026-01-01', 'taxi-b']);
-  assert.deepEqual(ids(b.entries), ids(a.entries));
-  assert.deepEqual(ids(a.schedules), ['gym', 'rent']);
+  assert.equal(exportBackup(b), exportBackup(a));
+  assert.deepEqual(ids(b.entries), ['coffee', 'lunch-a', 'r:rent:2026-01-01']);
   assert.deepEqual(ids(b.schedules), ['gym', 'rent']);
-  assert.deepEqual(a.charts.map(chart => chart.id).sort(), ['all-tags', 'food', 'travel']);
-  assert.deepEqual(b.charts.map(chart => chart.id).sort(), ['all-tags', 'food', 'travel']);
+  assert.deepEqual(ids(b.charts), ['all-tags', 'food']);
 
-  // Both now agree on every number, so nothing was counted twice.
   const today = '2026-01-07';
 
-  assert.equal(deriveLedger(a, today).cash, 100_000n - 450n - 1200n - 80_000n - 900n - 2500n);
-  assert.deepEqual(view(a, today), view(b, today));
+  assert.equal(deriveLedger(b, today).cash, 100_000n - 450n - 1200n - 80_000n);
+  assert.deepEqual(view(b, today), view(a, today));
 
-  // The tag typed in another case joined the existing spelling when it was created on B, and survives the exchange.
-  assert.deepEqual(a.entries.find(entry => entry.id === 'lunch-b').tags, ['Food']);
+  // Going the other way, A takes B's state and loses its own records the same way.
+  a = importInto(a, b);
+
+  assert.equal(exportBackup(a), exportBackup(b));
+  assert.equal(a.entries.some(entry => entry.id === 'taxi-b'), false);
 });
 
-test('importing the same backup again, on either device, adds nothing', () => {
+test('importing the same backup again, on either device, changes nothing', () => {
   let { a, b } = twoDevices();
 
   b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
   const fromB = parseBackup(exportBackup(b));
 
-  a = commit(a, mergeBackup(a, fromB));
-  const again = mergeBackup(a, fromB);
+  a = commit(a, replaceLedger(a, fromB));
 
-  assert.equal(again, a);
-  assert.deepEqual(importCounts(a, again), { entries: 0, schedules: 0, charts: 0, openingBalance: false });
-  assert.equal(mergeBackup(b, parseBackup(exportBackup(a))), b);
+  assert.equal(replaceLedger(a, fromB), a);
+  assert.equal(replaceLedger(b, parseBackup(exportBackup(a))), b);
 });
 
-test('when both devices edited the coffee, each keeps its own amount and neither gains a second coffee', () => {
+test('when both devices edited the coffee, the importing device takes the sender amount and keeps one coffee', () => {
   let { a, b } = twoDevices();
   const onA = findEntry(a, 'coffee');
   const onB = findEntry(b, 'coffee');
@@ -248,61 +237,48 @@ test('when both devices edited the coffee, each keeps its own amount and neither
   a = commit(a, saveEntry(a, { ...onA, expectedVersion: onA.version, amount: 500 }, '2026-01-03'));
   b = commit(b, saveEntry(b, { ...onB, expectedVersion: onB.version, amount: 475 }, '2026-01-03'));
 
-  const merged = mergeBackup(b, parseBackup(exportBackup(a)));
+  const imported = replaceLedger(b, parseBackup(exportBackup(a)));
 
-  assert.equal(merged, b);
-  assert.equal(merged.entries.filter(entry => entry.id === 'coffee').length, 1);
-  assert.equal(findEntry(merged, 'coffee').amount, 475);
-  assert.equal(findEntry(mergeBackup(a, parseBackup(exportBackup(b))), 'coffee').amount, 500);
+  assert.equal(imported.entries.filter(entry => entry.id === 'coffee').length, 1);
+  assert.equal(findEntry(imported, 'coffee').amount, 500);
+  assert.equal(findEntry(replaceLedger(a, parseBackup(exportBackup(b))), 'coffee').amount, 475);
 });
 
-test('both devices paying the same rent day keep one payment each and still add up after the exchange', () => {
+test('both devices paying the same rent day end up with the sender payment only, so cash matches', () => {
   let { a, b } = twoDevices();
 
   a = settle(a, 'r:rent:2026-01-01', '2026-01-03', 80_000);
   b = settle(b, 'r:rent:2026-01-01', '2026-01-04', 79_000);
 
-  const mergedB = mergeBackup(b, parseBackup(exportBackup(a)));
+  const imported = replaceLedger(b, parseBackup(exportBackup(a)));
 
-  assert.equal(mergedB.entries.filter(entry => entry.id === 'r:rent:2026-01-01').length, 1);
-  assert.equal(findEntry(mergedB, 'r:rent:2026-01-01').amount, 79_000);
-  assert.equal(deriveLedger(mergedB, '2026-01-10').cash, deriveLedger(b, '2026-01-10').cash);
+  assert.equal(imported.entries.filter(entry => entry.id === 'r:rent:2026-01-01').length, 1);
+  assert.equal(findEntry(imported, 'r:rent:2026-01-01').amount, 80_000);
+  assert.equal(deriveLedger(imported, '2026-01-10').cash, deriveLedger(a, '2026-01-10').cash);
 });
 
-test('a skipped occurrence and a paid one made on different devices both arrive', () => {
+test('a skip made on one device replaces a payment made on the other, and the sender state wins whole', () => {
   let { a, b } = twoDevices();
   const feb = findEntry(a, 'r:rent:2026-02-01');
 
   a = commit(a, skipEntry(a, { id: feb.id, expectedVersion: feb.version }));
   b = settle(b, 'r:rent:2026-01-01', '2026-01-03');
-  b = commit(b, mergeBackup(b, parseBackup(exportBackup(a))));
+  b = importInto(b, a);
 
   assert.equal(findEntry(b, 'r:rent:2026-02-01').status, 'skipped');
-  assert.equal(findEntry(b, 'r:rent:2026-01-01').status, 'posted');
-  assert.equal(findEntry(b, 'r:rent:2026-03-01').status, 'pending');
-  assert.equal(deriveLedger(b, '2026-01-10').reserved, 0n);
+  assert.equal(findEntry(b, 'r:rent:2026-01-01').status, 'pending');
+  assert.equal(deriveLedger(b, '2026-01-10').cash, deriveLedger(a, '2026-01-10').cash);
 });
 
-test('a ledger with a different currency refuses the other device backup without changing anything', () => {
+test('a ledger with another currency and its own records becomes the sender ledger, currency included', () => {
   const { a } = twoDevices();
   let other = emptyLedger();
 
   other = commit(other, changeSettings(other, { ...other.settings, currency: 'EUR' }, other.settings));
   other = addEntry(other, { id: 'tea', amount: 300 }, '2026-01-02');
+  other = importInto(other, a);
 
-  assert.throws(() => mergeBackup(other, parseBackup(exportBackup(a))), /different currency/);
-  assert.equal(other.entries.length, 1);
-});
-
-test('after one device deletes a schedule, importing its backup on the other does not count paid occurrences twice', { todo: 'possible bug: deleteSchedule re-ids paid occurrences, so a device that still has the schedule gets each paid date a second time and its cash drops again' }, () => {
-  let { a, b } = twoDevices();
-
-  a = settle(a, 'r:rent:2026-01-01', '2026-01-03');
-  b = commit(b, mergeBackup(b, parseBackup(exportBackup(a))));
-  const cash = deriveLedger(b, '2026-01-10').cash;
-
-  a = commit(a, deleteSchedule(a, { id: 'rent', expectedVersion: a.schedules.find(item => item.id === 'rent').version }));
-  b = commit(b, mergeBackup(b, parseBackup(exportBackup(a))));
-
-  assert.equal(deriveLedger(b, '2026-01-10').cash, cash);
+  assert.equal(other.settings.currency, a.settings.currency);
+  assert.equal(exportBackup(other), exportBackup(a));
+  assert.equal(other.entries.some(entry => entry.id === 'tea'), false);
 });

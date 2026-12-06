@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { exportBackup, importCounts, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
@@ -141,12 +141,6 @@ test('ledgers and backups from before charts get All tags or none, and backups c
 
   delete v7.ledger.charts;
   assert.throws(() => parseBackup(JSON.stringify(v7)), /invalid records/);
-
-  const local = saveChart(emptyLedger(), { id: 'spend', name: 'Mine', tags: ['Rent'] });
-  const merged = mergeBackup(local, parseBackup(exportBackup(saveChart(source, { id: 'who', name: 'Who', tags: ['Chinnu'] }))));
-
-  assert.deepEqual(merged.charts.map(chart => chart.name), ['All tags', 'Mine', 'Who']);
-  assert.equal(importCounts(local, merged).charts, 1);
 });
 
 test('a chart can leave out the spending outside its tags, and only needs a tag to do it', () => {
@@ -427,20 +421,12 @@ test('two tags always typed in the same order keep it however the counts fall', 
   assert.deepEqual(usualTagOrder({ entries, schedules: [] }), ['Rare', 'Common']);
 });
 
-test('two fresh devices both start with All tags, so merging their backups does not add a second one', () => {
-  const merged = mergeBackup(emptyLedger(), parseBackup(exportBackup(emptyLedger())));
+test('two fresh devices both start with All tags, so importing one backup into the other leaves one and changes nothing', () => {
+  const fresh = emptyLedger();
+  const restored = replaceLedger(fresh, parseBackup(exportBackup(emptyLedger())));
 
-  assert.equal(merged.charts.length, 1);
-  assert.deepEqual(importCounts(emptyLedger(), merged).charts, 0);
-});
-
-test('a chart both devices edited keeps this device version, and a chart only the other has is added', () => {
-  const mine = saveChart(emptyLedger(), { id: 'car', name: 'Car costs', tags: ['Fuel'] });
-  const theirs = saveChart(saveChart(emptyLedger(), { id: 'car', name: 'Car', tags: ['Fuel', 'Tyres'] }), { id: 'fun', name: 'Fun', tags: ['Games'] });
-  const merged = mergeBackup(mine, parseBackup(exportBackup(theirs)));
-
-  assert.deepEqual(merged.charts.map(chart => [chart.id, chart.name]), [['all-tags', 'All tags'], ['car', 'Car costs'], ['fun', 'Fun']]);
-  assert.deepEqual(merged.charts[1].tags, ['Fuel']);
+  assert.equal(restored.charts.length, 1);
+  assert.equal(restored, fresh);
 });
 
 test('the All tags chart can be deleted in the domain, so the screen alone guards it and rebuilds it when missing', () => {

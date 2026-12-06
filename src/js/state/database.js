@@ -2,6 +2,8 @@ import { emptyLedger, upgradeLedger } from '../domain/records.js';
 
 const STORE = 'ledger';
 const KEY = 'current';
+// The ledger an import or restore replaced, kept on the device so the replacement can be undone.
+const PREVIOUS = 'before-import';
 const scope = new URL('../../../', import.meta.url).pathname;
 
 export const storageName = `after-bills:${scope}`;
@@ -43,8 +45,11 @@ function openDatabase(onChange) {
   });
 }
 
-/** Read, apply a synchronous operation and write the snapshot in a single transaction. */
-function transact(database, operation) {
+/**
+ * Read, apply a synchronous operation and write the snapshot in a single transaction. With `keepPrevious`, a
+ * change also stores the ledger it replaced, in the same transaction.
+ */
+function transact(database, operation, keepPrevious = false) {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE, operation ? 'readwrite' : 'readonly');
     const store = transaction.objectStore(STORE);
@@ -65,6 +70,7 @@ function transact(database, operation) {
         result = next === current ? current : { ...next, revision: current.revision + 1 };
 
         if (next !== current) store.put(result, KEY);
+        if (next !== current && keepPrevious) store.put({ ledger: current, savedAt: Date.now() }, PREVIOUS);
       } catch (error) {
         failure = error;
         transaction.abort();
@@ -73,10 +79,20 @@ function transact(database, operation) {
   });
 }
 
+/** The ledger kept before the last import or restore, upgraded like the current one, or null. */
+function readPrevious(database) {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(STORE, 'readonly').objectStore(STORE).get(PREVIOUS);
+
+    request.onsuccess = () => resolve(request.result ? { ...request.result, ledger: upgradeLedger(request.result.ledger) } : null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 /**
- * Open the ledger store lazily. `onChange` runs when another tab upgrades or closes the connection.
+ * Open the ledger store lazily. `onChange` runs when another tab upgrades or closes the connection. `write` takes
+ * `{keepPrevious: true}` to keep the ledger it replaces, which `readPrevious` returns.
  * @param {() => void} onChange
- * @returns {{read: () => Promise<import('../domain/records.js').Ledger>, write: (operation: (ledger: import('../domain/records.js').Ledger) => import('../domain/records.js').Ledger) => Promise<import('../domain/records.js').Ledger>}}
  */
 export function createDatabase(onChange) {
   let opening;
@@ -86,15 +102,19 @@ export function createDatabase(onChange) {
     onChange();
   }
 
-  async function run(operation) {
+  function open() {
     opening ??= openDatabase(reset).catch(error => {
       opening = undefined;
 
       throw error;
     });
 
-    return transact(await opening, operation);
+    return opening;
   }
 
-  return { read: () => run(), write: operation => run(operation) };
+  return {
+    read: async () => transact(await open()),
+    write: async (operation, { keepPrevious = false } = {}) => transact(await open(), operation, keepPrevious),
+    readPrevious: async () => readPrevious(await open())
+  };
 }

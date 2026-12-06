@@ -26,16 +26,11 @@ function appearance() {
   return panel('Appearance', node('div', { className: 'panel-body form-stack' }, choices), { symbol: 'light' });
 }
 
-/** Say what an import added, or that the ledger already had everything in the file. */
-function importMessage({ entries, schedules, charts, openingBalance }) {
-  const parts = [
-    entries && (entries === 1 ? '1 entry' : `${entries} entries`),
-    schedules && (schedules === 1 ? '1 schedule' : `${schedules} schedules`),
-    charts && (charts === 1 ? '1 chart' : `${charts} charts`),
-    openingBalance && 'the opening balance'
-  ].filter(Boolean);
+/** Say what an import put on this device. */
+function importMessage({ entries, schedules, charts }) {
+  const count = (number, one, many) => number === 1 ? `1 ${one}` : `${number} ${many}`;
 
-  return parts.length ? `Imported ${parts.join(', ')}.` : 'Nothing new to import. This ledger already has every record in the backup.';
+  return `Replaced this device's ledger with the backup: ${count(entries, 'entry', 'entries')}, ${count(schedules, 'schedule', 'schedules')}, ${count(charts, 'chart', 'charts')}.`;
 }
 
 function tagRenameForm() {
@@ -52,8 +47,11 @@ function tagRenameForm() {
 
 function backups() {
   return node('div', { className: 'panel-body form-stack' },
-    node('p', { className: 'muted', text: 'Export a copy of your ledger or import a backup. Matching records already on this device are kept.' }),
+    node('p', { className: 'muted', text: 'Export a copy of your ledger, or import a backup to replace everything on this device with it. The ledger an import replaces is kept here, so you can restore it.' }),
     node('p', { className: 'muted', 'data-bind': 'backupInfo' }),
+    node('div', { className: 'inline-actions', 'data-hidden': 'noPrevious' },
+      node('p', { className: 'muted', 'data-bind': 'previousInfo' }),
+      node('button', { type: 'button', className: 'button secondary small', text: 'Restore it', 'data-onclick': 'restorePrevious', 'data-disabled': 'backupBusy' })),
     node('div', { className: 'backup-actions' },
       node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportLedger', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Import JSON', 'data-onclick': 'chooseBackup', 'data-disabled': 'backupBusy' })),
@@ -74,6 +72,23 @@ export function settingsView(notify) {
 
   // The form edits against the settings it last showed, so a change from another tab is refused, not overwritten.
   let baseline;
+
+  const restore = async () => {
+    await actions.restorePrevious();
+
+    return 'Restored the previous ledger. The one it replaced is kept, so you can switch back.';
+  };
+
+  // An import replaces the whole ledger; its message offers Undo, which puts the replaced ledger back.
+  const importFile = file => async () => {
+    const result = await actions.importBackup(file);
+
+    if (!result.replaced) return 'This device already matches the backup. Nothing changed.';
+
+    notify(importMessage(result), { actions: [{ label: 'Undo', run: () => backup(restore) }] });
+
+    return null;
+  };
 
   async function backup(run) {
     ui.backupBusy = true;
@@ -129,9 +144,12 @@ export function settingsView(notify) {
 
       event.target.value = '';
 
-      if (file) void backup(async () => importMessage(await actions.importBackup(file)));
-    }
+      if (file) void backup(importFile(file));
+    },
+    restorePrevious: () => backup(restore)
   });
+
+  void actions.loadPrevious();
 
   group.add(effect(() => {
     const ledger = data.ledger;

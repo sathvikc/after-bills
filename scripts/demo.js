@@ -12,7 +12,7 @@ import { changeSchedule } from '../src/js/domain/recurrence.js';
 const MONTHS = 18;
 const today = process.env.DEMO_TODAY ?? localToday();
 
-// A fixed seed keeps the file the same for the same day, so a second import adds nothing.
+// A fixed seed keeps the file the same for the same day, so importing it again changes nothing.
 let seed = 20261204;
 
 function random() {

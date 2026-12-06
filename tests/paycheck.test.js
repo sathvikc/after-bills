@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { changeSettings, deriveLedger, reservationWindow } from '../src/js/domain/ledger.js';
 import { emptyLedger, settingsDetails } from '../src/js/domain/records.js';
 import { changeSchedule } from '../src/js/domain/recurrence.js';
@@ -79,7 +79,7 @@ test('backups round-trip the paycheck flag and older backups import without a pa
 
   assert.equal(json.version, 8);
   assert.equal(json.ledger.settings.payday, undefined);
-  assert.equal(mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].paycheck, true);
+  assert.equal(replaceLedger(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].paycheck, true);
 
   const [saved] = json.ledger.schedules;
 
@@ -89,7 +89,7 @@ test('backups round-trip the paycheck flag and older backups import without a pa
 
   json.version = 3;
   json.ledger.settings = { ...json.ledger.settings, payday: '2026-01-05', paydayCadence: 'monthly' };
-  const legacy = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json)));
+  const legacy = replaceLedger(emptyLedger(), parseBackup(JSON.stringify(json)));
 
   assert.equal(legacy.schedules[0].paycheck, false);
   assert.deepEqual(Object.keys(legacy.settings), ['currency', 'openingBalance', 'theme']);

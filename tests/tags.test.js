@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, mergeBackup, parseBackup } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { deriveLedger, renameTag, saveEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
@@ -67,7 +67,7 @@ test('backups round-trip tags, records saved before tags export, format 5 catego
     anchor: today, frequency: 'monthly', tags: ['Car', 'EMI']
   }, today);
 
-  const restored = mergeBackup(emptyLedger(), parseBackup(exportBackup(ledger)));
+  const restored = replaceLedger(emptyLedger(), parseBackup(exportBackup(ledger)));
 
   assert.deepEqual(restored.entries[0].tags, ['Car']);
   assert.deepEqual(restored.schedules[0].tags, ['Car', 'EMI']);
@@ -83,7 +83,7 @@ test('backups round-trip tags, records saved before tags export, format 5 catego
   const json = JSON.parse(exportBackup(old));
 
   assert.equal(json.version, 8);
-  assert.deepEqual(mergeBackup(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].tags, []);
+  assert.deepEqual(replaceLedger(emptyLedger(), parseBackup(JSON.stringify(json))).schedules[0].tags, []);
 
   const v5 = JSON.parse(exportBackup(ledger));
 
