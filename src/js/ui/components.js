@@ -434,21 +434,68 @@ export function previewRows(editor) {
   };
 }
 
+// TEMPORARY, with the launch log in app.js: what each field of the launch log file means.
+const launchLegend = {
+  at: 'When it happened, in milliseconds since 1970 (UTC).',
+  launches: 'One per launch that started visible. Times are milliseconds from the start of navigation.',
+  navigation: 'navigate, reload or back_forward.',
+  controlled: 'Whether the offline service worker served this launch.',
+  standalone: 'Whether it ran as the Home Screen app.',
+  workerStart: 'When the service worker started handling the page; 0 when none did.',
+  responseEnd: 'When the HTML page had arrived.',
+  domInteractive: 'When the HTML was parsed.',
+  boot: 'When app.js started, after every module had loaded.',
+  ledgerRead: 'When the ledger had been read from IndexedDB.',
+  firstFrame: 'The first frame after the ledger read: the screen is no longer blank.',
+  files: 'The five files that finished last: start and end times, bytes over the network (0 from the cache).',
+  resumes: 'Returns from the background: hiddenFor is how long it was away, firstFrame how long the next frame took. restored means the back-forward cache brought the page back.'
+};
+
 /**
- * Export the ledger as a dated JSON file. The share sheet is how an iOS Home Screen app saves to Files;
- * elsewhere the file downloads. The file is shared alone, because iOS saves a title or text as an extra
- * .txt file; if sharing is refused, the file downloads instead. A finished export resets the backup reminder.
+ * TEMPORARY: the launch log written next to a backup, so a slow iPhone launch can be traced from the file.
+ * @param {Date} at
+ * @returns {Promise<File|null>} Null when nothing was recorded on this device.
+ */
+async function launchLogFile(at) {
+  if (!ui.launches.length && !ui.resumes.length) return null;
+
+  const storage = await navigator.storage?.estimate?.().catch(() => null);
+  const log = {
+    kind: 'after-bills-launch-log',
+    exportedAt: at.toISOString(),
+    timezoneOffsetMinutes: at.getTimezoneOffset(),
+    userAgent: navigator.userAgent,
+    screen: { width: screen.width, height: screen.height, pixelRatio: devicePixelRatio },
+    cores: navigator.hardwareConcurrency ?? null,
+    storage: storage ? { usage: storage.usage, quota: storage.quota } : null,
+    persisted: await navigator.storage?.persisted?.().catch(() => null) ?? null,
+    legend: launchLegend,
+    launches: ui.launches,
+    resumes: ui.resumes
+  };
+
+  return new File([JSON.stringify(log, null, 2)], backupFileName(at).replace('-backup-', '-launch-log-'), { type: 'application/json' });
+}
+
+/**
+ * Export the ledger as a dated JSON file, with the launch log beside it while that exists. The share sheet is how
+ * an iOS Home Screen app saves to Files; elsewhere the files download. The files are shared alone, because iOS saves
+ * a title or text as an extra .txt file; if sharing is refused, they download instead. A finished export resets the
+ * backup reminder.
  * @returns {Promise<string|null>} The message to show, or null when the user closed the share sheet.
  */
 export async function exportBackupFile() {
-  const name = backupFileName(new Date());
+  const at = new Date();
+  const name = backupFileName(at);
   const file = new File([await actions.exportBackup()], name, { type: 'application/json' });
+  const log = await launchLogFile(at);
+  const files = log ? [file, log] : [file];
 
   let shared = false;
 
-  if (navigator.canShare?.({ files: [file] })) {
+  if (navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files });
       shared = true;
     } catch (failure) {
       // Closing the sheet cancels; any other refusal falls back to a download.
@@ -457,16 +504,18 @@ export async function exportBackupFile() {
   }
 
   if (!shared) {
-    const url = URL.createObjectURL(file);
-    const link = node('a', { href: url, download: name });
+    for (const each of files) {
+      const url = URL.createObjectURL(each);
+      const link = node('a', { href: url, download: each.name });
 
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   ui.lastExportOn = ui.today;
 
-  return `Backup exported as ${name}.`;
+  return log ? `Backup exported as ${name}, with ${log.name}.` : `Backup exported as ${name}.`;
 }

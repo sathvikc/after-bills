@@ -33,12 +33,12 @@ export const ui = state({
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
-  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '',
+  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', launches: [], resumes: [],
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: ''
 });
 
-// Hiding the setup card, the last export date and the chart on screen belong to this device, so they stay out of the ledger and backups.
+// Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the ledger and backups.
 const legacySetupKey = `after-bills-setup:${scope}`;
 
 try {
@@ -48,7 +48,7 @@ try {
   }
 } catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
 
-persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView'] });
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'launches', 'resumes'] });
 
 const database = createDatabase(() => {
   data.ledger = null;
