@@ -8,11 +8,11 @@ There's no account, server or tracking. Everything is stored on your device, and
 
 | Home | Ledger | Charts |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: December spending by tag as a donut and a list, with year and month pickers" width="240"> |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend through payday, recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
 
 | Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay with Mark paid, Edit and Skip" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
+| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay, grouped into before payday and later" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
 
 Screenshots use demo data.
 
@@ -56,6 +56,8 @@ The app needs no build step. Node 22+ is used for tooling only.
 npm start          # http://127.0.0.1:4173/after-bills/
 npm test           # domain tests (node:test)
 npm run check      # syntax, tests and offline assets
+npm run demo       # print an 18-month demo ledger as a backup
+npm run screenshots # retake docs/screenshots from the demo ledger (needs Google Chrome)
 ```
 
 ```
