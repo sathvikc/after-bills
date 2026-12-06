@@ -238,3 +238,84 @@ test('files that are not a ledger backup are refused before any record is read',
   assert.throws(() => parseBackup(JSON.stringify({ ...source, ledger: { ...source.ledger, settings: { ...source.ledger.settings, currency: 'ZZZ' } } })), /supported currency/);
   assert.deepEqual(parseBackup(JSON.stringify({ ...source, version: 6, ledger: { ...source.ledger, charts: undefined } })).charts, []);
 });
+
+test('the reminder turns on at the fourteenth day, stays on after, and ignores a future export date', () => {
+  assert.equal(backupDue('2026-12-04', '2026-12-17', true), false);
+  assert.equal(backupDue('2026-12-03', '2026-12-17', true), true);
+  assert.equal(backupDue('2026-12-02', '2026-12-17', true), true);
+  assert.equal(backupDue('2026-12-17', '2026-12-17', true), false);
+  assert.equal(backupDue('2026-12-18', '2026-12-17', true), false);
+  assert.equal(backupDue('2027-12-17', '2026-12-17', true), false);
+  assert.equal(backupDue('2025-12-31', '2026-01-14', true), true);
+  assert.equal(backupDue('2025-12-31', '2026-01-13', true), false);
+  assert.equal(backupDue('2020-01-01', '2026-12-17', false), false);
+});
+
+test('text that is cut short, empty or not an object is refused and names the problem', () => {
+  const text = exportBackup(withEntry(emptyLedger(), 'record', 200));
+
+  assert.throws(() => parseBackup(text.slice(0, text.length / 2)), /valid After Bills JSON/);
+  assert.throws(() => parseBackup(''), /valid After Bills JSON/);
+  assert.throws(() => parseBackup('[]'), /not supported/);
+  assert.throws(() => parseBackup('42'), /not supported/);
+  assert.throws(() => parseBackup('"after-bills"'), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'after-bills', version: 0, ledger: {} })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'after-bills', version: '8', ledger: {} })), /not supported/);
+});
+
+test('a backup that names fields this app does not know imports without them', () => {
+  const backup = JSON.parse(exportBackup(withEntry(emptyLedger(), 'record', 200)));
+
+  backup.ledger.entries[0].secret = 'x';
+  backup.extra = true;
+
+  const merged = mergeBackup(emptyLedger(), parseBackup(JSON.stringify(backup)));
+
+  assert.equal(Object.hasOwn(merged.entries[0], 'secret'), false);
+  assert.equal(JSON.parse(exportBackup(merged)).ledger.entries[0].secret, undefined);
+});
+
+test('when both devices changed the same entry, this device keeps its own and the import reports nothing added', () => {
+  const mine = withEntry(emptyLedger(), 'shared', 250);
+  const theirs = withEntry(emptyLedger(), 'shared', 900);
+  const merged = mergeBackup(mine, parseBackup(exportBackup(theirs)));
+
+  assert.equal(merged, mine);
+  assert.equal(merged.entries[0].amount, 250);
+  assert.deepEqual(importCounts(mine, merged), { entries: 0, schedules: 0, charts: 0, openingBalance: false });
+});
+
+test('when both devices edited the same schedule, this device keeps its own periods whole', () => {
+  const mine = scheduleLedger();
+  const edited = changeSchedule(mine, {
+    id: 'water', expectedVersion: mine.schedules[0].version, kind: 'expense', amount: 2400,
+    description: 'Water', category: '', anchor: '2026-04-01', frequency: 'monthly'
+  }, '2026-06-10');
+
+  const merged = mergeBackup(mine, parseBackup(exportBackup(edited)));
+
+  assert.equal(merged, mine);
+  assert.equal(findEntry(merged, 'r:water:2026-07-01').amount, 1600);
+});
+
+test('a schedule only the other device has arrives with its history and its place in the future', () => {
+  const theirs = changeSchedule(emptyLedger(), {
+    id: 'gym', expectedVersion: null, kind: 'expense', amount: 3000, description: 'Gym', tags: ['Health'],
+    anchor: '2026-04-01', frequency: 'monthly', recordFirst: true
+  }, '2026-04-01');
+
+  const merged = mergeBackup(scheduleLedger(), parseBackup(exportBackup(theirs)));
+
+  assert.deepEqual(merged.schedules.map(schedule => schedule.id), ['water', 'gym']);
+  assert.equal(findEntry(merged, 'r:gym:2026-04-01').status, 'posted');
+  assert.equal(findEntry(merged, 'r:gym:2026-05-01').status, 'pending');
+  assert.deepEqual(importCounts(scheduleLedger(), merged), { entries: 1, schedules: 1, charts: 0, openingBalance: false });
+});
+
+test('a record the other device deleted comes back when its older backup is imported', () => {
+  const before = withEntry(emptyLedger(), 'lunch', 800);
+  const backup = parseBackup(exportBackup(before));
+  const after = { ...before, entries: [] };
+
+  assert.equal(mergeBackup(after, backup).entries.length, 1);
+});

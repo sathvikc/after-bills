@@ -113,3 +113,77 @@ test('a period ends on its last day, including a leap day and the final supporte
   assert.equal(periodEnd('month', '9999-12-01'), '9999-12-31');
   assert.equal(periodEnd('year', '9999-01-01'), '9999-12-31');
 });
+
+test('a two-week walk over each daylight-saving change in the US lands on the same calendar days', () => {
+  assert.equal(addDays('2026-03-01', 14), '2026-03-15');
+  assert.equal(addDays('2026-03-08', 7), '2026-03-15');
+  assert.equal(addDays('2026-10-25', 14), '2026-11-08');
+  assert.equal(addDays('2026-11-01', 7), '2026-11-08');
+  assert.equal(addDays('2026-03-15', -14), '2026-03-01');
+  assert.equal(daysBetween('2026-03-01', '2026-03-15'), 14);
+  assert.equal(daysBetween('2026-10-25', '2026-11-08'), 14);
+});
+
+test('the day after the last day of February is March 1 in leap and ordinary years, including century years', () => {
+  assert.equal(addDays('2026-02-28', 1), '2026-03-01');
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(addDays('2028-02-29', 1), '2028-03-01');
+  assert.equal(addDays('2100-02-28', 1), '2100-03-01');
+  assert.equal(addDays('2000-02-28', 1), '2000-02-29');
+  assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+  assert.equal(addDays('2028-03-01', -1), '2028-02-29');
+});
+
+test('a monthly anchor never drifts: 31 goes 28, 31, 30, 31 and comes back to 31 every time', () => {
+  const walk = (anchor, count) => Array.from({ length: count }, (_, offset) => anchoredMonth(anchor, offset));
+
+  assert.deepEqual(walk('2026-01-31', 13), [
+    '2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31',
+    '2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31'
+  ]);
+
+  assert.deepEqual(walk('2027-01-30', 4), ['2027-01-30', '2027-02-28', '2027-03-30', '2027-04-30']);
+  assert.deepEqual(walk('2027-01-29', 4), ['2027-01-29', '2027-02-28', '2027-03-29', '2027-04-29']);
+  assert.deepEqual(walk('2028-01-29', 3), ['2028-01-29', '2028-02-29', '2028-03-29']);
+  assert.deepEqual(walk('2028-01-30', 3), ['2028-01-30', '2028-02-29', '2028-03-30']);
+});
+
+test('an anchor in a short month steps back to the long ones without drifting', () => {
+  assert.equal(anchoredMonth('2026-02-28', 1), '2026-03-28');
+  assert.equal(anchoredMonth('2026-04-30', 1), '2026-05-30');
+  assert.equal(anchoredMonth('2026-04-30', -1), '2026-03-30');
+  assert.equal(anchoredMonth('2026-04-30', -2), '2026-02-28');
+  assert.equal(anchoredMonth('2026-12-31', 2), '2027-02-28');
+  assert.equal(anchoredMonth('2026-12-31', 14), '2028-02-29');
+  assert.equal(anchoredMonth('2026-12-31', -10), '2026-02-28');
+});
+
+test('dates that look right but do not exist are refused', () => {
+  for (const text of ['2026-04-31', '2026-06-31', '2026-09-31', '2026-11-31', '1900-02-29', '2100-02-29', '2026-01-32', '2026-12-00']) {
+    assert.equal(isDate(text), false, text);
+  }
+
+  for (const text of ['2000-02-29', '2400-02-29', '2026-04-30', '2026-12-31']) {
+    assert.equal(isDate(text), true, text);
+  }
+});
+
+test('periods step backwards across year boundaries and by years', () => {
+  assert.equal(stepPeriod('month', '2026-01-01', -13), '2024-12-01');
+  assert.equal(stepPeriod('month', '2026-03-01', -3), '2025-12-01');
+  assert.equal(stepPeriod('month', '2026-12-01', 2), '2027-02-01');
+  assert.equal(stepPeriod('year', '2026-01-01', -1), '2025-01-01');
+  assert.equal(stepPeriod('year', '2026-01-01', 2), '2028-01-01');
+  assert.equal(periodStart('year', '2026-01-01'), '2026-01-01');
+  assert.equal(periodStart('month', '2026-01-01'), '2026-01-01');
+  assert.equal(periodEnd('month', stepPeriod('month', '2026-01-01', -1)), '2025-12-31');
+  assert.equal(periodEnd('year', stepPeriod('year', periodStart('year', '2026-06-01'), -1)), '2025-12-31');
+  assert.equal(periodEnd('month', '2028-02-01'), '2028-02-29');
+  assert.equal(periodEnd('month', '2100-02-01'), '2100-02-28');
+});
+
+test('months between dates count calendar months across a year change whatever the day', () => {
+  assert.equal(monthsBetween('2026-12-31', '2027-01-01'), 1);
+  assert.equal(monthsBetween('2026-01-31', '2026-01-01'), 0);
+  assert.equal(monthsBetween('2026-01-31', '2027-01-01'), 12);
+});

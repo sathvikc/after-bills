@@ -311,3 +311,147 @@ test('when tag pairs loop, the tag that wins the most remaining pairs goes first
 
   assert.deepEqual(usualTagOrder(ledger), ['C', 'A', 'B', 'D', 'E']);
 });
+
+const mixed = [
+  posted('a', 'expense', 1000, '2026-12-01', ['Groceries', 'Costco']),
+  posted('b', 'expense', 2500, '2026-12-02', ['Costco']),
+  posted('c', 'expense', 700, '2026-12-03', []),
+  posted('d', 'expense', 1300, '2026-12-04', ['Car', 'Groceries', 'Fun']),
+  posted('e', 'expense', 90, '2026-12-05', ['Fun']),
+  posted('f', 'expense', 4100, '2026-12-06', ['Rent']),
+  posted('g', 'expense', 333, '2026-12-07', ['car']),
+  posted('h', 'income', 99999, '2026-12-08', ['Salary', 'Groceries']),
+  posted('i', 'expense', 55, '2026-11-30', ['Rent']),
+  posted('j', 'expense', 66, '2027-01-01', ['Rent'])
+];
+
+const everyChart = [
+  { tags: [], rest: 'tags' },
+  { tags: ['Fun'], rest: 'tags', hidden: ['Rent', 'Costco'] },
+  { tags: [], rest: 'tags', hidden: ['Rent', 'Costco', 'Groceries', 'Car', 'Fun'] },
+  { tags: ['Costco', 'Car'], rest: 'other' },
+  { tags: ['Rent'], rest: 'hide' },
+  { tags: ['Nothing used'], rest: 'other' }
+];
+
+test('on every kind of chart the rows, Untagged and Other add up to what was spent, and each expense counts once', () => {
+  const allTags = usualTagOrder({ entries: mixed, schedules: [] });
+  const total = mixed.filter(entry => entry.kind === 'expense' && entry.settledOn.startsWith('2026-12')).reduce((sum, entry) => sum + entry.amount, 0);
+
+  for (const chart of everyChart) {
+    const result = spendingBreakdown(mixed, chart, december, allTags);
+    const rows = result.slices.reduce((sum, slice) => sum + slice.amount, 0);
+
+    assert.equal(result.spent, total, JSON.stringify(chart));
+    assert.equal(rows + result.untagged + result.other, total, JSON.stringify(chart));
+    assert.equal(result.received, 99999, JSON.stringify(chart));
+  }
+});
+
+test('an expense with no tags is Untagged on an every-tag chart and Other on the others', () => {
+  const only = [posted('x', 'expense', 700, '2026-12-03', [])];
+  const every = spendingBreakdown(only, { tags: [], rest: 'tags' }, december, []);
+  const picked = spendingBreakdown(only, { tags: ['Car'], rest: 'other' }, december, []);
+  const hidden = spendingBreakdown(only, { tags: ['Car'], rest: 'hide' }, december, []);
+
+  assert.deepEqual([every.untagged, every.other], [700, 0]);
+  assert.deepEqual([picked.untagged, picked.other], [0, 700]);
+  assert.deepEqual([hidden.untagged, hidden.other], [0, 700]);
+});
+
+test('an expense whose only tags are hidden is Other, not Untagged', () => {
+  const only = [posted('x', 'expense', 700, '2026-12-03', ['Rent'])];
+  const result = spendingBreakdown(only, { tags: [], rest: 'tags', hidden: ['Rent'] }, december, ['Rent']);
+
+  assert.deepEqual([result.untagged, result.other, result.slices], [0, 700, []]);
+});
+
+test('a tag used only on income never gets a row, even when an expense shares the entry with it', () => {
+  const ledger = { entries: [posted('p', 'income', 5000, '2026-12-01', ['Salary', 'Bonus']), posted('x', 'expense', 100, '2026-12-02', ['Food'])], schedules: [] };
+  const tags = usualTagOrder(ledger);
+  const result = spendingBreakdown(ledger.entries, { tags: [], rest: 'tags' }, december, tags);
+
+  assert.deepEqual(tags, ['Food']);
+  assert.deepEqual(result.slices.map(slice => slice.tag), ['Food']);
+  assert.equal(result.received, 5000);
+});
+
+test('a chart over an empty ledger or an empty month has no rows and no totals', () => {
+  assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0 });
+  assert.deepEqual(usualTagOrder({ entries: [], schedules: [] }), []);
+
+  const quiet = spendingBreakdown(mixed, { tags: ['Rent'], rest: 'other' }, { from: '2026-10-01', to: '2026-10-31' }, []);
+
+  assert.deepEqual([quiet.spent, quiet.received, quiet.other], [0, 0, 0]);
+  assert.deepEqual(quiet.slices, [{ tag: 'Rent', amount: 0 }]);
+});
+
+test('expenses on the first and last day of a period count in it, and the days either side do not', () => {
+  const edge = [
+    posted('a', 'expense', 1, '2026-11-30', ['T']), posted('b', 'expense', 10, '2026-12-01', ['T']),
+    posted('c', 'expense', 100, '2026-12-31', ['T']), posted('d', 'expense', 1000, '2027-01-01', ['T'])
+  ];
+
+  assert.equal(spendingBreakdown(edge, { tags: ['T'], rest: 'other' }, december).spent, 110);
+  assert.equal(spendingBreakdown(edge, { tags: ['T'], rest: 'other' }, { from: periodStart('year', '2026-12-31'), to: periodEnd('year', '2026-01-01') }).spent, 111);
+});
+
+test('the usual tag order does not depend on the order the entries were added in', () => {
+  const entries = [
+    posted('1', 'expense', 1, '2026-12-01', ['A', 'B']), posted('2', 'expense', 1, '2026-12-01', ['B', 'C']),
+    posted('3', 'expense', 1, '2026-12-01', ['C', 'A']), posted('4', 'expense', 1, '2026-12-01', ['D']),
+    posted('5', 'expense', 1, '2026-12-01', ['D']), posted('6', 'expense', 1, '2026-12-01', ['E'])
+  ];
+
+  const forward = usualTagOrder({ entries, schedules: [] });
+
+  assert.deepEqual(usualTagOrder({ entries: [...entries].reverse(), schedules: [] }), forward);
+  assert.deepEqual(usualTagOrder({ entries: [entries[2], entries[4], entries[0], entries[5], entries[1], entries[3]], schedules: [] }), forward);
+  assert.deepEqual([...forward].sort(), ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(forward[0], 'D');
+});
+
+test('two tags used equally often and never together fall back to alphabetical order', () => {
+  const entries = [posted('1', 'expense', 1, '2026-12-01', ['Zoo']), posted('2', 'expense', 1, '2026-12-01', ['Art'])];
+
+  assert.deepEqual(usualTagOrder({ entries, schedules: [] }), ['Art', 'Zoo']);
+  assert.deepEqual(usualTagOrder({ entries: [...entries].reverse(), schedules: [] }), ['Art', 'Zoo']);
+});
+
+test('two tags always typed in the same order keep it however the counts fall', () => {
+  const entries = [
+    posted('1', 'expense', 1, '2026-12-01', ['Rare', 'Common']),
+    ...Array.from({ length: 4 }, (_, index) => posted(`c${index}`, 'expense', 1, '2026-12-01', ['Common']))
+  ];
+
+  assert.deepEqual(usualTagOrder({ entries, schedules: [] }), ['Rare', 'Common']);
+});
+
+test('two fresh devices both start with All tags, so merging their backups does not add a second one', () => {
+  const merged = mergeBackup(emptyLedger(), parseBackup(exportBackup(emptyLedger())));
+
+  assert.equal(merged.charts.length, 1);
+  assert.deepEqual(importCounts(emptyLedger(), merged).charts, 0);
+});
+
+test('a chart both devices edited keeps this device version, and a chart only the other has is added', () => {
+  const mine = saveChart(emptyLedger(), { id: 'car', name: 'Car costs', tags: ['Fuel'] });
+  const theirs = saveChart(saveChart(emptyLedger(), { id: 'car', name: 'Car', tags: ['Fuel', 'Tyres'] }), { id: 'fun', name: 'Fun', tags: ['Games'] });
+  const merged = mergeBackup(mine, parseBackup(exportBackup(theirs)));
+
+  assert.deepEqual(merged.charts.map(chart => [chart.id, chart.name]), [['all-tags', 'All tags'], ['car', 'Car costs'], ['fun', 'Fun']]);
+  assert.deepEqual(merged.charts[1].tags, ['Fuel']);
+});
+
+test('the All tags chart can be deleted in the domain, so the screen alone guards it and rebuilds it when missing', () => {
+  const without = deleteChart(emptyLedger(), 'all-tags');
+
+  assert.deepEqual(without.charts, []);
+  assert.deepEqual(saveChart(without, { ...ALL_TAGS_CHART, tags: [] }).charts, [{ ...ALL_TAGS_CHART, tags: [] }]);
+});
+
+test('chart names may use exactly forty characters and not forty-one, and the stored name has single spaces', () => {
+  assert.equal(chartDetails({ id: 'c', name: 'n'.repeat(40), tags: ['A'] }).name.length, 40);
+  assert.throws(() => chartDetails({ id: 'c', name: 'n'.repeat(41), tags: ['A'] }), /40 characters/);
+  assert.equal(chartDetails({ id: 'c', name: `  ${'ab '.repeat(13)}  `, tags: ['A'] }).name, 'ab '.repeat(13).trim());
+});

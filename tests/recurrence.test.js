@@ -4,7 +4,7 @@ import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
 import { deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry, nextPayday, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
 
 const details = { id: 'rent', kind: 'expense', amount: 100, description: 'Rent', category: 'Housing', anchor: '2024-01-31', frequency: 'monthly' };
 
@@ -237,4 +237,194 @@ test('deleting a schedule leaves unrelated one-time entries and other schedules 
   assert.deepEqual(result.schedules.map(schedule => schedule.id), ['gym']);
   assert.equal(deleteSchedule(result, { id: 'rent', expectedVersion: rent.version }), result);
   assert.throws(() => deleteSchedule(ledger, { id: 'gym', expectedVersion: 99 }), /changed in another tab/);
+});
+
+const dates = (ledger, through, id) => scheduledEntries(ledger, through).filter(entry => entry.seriesId === id).map(entry => entry.date);
+
+test('a weekly schedule runs straight through New Year and keeps its weekday', () => {
+  const ledger = change(emptyLedger(), { ...details, id: 'bin', anchor: '2026-12-18', frequency: 'weekly' }, '2026-12-18');
+
+  assert.deepEqual(dates(ledger, '2027-01-15', 'bin').slice(0, 5), ['2026-12-18', '2026-12-25', '2027-01-01', '2027-01-08', '2027-01-15']);
+  assert.equal(findEntry(ledger, 'r:bin:2027-01-01').status, 'pending');
+  assert.equal(findEntry(ledger, 'r:bin:2026-12-31'), null);
+});
+
+test('an every-2-weeks schedule keeps its rhythm across both daylight-saving changes', () => {
+  const spring = change(emptyLedger(), { ...details, id: 'pay', anchor: '2026-03-01', frequency: 'biweekly' }, '2026-03-01');
+  const autumn = change(emptyLedger(), { ...details, id: 'pay', anchor: '2026-10-25', frequency: 'biweekly' }, '2026-10-25');
+
+  assert.deepEqual(dates(spring, '2026-04-12', 'pay').slice(0, 4), ['2026-03-01', '2026-03-15', '2026-03-29', '2026-04-12']);
+  assert.deepEqual(dates(autumn, '2026-11-22', 'pay').slice(0, 3), ['2026-10-25', '2026-11-08', '2026-11-22']);
+  assert.equal(findEntry(autumn, 'r:pay:2026-11-01'), null);
+});
+
+test('a bill on the 31st, 30th or 29th lands on the last day of short months for a whole year and never drifts', () => {
+  const walk = (anchor, id) => dates(change(emptyLedger(), { ...details, id, anchor }, anchor), '2027-01-31', id).slice(0, 13).map(date => date.slice(5));
+
+  assert.deepEqual(walk('2026-01-31', 'a'), ['01-31', '02-28', '03-31', '04-30', '05-31', '06-30', '07-31', '08-31', '09-30', '10-31', '11-30', '12-31', '01-31']);
+  assert.deepEqual(walk('2026-01-30', 'b'), ['01-30', '02-28', '03-30', '04-30', '05-30', '06-30', '07-30', '08-30', '09-30', '10-30', '11-30', '12-30', '01-30']);
+  assert.deepEqual(walk('2026-01-29', 'c'), ['01-29', '02-28', '03-29', '04-29', '05-29', '06-29', '07-29', '08-29', '09-29', '10-29', '11-29', '12-29', '01-29']);
+});
+
+test('a bill on the 29th pays on February 29 in a leap year and on the 28th otherwise', () => {
+  const ledger = change(emptyLedger(), { ...details, id: 'ins', anchor: '2027-01-29' }, '2027-01-29');
+  const feb = dates(ledger, '2028-03-31', 'ins').filter(date => date.slice(5, 7) === '02');
+
+  assert.deepEqual(feb, ['2027-02-28', '2028-02-29']);
+});
+
+test('an end date on an occurrence includes it, and the day before leaves it out', () => {
+  const rent = { ...details, id: 'emi', anchor: '2026-01-15' };
+  const on = change(emptyLedger(), { ...rent, endsOn: '2026-03-15' }, '2026-01-01');
+  const before = change(emptyLedger(), { ...rent, endsOn: '2026-03-14' }, '2026-01-01');
+
+  assert.deepEqual(dates(on, '2026-12-31', 'emi'), ['2026-01-15', '2026-02-15', '2026-03-15']);
+  assert.deepEqual(dates(before, '2026-12-31', 'emi'), ['2026-01-15', '2026-02-15']);
+  assert.equal(findEntry(on, 'r:emi:2026-04-15'), null);
+});
+
+test('paying a bill early, on its day or late each leave the next date untouched', () => {
+  const bill = { ...details, id: 'phone', amount: 4000, anchor: '2026-01-10' };
+  const ledger = change(emptyLedger(), bill, '2026-01-01');
+  const pay = (id, date, today) => {
+    const entry = findEntry(ledger, id, today);
+
+    return { ...settleEntry(ledger, { id, expectedVersion: entry.version, amount: 4000, date }, today), revision: 1 };
+  };
+
+  for (const [paid, today] of [['2026-01-05', '2026-01-05'], ['2026-01-10', '2026-01-10'], ['2026-01-14', '2026-01-14']]) {
+    const next = pay('r:phone:2026-01-10', paid, today);
+    const view = deriveLedger(next, today);
+    const entry = findEntry(next, 'r:phone:2026-01-10');
+
+    assert.deepEqual([entry.status, entry.date, entry.settledOn], ['posted', '2026-01-10', paid], paid);
+    assert.equal(view.cash, -4000n, paid);
+    assert.equal(view.pending[0].date, '2026-02-10', paid);
+    assert.equal(view.pending.filter(item => item.date === '2026-01-10').length, 0, paid);
+  }
+});
+
+test('an unpaid bill stays overdue and reserved until it is paid late, then the next date takes over', () => {
+  const ledger = change(emptyLedger(), { ...details, id: 'phone', amount: 4000, anchor: '2026-01-10' }, '2026-01-01');
+  const open = deriveLedger(ledger, '2026-01-25');
+
+  assert.deepEqual(open.pending.map(entry => entry.date).slice(0, 2), ['2026-01-10', '2026-02-10']);
+  assert.equal(open.reserved, 8000n);
+  assert.equal(open.available, -8000n);
+
+  const entry = findEntry(ledger, 'r:phone:2026-01-10');
+  const late = { ...settleEntry(ledger, { id: entry.id, expectedVersion: entry.version, amount: 4000, date: '2026-01-25' }, '2026-01-25'), revision: 1 };
+  const after = deriveLedger(late, '2026-01-25');
+
+  assert.equal(after.pending[0].date, '2026-02-10');
+  assert.equal(after.cash, -4000n);
+  assert.equal(after.reserved, 4000n);
+  assert.equal(after.history[0].settledOn, '2026-01-25');
+});
+
+test('a bill paid before an edit to its schedule amount keeps its price and later dates take the new one', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'net', amount: 1000, anchor: '2026-01-05' }, '2026-01-01');
+  const first = findEntry(ledger, 'r:net:2026-01-05');
+
+  ledger = { ...settleEntry(ledger, { id: first.id, expectedVersion: first.version, amount: 1000, date: '2026-01-05' }, '2026-01-05'), revision: 2 };
+  ledger = change(ledger, { ...details, id: 'net', amount: 1200, anchor: '2026-01-05' }, '2026-02-01');
+
+  assert.equal(findEntry(ledger, 'r:net:2026-01-05').amount, 1000);
+  assert.equal(findEntry(ledger, 'r:net:2026-02-05').amount, 1200);
+  assert.equal(findEntry(ledger, 'r:net:2026-03-05').amount, 1200);
+  assert.equal(deriveLedger(ledger, '2026-02-01').cash, -1000n);
+});
+
+test('raising an autopay amount leaves the payments already made at the old amount', () => {
+  const sub = { ...details, id: 'sub', amount: 1000, anchor: '2026-01-05', autopay: true };
+  let ledger = change(emptyLedger(), sub, '2026-01-01');
+
+  ledger = change(ledger, { ...sub, amount: 1500 }, '2026-03-10');
+  const view = deriveLedger(ledger, '2026-04-10');
+
+  assert.deepEqual(view.history.map(entry => [entry.date, entry.amount]), [['2026-04-05', 1500], ['2026-03-05', 1000], ['2026-02-05', 1000], ['2026-01-05', 1000]]);
+  assert.equal(view.cash, -4500n);
+});
+
+test('editing a schedule on the day one of its dates falls applies the new amount to that date', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'gym', amount: 3000, anchor: '2026-01-15' }, '2026-01-01');
+
+  ledger = change(ledger, { ...details, id: 'gym', amount: 3500, anchor: '2026-01-15' }, '2026-01-15');
+
+  assert.equal(findEntry(ledger, 'r:gym:2026-01-15').amount, 3500);
+  assert.equal(findEntry(ledger, 'r:gym:2026-02-15').amount, 3500);
+});
+
+test('skipping one date leaves the dates around it alone and the skipped one can no longer be edited or paid', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'gym', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
+  const feb = findEntry(ledger, 'r:gym:2026-02-15');
+
+  ledger = { ...skipEntry(ledger, { id: feb.id, expectedVersion: feb.version }), revision: 1 };
+
+  assert.deepEqual(deriveLedger(ledger, '2026-01-20').pending.map(entry => entry.date).slice(0, 3), ['2026-01-15', '2026-03-15', '2026-04-15']);
+  assert.equal(findEntry(ledger, feb.id).status, 'skipped');
+  assert.equal(findEntry(ledger, 'r:gym:2026-03-15').status, 'pending');
+
+  const { version } = findEntry(ledger, feb.id);
+
+  assert.throws(() => saveEntry(ledger, { ...feb, expectedVersion: version, date: '2026-02-16' }, '2026-01-20'), /has been skipped/);
+  assert.throws(() => settleEntry(ledger, { id: feb.id, expectedVersion: version, amount: 100, date: '2026-01-20' }, '2026-01-20'), /no longer available/);
+});
+
+test('a paid bill cannot be skipped, and a one-time bill cannot be skipped at all', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'gym', anchor: '2026-01-15' }, '2026-01-01');
+  const jan = findEntry(ledger, 'r:gym:2026-01-15');
+
+  ledger = { ...settleEntry(ledger, { id: jan.id, expectedVersion: jan.version, amount: 100, date: '2026-01-15' }, '2026-01-15'), revision: 1 };
+  assert.throws(() => skipEntry(ledger, { id: jan.id, expectedVersion: findEntry(ledger, jan.id).version }), /Only an unpaid/);
+
+  const once = saveEntry(ledger, { id: 'once', expectedVersion: null, kind: 'expense', amount: 100, date: '2026-02-01', description: '', tags: [] }, '2026-01-15');
+
+  assert.throws(() => skipEntry(once, { id: 'once', expectedVersion: once.entries.find(entry => entry.id === 'once').version }), /Only an unpaid/);
+});
+
+test('income added one payment at a time never sets a payday', () => {
+  const ledger = saveEntry(emptyLedger(), { id: 'gift', expectedVersion: null, kind: 'income', amount: 5000, date: '2026-02-01', description: 'Gift', tags: [] }, '2026-01-10');
+
+  assert.equal(nextPayday(ledger, '2026-01-10'), null);
+});
+
+test('payday is the next date after today, so a payday today points to the following one', () => {
+  const ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'biweekly' }, '2026-01-01');
+
+  assert.equal(nextPayday(ledger, '2026-01-14'), '2026-01-15');
+  assert.equal(nextPayday(ledger, '2026-01-15'), '2026-01-29');
+  assert.equal(nextPayday(ledger, '2026-01-29'), '2026-02-12');
+});
+
+test('with a paycheck and a side income, payday is whichever comes first and moves as each is passed', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
+
+  ledger = change(ledger, { ...details, id: 'side', kind: 'income', anchor: '2026-01-05', frequency: 'weekly' }, '2026-01-01');
+
+  assert.equal(nextPayday(ledger, '2026-01-01'), '2026-01-05');
+  assert.equal(nextPayday(ledger, '2026-01-12'), '2026-01-15');
+  assert.equal(nextPayday(ledger, '2026-01-15'), '2026-01-19');
+});
+
+test('a payday whose income was skipped does not end the reservation window', { todo: 'possible bug: nextPayday reads schedule dates only, so a skipped pay date still ends the window and bills after it go unreserved' }, () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
+  const payday = findEntry(ledger, 'r:pay:2026-01-15');
+
+  ledger = { ...skipEntry(ledger, { id: payday.id, expectedVersion: payday.version }), revision: 1 };
+
+  assert.equal(nextPayday(ledger, '2026-01-10'), '2026-02-15');
+});
+
+test('deleting a schedule on a day after payments keeps those payments in history and stops new dates', () => {
+  let ledger = change(emptyLedger(), { ...details, id: 'gym', amount: 2500, anchor: '2026-01-15' }, '2026-01-01');
+  const jan = findEntry(ledger, 'r:gym:2026-01-15');
+
+  ledger = { ...settleEntry(ledger, { id: jan.id, expectedVersion: jan.version, amount: 2500, date: '2026-01-15' }, '2026-01-20'), revision: 1 };
+  ledger = { ...deleteSchedule(ledger, { id: 'gym', expectedVersion: ledger.schedules[0].version }), revision: 2 };
+  const view = deriveLedger(ledger, '2026-03-01');
+
+  assert.deepEqual(view.history.map(entry => [entry.id, entry.seriesId, entry.amount]), [['gym-2026-01-15', null, 2500]]);
+  assert.deepEqual(view.pending, []);
+  assert.equal(view.cash, -2500n);
 });

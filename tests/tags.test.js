@@ -193,3 +193,64 @@ test('renaming a tag works on a ledger stored before charts existed', () => {
   assert.deepEqual(renamed.entries[0].tags, ['Vehicle']);
   assert.deepEqual(renamed.charts, []);
 });
+
+test('ten distinct tags are allowed, the eleventh is not, and a repeat does not count toward the limit', () => {
+  const ten = Array.from({ length: 10 }, (_, index) => `t${index}`);
+
+  assert.deepEqual(normalizeTags(ten), ten);
+  assert.deepEqual(normalizeTags([...ten, 'T3', ' #t9 ']), ten);
+  assert.throws(() => normalizeTags([...ten, 't10']), /at most 10 tags/);
+  assert.deepEqual(normalizeTags([...ten, '  ', '#']), ten);
+});
+
+test('blank, hash-only and padded tags are cleaned before the length rules apply', () => {
+  assert.deepEqual(normalizeTags(['', '   ', '#', '##', ' # ']), []);
+  assert.deepEqual(normalizeTags(['##Car', '#  Car ']), ['Car']);
+  assert.deepEqual(normalizeTags(['#' + 'x'.repeat(24)]), ['x'.repeat(24)]);
+  assert.throws(() => normalizeTags(['#' + 'x'.repeat(25)]), /24 characters/);
+  assert.deepEqual(normalizeTags(['  a \t  b\n c  ']), ['a b c']);
+  assert.deepEqual(normalizeTags(['Straße', 'STRASSE']), ['Straße', 'STRASSE']);
+  assert.deepEqual(normalizeTags(['ÉCOLE', 'école']), ['ÉCOLE']);
+});
+
+test('an old category already spelled differently as a tag becomes that one tag, even when it fills the limit', () => {
+  const base = { kind: 'expense', amount: 100, description: '' };
+  const ten = Array.from({ length: 10 }, (_, index) => `t${index}`);
+
+  assert.deepEqual(entryDetails({ ...base, category: 'groceries', tags: ['Groceries', 'Amazon'] }).tags, ['groceries', 'Amazon']);
+  assert.deepEqual(entryDetails({ ...base, category: 'Health', tags: ten }).tags, ['Health', ...ten.slice(0, 9)]);
+  assert.deepEqual(entryDetails({ ...base, category: 42, tags: ['a'] }).tags, ['a']);
+  assert.throws(() => entryDetails({ ...base, tags: ten.concat('t10') }), /at most 10 tags/);
+});
+
+test('fields this app does not know are not kept on an entry or a schedule', () => {
+  const details = entryDetails({ kind: 'expense', amount: 100, description: ' Lunch ', tags: ['Food'], secret: 'x', id: 'nope' });
+
+  assert.deepEqual(details, { kind: 'expense', amount: 100, description: 'Lunch', tags: ['Food'] });
+});
+
+test('a ledger saved before tags existed lists no tags, searches and filters without error and renames nothing', () => {
+  const old = { id: 'old', kind: 'expense', amount: 100, description: 'Coffee', date: today, status: 'posted', settledOn: today, seriesId: null, occurrenceOn: null, version: 1 };
+  const ledger = { ...emptyLedger(), entries: [old] };
+
+  assert.deepEqual(ledgerTags(ledger), []);
+  assert.deepEqual(searchRecords(ledger.entries, 'coffee'), [old]);
+  assert.deepEqual(withTags(ledger.entries, [UNTAGGED]), [old]);
+  assert.deepEqual(searchRecords(ledger.entries, '#food'), []);
+  assert.throws(() => renameTag(ledger, { from: 'food', to: 'meals' }), /no longer in use/);
+});
+
+test('search finds a tag with or without its hash, in any case, and a description by part of a word', () => {
+  const records = [
+    { description: 'Weekly shop', kind: 'expense', tags: ['Groceries'] },
+    { description: 'Gas bill', kind: 'expense', tags: ['Utilities'] },
+    { description: '', kind: 'income', tags: [] }
+  ];
+
+  assert.deepEqual(searchRecords(records, 'GROCER').map(record => record.description), ['Weekly shop']);
+  assert.deepEqual(searchRecords(records, '  utilities ').map(record => record.description), ['Gas bill']);
+  assert.deepEqual(searchRecords(records, 'ekly sh').map(record => record.description), ['Weekly shop']);
+  assert.deepEqual(searchRecords(records, 'INCOME').length, 1);
+  assert.equal(searchRecords(records, '   '), records);
+  assert.deepEqual(searchRecords(records, 'zzz'), []);
+});

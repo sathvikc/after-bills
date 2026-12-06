@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
-import { changeSettings, deleteEntry, deriveLedger, saveEntry, settleEntry, undoSettle } from '../src/js/domain/ledger.js';
+import { changeSettings, deleteEntry, deriveLedger, renameTag, saveEntry, settleEntry, undoSettle } from '../src/js/domain/ledger.js';
 import { formatMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
+import { withTags } from '../src/js/state/view-state.js';
 
 const today = '2026-01-10';
 const details = { kind: 'expense', description: '', category: '', amount: 100 };
@@ -255,4 +256,180 @@ test('saving settings that match what the form opened with changes nothing, even
   assert.equal(changeSettings(edited, same, same), edited);
   assert.throws(() => changeSettings(edited, { ...same, theme: 'light' }, same), /changed in another tab/);
   assert.equal(changeSettings(edited, { ...same, openingBalance: 500 }, same).settings.theme, 'dark');
+});
+
+const pay = { id: 'pay', kind: 'income', amount: 200000, description: 'Pay', tags: [], anchor: '2026-01-02', frequency: 'biweekly', paycheck: true, expectedVersion: null };
+
+test('on payday the bills due that day are still reserved, and the next cycle starts after them', () => {
+  let ledger = changeSchedule({ ...emptyLedger(), settings: { ...emptyLedger().settings, openingBalance: 100000 } }, pay, '2026-01-01');
+
+  ledger = add(ledger, 'rent', 80000, '2026-01-16');
+  ledger = add(ledger, 'phone', 3000, '2026-01-30');
+  ledger = add(ledger, 'dinner', 5000, '2026-01-31');
+  const onPayday = deriveLedger(ledger, '2026-01-16');
+
+  assert.equal(onPayday.through, '2026-01-30');
+  assert.equal(onPayday.reserved, 83000n);
+  assert.equal(onPayday.available, 17000n);
+  // The day before payday, rent is due tomorrow with payday: both fall in this window.
+  assert.deepEqual([deriveLedger(ledger, '2026-01-15').through, deriveLedger(ledger, '2026-01-15').reserved], ['2026-01-16', 80000n]);
+  assert.equal(deriveLedger(ledger, '2026-01-17').reserved, 83000n);
+
+  const rent = findEntry(ledger, 'rent');
+  const settled = settleEntry(ledger, { id: 'rent', expectedVersion: rent.version, amount: 80000, date: '2026-01-16' }, '2026-01-16');
+
+  assert.equal(deriveLedger(settled, '2026-01-17').reserved, 3000n);
+});
+
+test('a ledger that starts overdrawn reports the shortfall exactly', () => {
+  let ledger = emptyLedger();
+
+  ledger = changeSettings(ledger, { ...ledger.settings, openingBalance: -25000 }, ledger.settings);
+  ledger = add(ledger, 'rent', 10000, '2026-01-20');
+  const view = deriveLedger(ledger, today);
+
+  assert.equal(view.cash, -25000n);
+  assert.equal(view.reserved, 10000n);
+  assert.equal(view.available, -35000n);
+  assert.equal(formatMoney(Number(view.available), 'USD'), '-$350.00');
+});
+
+test('totals beyond the safe integer range stay exact', () => {
+  const max = 999_999_999_999;
+  const entry = index => ({
+    id: `big-${index}`, kind: 'income', amount: max, description: '', tags: [], date: '2026-01-09', status: 'posted',
+    settledOn: '2026-01-09', seriesId: null, occurrenceOn: null, version: 1
+  });
+
+  const ledger = { ...emptyLedger(), entries: Array.from({ length: 10_000 }, (_, index) => entry(index)) };
+  const view = deriveLedger(ledger, today);
+
+  assert.equal(view.cash, BigInt(max) * 10_000n);
+  assert.ok(view.cash > BigInt(Number.MAX_SAFE_INTEGER));
+  assert.equal(formatMoney(view.cash, 'USD'), '$99,999,999,999,900.00');
+});
+
+test('a bill that two tabs edit is saved once and the second save is refused without losing the first', () => {
+  const base = add(emptyLedger(), 'bill', 200, '2026-01-20');
+  const opened = findEntry(base, 'bill');
+  const first = saveEntry({ ...base, revision: 1 }, { ...opened, expectedVersion: opened.version, amount: 250 }, today);
+  const second = { ...opened, expectedVersion: opened.version, amount: 999 };
+
+  assert.throws(() => saveEntry({ ...first, revision: 2 }, second, today), /changed in another tab/);
+  assert.equal(findEntry(first, 'bill').amount, 250);
+  assert.equal(first.entries.length, 1);
+});
+
+test('a bill paid in one tab cannot be edited or paid again from a stale form in another', () => {
+  const base = { ...add(emptyLedger(), 'bill', 200, '2026-01-12'), revision: 1 };
+  const opened = findEntry(base, 'bill');
+  const paid = { ...settleEntry(base, { id: 'bill', expectedVersion: opened.version, amount: 190, date: today }, today), revision: 2 };
+
+  assert.throws(() => saveEntry(paid, { ...opened, expectedVersion: opened.version, amount: 300 }, today), /changed in another tab/);
+  assert.equal(settleEntry(paid, { id: 'bill', expectedVersion: opened.version, amount: 300, date: today }, today), paid);
+  assert.equal(findEntry(paid, 'bill').amount, 190);
+});
+
+test('settings saved from two stale forms: the second is refused only when it touches what the first changed', () => {
+  const ledger = emptyLedger();
+  const opened = { ...ledger.settings };
+  const first = changeSettings(ledger, { ...opened, openingBalance: 5000 }, opened);
+
+  assert.throws(() => changeSettings(first, { ...opened, openingBalance: 9000 }, opened), /changed in another tab/);
+  assert.equal(first.settings.openingBalance, 5000);
+
+  const both = changeSettings(first, { ...opened, theme: 'dark' }, opened);
+
+  assert.deepEqual([both.settings.openingBalance, both.settings.theme], [5000, 'dark']);
+});
+
+test('the currency cannot change once an amount exists, from a stale form either', () => {
+  const opened = { ...emptyLedger().settings };
+  const ledger = add(emptyLedger(), 'lunch', 1200, today);
+
+  assert.throws(() => changeSettings(ledger, { ...opened, currency: 'EUR' }, opened), /only before recording amounts/);
+  assert.equal(changeSettings(emptyLedger(), { ...opened, currency: 'EUR' }, opened).settings.currency, 'EUR');
+});
+
+test('a new entry dated today posts at once, a future one waits, and a posted one cannot move into the future', () => {
+  const posted = add(emptyLedger(), 'now', 500, today);
+  const waiting = add(posted, 'later', 700, '2026-01-11');
+
+  assert.equal(findEntry(waiting, 'now').status, 'posted');
+  assert.equal(findEntry(waiting, 'later').status, 'pending');
+  assert.equal(deriveLedger(waiting, today).cash, -500n);
+
+  const entry = findEntry(waiting, 'now');
+
+  assert.throws(() => saveEntry({ ...waiting, revision: 1 }, { ...entry, expectedVersion: entry.version, date: '2026-01-11' }, today), /future date/);
+  assert.throws(() => saveEntry({ ...waiting, revision: 1 }, { ...entry, expectedVersion: entry.version, kind: 'income' }, today), /type of an existing entry/);
+  assert.throws(() => saveEntry(waiting, { ...details, id: 'bad', expectedVersion: null, date: '2026-02-30' }, today), /valid date/);
+  assert.throws(() => saveEntry(waiting, { ...details, id: 'now', expectedVersion: null, date: today }, today), /changed in another tab/);
+});
+
+test('editing the date of a recorded payment moves it in history but not the day it was due', () => {
+  let ledger = add(emptyLedger(), 'bill', 500, '2026-01-12');
+  const bill = findEntry(ledger, 'bill');
+
+  ledger = { ...settleEntry(ledger, { id: 'bill', expectedVersion: bill.version, amount: 500, date: '2026-01-10' }, today), revision: 1 };
+  const paid = findEntry(ledger, 'bill');
+
+  ledger = saveEntry(ledger, { ...paid, expectedVersion: paid.version, date: '2026-01-08' }, today);
+
+  assert.deepEqual([findEntry(ledger, 'bill').date, findEntry(ledger, 'bill').settledOn], ['2026-01-12', '2026-01-08']);
+});
+
+test('a payment needs a real positive amount and a date that has come', () => {
+  const ledger = add(emptyLedger(), 'bill', 500, '2026-01-12');
+  const { version } = findEntry(ledger, 'bill');
+
+  for (const amount of [0, -5, 1.5, 1_000_000_000_000, '5']) {
+    assert.throws(() => settleEntry(ledger, { id: 'bill', expectedVersion: version, amount, date: today }, today), /valid actual amount/, String(amount));
+  }
+
+  for (const date of ['2026-01-11', '2026-02-30', '']) {
+    assert.throws(() => settleEntry(ledger, { id: 'bill', expectedVersion: version, amount: 500, date }, today), /on or before today/, date);
+  }
+
+  assert.throws(() => settleEntry(ledger, { id: 'ghost', expectedVersion: null, amount: 500, date: today }, today), /no longer available/);
+});
+
+test('renaming a tag to exactly the longest allowed name works, and one more character is refused', () => {
+  const ledger = add(emptyLedger(), 'a', 100, today);
+  const tagged = saveEntry(ledger, { ...findEntry(ledger, 'a'), expectedVersion: findEntry(ledger, 'a').version, tags: ['Car'] }, today);
+  const name = 'x'.repeat(24);
+
+  assert.deepEqual(renameTag(tagged, { from: 'car', to: name }).entries[0].tags, [name]);
+  assert.throws(() => renameTag(tagged, { from: 'car', to: `${name}x` }), /at most 24/);
+});
+
+test('renaming into a tag an entry already has leaves it once, and a full ten-tag entry stays whole', () => {
+  const tags = Array.from({ length: 10 }, (_, index) => `t${index}`);
+  let ledger = saveEntry(emptyLedger(), { ...details, id: 'full', expectedVersion: null, date: today, tags }, today);
+
+  ledger = renameTag(ledger, { from: 't3', to: 'T7' });
+  assert.deepEqual(ledger.entries[0].tags, ['t0', 't1', 't2', 't7', 't4', 't5', 't6', 't8', 't9']);
+
+  ledger = renameTag(ledger, { from: 't0', to: 'brand-new' });
+  assert.equal(ledger.entries[0].tags.length, 9);
+  assert.equal(ledger.entries[0].tags[0], 'brand-new');
+});
+
+test('renaming a tag in a chart that lists both tags leaves one row', () => {
+  let ledger = saveEntry(emptyLedger(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Dining', 'Takeout'] }, today);
+
+  ledger = { ...ledger, charts: [...ledger.charts, { id: 'eat', name: 'Eating out', tags: ['Dining', 'Takeout', 'Cafe'], rest: 'other' }] };
+  ledger = renameTag(ledger, { from: 'Takeout', to: 'dining' });
+
+  assert.deepEqual(ledger.charts.find(chart => chart.id === 'eat').tags, ['Dining', 'Cafe']);
+  assert.deepEqual(ledger.entries[0].tags, ['Dining']);
+});
+
+test('after a rename the Ledger tag filter finds the entries under the new name and none under the old', () => {
+  let ledger = saveEntry(emptyLedger(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Gas'] }, today);
+
+  ledger = renameTag(ledger, { from: 'Gas', to: 'Fuel' });
+
+  assert.deepEqual(withTags(ledger.entries, ['fuel']).map(entry => entry.id), ['a']);
+  assert.deepEqual(withTags(ledger.entries, ['gas']), []);
 });

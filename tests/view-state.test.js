@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, monthlyCost } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
 import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
@@ -164,4 +164,140 @@ test('the filter summary names the type on Activity only', () => {
   assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
   assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'all', tagLabels: ['Car'], periodLabel: '2026' }), { count: 3, summary: 'Upcoming · 2026 · Car' });
   assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', tagLabels: ['Car'], periodLabel: 'May 2026' }), { count: 3, summary: 'Income · May 2026 · Car' });
+});
+
+const pendingEntry = (id, kind, amount, date, extra = {}) => ({ id, kind, amount, date, seriesId: null, description: id, tags: [], ...extra });
+const listedIds = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
+const listOptions = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+
+test('a weekly, every-2-weeks and monthly schedule cost a month by the year divided by twelve, rounded down to the cent', () => {
+  assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
+  assert.equal(monthlyCost({ amount: 1000, frequency: 'biweekly' }), 2166n);
+  assert.equal(monthlyCost({ amount: 1000, frequency: 'monthly' }), 1000n);
+  assert.equal(monthlyCost({ amount: 1001, frequency: 'weekly' }), 4337n);
+  assert.equal(monthlyCost({ amount: 1, frequency: 'weekly' }), 4n);
+  assert.equal(monthlyCost({ amount: 1, frequency: 'biweekly' }), 2n);
+  assert.equal(monthlyCost({ amount: 1, frequency: 'monthly' }), 1n);
+  assert.equal(monthlyCost({ amount: 999_999_999_999, frequency: 'weekly' }), 4_333_333_333_329n);
+  assert.equal(monthlyCost({ amount: 999_999_999_999n * 1000n, frequency: 'weekly' }), 999_999_999_999_000n * 52n / 12n);
+});
+
+test('Upcoming narrowed by a tag, Untagged, a search and a month shows exactly what matches all of them', () => {
+  const pending = [
+    pendingEntry('rent', 'expense', 100, '2026-12-10', { tags: ['Housing'] }),
+    pendingEntry('cash', 'expense', 100, '2026-12-11'),
+    pendingEntry('fuel', 'expense', 100, '2026-12-12', { tags: ['Car'], description: 'Fuel top up' }),
+    pendingEntry('jan', 'expense', 100, '2027-01-12', { tags: ['Car'], description: 'Fuel' })
+  ];
+
+  const view = { history: [], pending };
+  const run = changes => listedIds(ledgerListing({ schedules: [] }, view, { ...listOptions, filter: 'upcoming', ...changes }));
+
+  assert.deepEqual(run({ tags: ['car', UNTAGGED] }), ['cash', 'fuel', 'jan']);
+  assert.deepEqual(run({ tags: ['car', UNTAGGED], period: '2026-12' }), ['cash', 'fuel']);
+  assert.deepEqual(run({ tags: ['car', UNTAGGED], period: '2026-12', search: 'FUEL' }), ['fuel']);
+  assert.deepEqual(run({ tags: [UNTAGGED], search: 'fuel' }), []);
+  assert.deepEqual(run({ period: '2027' }), ['jan']);
+  assert.deepEqual(run({ search: 'housing' }), ['rent']);
+});
+
+test('Upcoming puts overdue first, then before payday, then later, and drops empty groups', () => {
+  const pending = [
+    pendingEntry('old', 'expense', 100, '2026-11-20'),
+    pendingEntry('today', 'expense', 200, '2026-12-04'),
+    pendingEntry('soon', 'expense', 300, '2026-12-14'),
+    pendingEntry('far', 'expense', 400, '2027-02-01')
+  ];
+
+  const run = payday => ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', payday }).groups.map(group => [group.key, group.rows.length]);
+
+  assert.deepEqual(run('2026-12-15'), [['h:overdue', 1], ['h:payday', 2], ['h:later', 1]]);
+  assert.deepEqual(run(null), [['h:overdue', 1], ['h:scheduled', 3]]);
+  assert.deepEqual(run('2026-12-04'), [['h:overdue', 1], ['h:later', 3]]);
+});
+
+test('a bill due on payday is reserved from the balance, so Upcoming lists it before payday', { todo: 'possible bug: Home reserves bills dated on payday (window is inclusive) but Upcoming files them under Later because the split is date < payday' }, () => {
+  const pending = [pendingEntry('rent', 'expense', 100, '2026-12-15'), pendingEntry('after', 'expense', 100, '2026-12-16')];
+  const listing = ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', payday: '2026-12-15' });
+  const before = listing.groups.find(group => group.key === 'h:payday');
+
+  assert.deepEqual(before?.rows.map(row => row.record.id), ['rent']);
+});
+
+test('Recurring keeps a schedule running on the day it ends and moves it to Paused or ended the day after', () => {
+  const schedule = (id, endsOn) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description: id, tags: [], paused: false, endsOn });
+  const ledger = { schedules: [schedule('ends-today', '2026-12-04'), schedule('ended-yesterday', '2026-12-03'), schedule('open', null)] };
+  const groups = ledgerListing(ledger, { history: [], pending: [] }, { ...listOptions, filter: 'recurring' }).groups;
+
+  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:bills', ['ends-today', 'open']], ['h:stopped', ['ended-yesterday']]]);
+});
+
+test('Recurring lists schedules by name regardless of the order they were made in, and finds the next unpaid date even when it is overdue', () => {
+  const schedule = (id, description) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description, tags: [], paused: false, endsOn: null });
+  const ledger = { schedules: [schedule('z', 'Water'), schedule('a', 'gym'), schedule('m', 'Electric')] };
+  const pending = [pendingEntry('r:z:1', 'expense', 100, '2026-11-01', { seriesId: 'z' }), pendingEntry('r:z:2', 'expense', 100, '2026-12-01', { seriesId: 'z' })];
+  const groups = ledgerListing(ledger, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
+
+  assert.deepEqual(groups[0].rows.map(row => [row.record.description, row.next]), [['Electric', ''], ['gym', ''], ['Water', '2026-11-01']]);
+});
+
+test('the next date of each schedule is the first one from today on, and today counts', () => {
+  const pending = [
+    pendingEntry('a1', 'expense', 1, '2026-12-01', { seriesId: 'a' }),
+    pendingEntry('a2', 'expense', 1, '2026-12-04', { seriesId: 'a' }),
+    pendingEntry('a3', 'expense', 1, '2026-12-11', { seriesId: 'a' }),
+    pendingEntry('b1', 'expense', 1, '2026-12-08', { seriesId: 'b' }),
+    pendingEntry('one', 'expense', 1, '2026-12-09')
+  ];
+
+  assert.deepEqual(nextPerSchedule(pending, '2026-12-04').map(item => item.id), ['a1', 'a2', 'b1', 'one']);
+});
+
+test('the same month in two years stays two groups, and a year boundary starts a new one', () => {
+  const groups = groupByMonth([
+    entry('a', 'expense', 1, '2027-01-01'), entry('b', 'expense', 2, '2026-12-31'),
+    entry('c', 'income', 3, '2026-01-15'), entry('d', 'expense', 4, '2025-12-31'), entry('e', 'expense', 5, '2025-01-01')
+  ]);
+
+  assert.deepEqual(groups.map(group => group.month), ['2027-01', '2026-12', '2026-01', '2025-12', '2025-01']);
+  assert.deepEqual(groups.map(group => [group.spent, group.received]), [[1n, 0n], [2n, 0n], [0n, 3n], [4n, 0n], [5n, 0n]]);
+});
+
+test('record years use the day a payment was made, not the day it was due, and always include this year', () => {
+  const paidLate = { settledOn: '2027-01-02', date: '2026-12-31' };
+  const dueNextYear = { settledOn: null, date: '2028-03-01' };
+
+  assert.deepEqual(recordYears([paidLate, dueNextYear], '2026-12-31'), ['2028', '2027', '2026']);
+  assert.deepEqual(recordYears([], '2026-12-31'), ['2026']);
+  assert.deepEqual(recordYears([{ settledOn: '2026-05-05', date: '2026-05-05' }, { settledOn: '2026-06-06', date: '2026-06-06' }], '2026-12-31'), ['2026']);
+});
+
+test('a filter summary names the first tag and how many more once three or more are chosen', () => {
+  assert.equal(tagsLabel(['Car']), 'Car');
+  assert.equal(tagsLabel(['Car', 'EMI']), 'Car · EMI');
+  assert.equal(tagsLabel(['Car', 'EMI', 'Fuel']), 'Car +2');
+  assert.equal(tagsLabel(['Car', 'EMI', 'Fuel', 'Tyres']), 'Car +3');
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: ['Car', 'EMI', 'Fuel'], periodLabel: '2026' }), { count: 3, summary: 'Expenses · 2026 · Car +2' });
+});
+
+test('searching Activity finds a payment by its settlement date, its type word or part of its description', () => {
+  const history = [
+    { id: 'a', kind: 'expense', amount: 1, description: 'Bus pass', tags: [], settledOn: '2026-12-03' },
+    { id: 'b', kind: 'income', amount: 2, description: 'Refund', tags: [], settledOn: '2026-11-03' }
+  ];
+
+  const run = search => listedIds(ledgerListing({ schedules: [] }, { history, pending: [] }, { ...listOptions, filter: 'activity', search }));
+
+  assert.deepEqual(run('2026-12'), ['a']);
+  assert.deepEqual(run('INCOME'), ['b']);
+  assert.deepEqual(run('us pa'), ['a']);
+  assert.deepEqual(run('2026-1'), ['a', 'b']);
+});
+
+test('tag filters match case-insensitively on records and never on a tag with a hash', () => {
+  const records = [{ tags: ['Car'] }, { tags: ['CAR', 'Fuel'] }, { tags: [] }];
+
+  assert.equal(withTags(records, ['car']).length, 2);
+  assert.equal(withTags(records, ['#car']).length, 0);
+  assert.equal(withTags(records, ['Car']).length, 0, 'filter keys are the lower-cased tags');
 });
