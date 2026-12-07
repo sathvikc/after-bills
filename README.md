@@ -42,6 +42,8 @@ Screenshots use the demo ledger from `npm run demo`.
 
 After Bills doesn't import bank statements or scan receipts, by design. Typing an amount yourself makes you notice it, the way paying in cash does, while card statements and automatic imports turn spending into numbers you only skim. A few seconds per entry is the point: it keeps you aware of where the money goes.
 
+Behavioral economists call this the *pain of paying* (Prelec and Loewenstein, 1998): spending feels real when you see the money leave, and that small sting is what holds it back. Take the sting away and people spend more. In one study, bidders paying by credit card offered up to twice as much for the same basketball tickets as those paying in cash (Prelec and Simester, 2001). Writing the amount down brings some of it back: people who wrote out the amount they paid remembered their spending better, and spent less afterwards (Soman, 2001). Typing an entry is that writing step.
+
 ## Install
 
 Open [After Bills](https://sathvikc.github.io/after-bills/) in any modern browser. To install it like an app:
