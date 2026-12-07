@@ -211,7 +211,7 @@ const emptyStates = {
 /**
  * The ledger list as keyed groups of keyed rows, the result count and the empty state to show.
  * Activity groups by month, Upcoming by Overdue and then each month with every date due in it, Recurring by
- * bills, income and stopped schedules.
+ * bills and income in the order they are next due, then stopped schedules by name.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
  * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
@@ -251,7 +251,9 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
       if (entry.seriesId && !(next.get(entry.seriesId) <= entry.date)) next.set(entry.seriesId, entry.date);
     }
 
-    const running = schedules.filter(schedule => !schedule.paused && !(schedule.endsOn && schedule.endsOn < today));
+    // Running schedules come in the order they are next due; one with no unpaid date left goes last. Stopped ones stay A to Z.
+    const byNext = (a, b) => (next.get(a.id) ?? '9999-12-31').localeCompare(next.get(b.id) ?? '9999-12-31');
+    const running = schedules.filter(schedule => !schedule.paused && !(schedule.endsOn && schedule.endsOn < today)).sort(byNext);
     const group = (key, title, items, perMonth) => ({
       key, type: 'schedule', title, perMonth, ...(perMonth ? totals(items, monthlyCost) : {}),
       rows: items.map(schedule => row('s', schedule, today, next.get(schedule.id) ?? ''))

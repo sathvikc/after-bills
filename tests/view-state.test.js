@@ -237,13 +237,19 @@ test('Recurring keeps a schedule running on the day it ends and moves it to Paus
   assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:bills', ['ends-today', 'open']], ['h:stopped', ['ended-yesterday']]]);
 });
 
-test('Recurring lists schedules by name regardless of the order they were made in, and finds the next unpaid date even when it is overdue', () => {
-  const schedule = (id, description) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description, tags: [], paused: false, endsOn: null });
-  const ledger = { schedules: [schedule('z', 'Water'), schedule('a', 'gym'), schedule('m', 'Electric')] };
-  const pending = [pendingEntry('r:z:1', 'expense', 100, '2026-11-01', { seriesId: 'z' }), pendingEntry('r:z:2', 'expense', 100, '2026-12-01', { seriesId: 'z' })];
+test('Recurring lists running schedules by next date, overdue first and those with none left last, and stopped ones by name', () => {
+  const schedule = (id, description, extra = {}) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description, tags: [], paused: false, endsOn: null, ...extra });
+  const ledger = { schedules: [schedule('z', 'Water'), schedule('a', 'gym'), schedule('m', 'Electric'), schedule('t', 'TV', { paused: true }), schedule('b', 'Bank', { paused: true })] };
+  const pending = [
+    pendingEntry('r:z:1', 'expense', 100, '2026-11-01', { seriesId: 'z' }), pendingEntry('r:z:2', 'expense', 100, '2026-12-01', { seriesId: 'z' }),
+    pendingEntry('r:m:1', 'expense', 100, '2026-12-20', { seriesId: 'm' })
+  ];
   const groups = ledgerListing(ledger, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
 
-  assert.deepEqual(groups[0].rows.map(row => [row.record.description, row.next]), [['Electric', ''], ['gym', ''], ['Water', '2026-11-01']]);
+  assert.deepEqual(groups.map(group => group.rows.map(row => [row.record.description, row.next])), [
+    [['Water', '2026-11-01'], ['Electric', '2026-12-20'], ['gym', '']],
+    [['Bank', ''], ['TV', '']]
+  ]);
 });
 
 test('the next date of each schedule is the first one from today on, and today counts', () => {
