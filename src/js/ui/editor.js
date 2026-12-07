@@ -3,7 +3,8 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { descriptionSuggestions, descriptionTags, frequencies, matchTagSpelling, MAX_TAGS, rankTags, starterTags, tagKey } from '../domain/records.js';
+import { frequencies, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
+import { descriptionSuggestions, descriptionTags, rankTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
 import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
