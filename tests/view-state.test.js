@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
 import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
@@ -318,4 +318,43 @@ test('a moment shows its year and 12-hour time', async () => {
 
   assert.match(label, /2026/);
   assert.match(label, /8:23\s?PM/i);
+});
+
+test('the tag filter lists All tags first, ticked only when no tag is chosen, and drops a chosen tag no record carries', () => {
+  const none = tagFilterOptions(['Car', 'EMI'], []);
+
+  assert.deepEqual(none.options.map(option => [option.value, option.label, option.checked]), [
+    ['', 'All tags', true], ['car', '#Car', false], ['emi', '#EMI', false], [UNTAGGED, 'Untagged', false]
+  ]);
+  assert.deepEqual(none.active, []);
+
+  const some = tagFilterOptions(['Car', 'EMI'], ['emi', UNTAGGED, 'gone']);
+
+  assert.deepEqual(some.options.filter(option => option.checked).map(option => option.label), ['#EMI', 'Untagged']);
+  assert.deepEqual(some.active.map(option => option.value), ['emi', UNTAGGED]);
+
+  // Only a tag that is gone was chosen: nothing filters, so All tags is ticked again.
+  assert.equal(tagFilterOptions(['Car'], ['gone']).options[0].checked, true);
+  assert.deepEqual(tagFilterOptions([], []).options.map(option => option.label), ['All tags', 'Untagged']);
+});
+
+test('Upcoming says it shows this month and next only with no year or month chosen and something listed', () => {
+  assert.equal(upcomingHint({ filter: 'upcoming', period: '', count: 3 }), true);
+  assert.equal(upcomingHint({ filter: 'upcoming', period: '2027-01', count: 3 }), false);
+  assert.equal(upcomingHint({ filter: 'upcoming', period: '2027', count: 3 }), false);
+  assert.equal(upcomingHint({ filter: 'upcoming', period: '', count: 0 }), false);
+  assert.equal(upcomingHint({ filter: 'activity', period: '', count: 3 }), false);
+  assert.equal(upcomingHint({ filter: 'recurring', period: '', count: 3 }), false);
+});
+
+test('Recurring totals cover active bills and income together, with weekly and every-2-weeks amounts per month, and leave paused ones out', () => {
+  const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
+  const ledger = { schedules: [schedule('gym', 'expense', 1000, 'weekly'), schedule('pay', 'income', 200000, 'biweekly'), schedule('tv', 'expense', 1549, 'monthly', { paused: true })] };
+  const pending = [pendingEntry('p1', 'income', 200000, '2026-12-11', { seriesId: 'pay' }), pendingEntry('g1', 'expense', 1000, '2026-12-09', { seriesId: 'gym' })];
+  const groups = ledgerListing(ledger, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
+
+  assert.deepEqual(groups.map(group => [group.title, group.spent, group.received, group.perMonth, group.rows.map(row => row.record.id)]), [
+    ['Active', 4333n, 433333n, true, ['gym', 'pay']],
+    ['Paused', undefined, undefined, false, ['tv']]
+  ]);
 });

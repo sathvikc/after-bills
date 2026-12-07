@@ -324,3 +324,18 @@ test('suggestions follow each saved ledger, and the same ledger gives the same a
   assert.deepEqual(rankTags(ledger, { chosen: ['Fuel'], kind: 'expense' }), ['Fuel', 'Car', 'Snacks']);
   assert.deepEqual(descriptionSuggestions(ledger, '', 'expense'), ['Shell']);
 });
+
+test('description suggestions include schedules, and fill up with containing matches after the starting ones within the limit', () => {
+  let ledger = changeSchedule(emptyLedger(), {
+    id: 'netflix', expectedVersion: null, kind: 'expense', amount: 1549, description: 'Netflix', tags: ['Streaming'], anchor: today, frequency: 'monthly'
+  }, today);
+  let n = 0;
+  const record = description => { ledger = { ...add(ledger, `s${n += 1}`, [], { description }), revision: n }; };
+
+  record('Net bill'); record('Internet'); record('Internet'); record('Cabinet'); record('Nets');
+
+  assert.deepEqual(descriptionSuggestions(ledger, 'net', 'expense'), ['Net bill', 'Netflix', 'Nets', 'Internet', 'Cabinet']);
+  assert.deepEqual(descriptionSuggestions(ledger, 'net', 'expense', 2), ['Net bill', 'Netflix']);
+  assert.deepEqual(descriptionSuggestions(ledger, 'ine', 'expense', 3), ['Cabinet']);
+  assert.deepEqual(descriptionTags(ledger, 'netflix', 'expense'), ['Streaming']);
+});

@@ -8,7 +8,7 @@ import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, fullDateLabel, momentLabel, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel, momentLabel, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
@@ -89,9 +89,7 @@ function ledgerScreen() {
   if (!ledger || !view) return;
 
   const tags = ledgerTags(ledger);
-  const options = [...tags.map(item => ({ value: tagKey(item), label: `#${item}` })), { value: UNTAGGED, label: 'Untagged' }];
-  // A chosen tag that no record carries any more stops filtering.
-  const active = options.filter(option => chosen.includes(option.value));
+  const { options, active } = tagFilterOptions(tags, chosen);
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
@@ -102,7 +100,7 @@ function ledgerScreen() {
   batch(() => {
     ui.typeHidden = filter !== 'activity';
     // "All tags" comes first and stands for no tag filter, so one tap clears every chosen tag.
-    ui.tagOptions = [{ value: '', label: 'All tags', checked: !active.length }, ...options.map(option => ({ ...option, checked: active.includes(option) }))];
+    ui.tagOptions = options;
     ui.tagChoiceLabel = tagsLabel(tagLabels);
     ui.yearOptions = [{ value: '', label: 'All years' }, ...recordYears([...view.history, ...view.pending], today).map(value => ({ value, label: value }))];
     ui.monthLocked = !year;
@@ -115,7 +113,7 @@ function ledgerScreen() {
     ui.filterSummary = filters.summary;
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
-    ui.noUpcomingHint = filter !== 'upcoming' || Boolean(period) || !listing.count;
+    ui.noUpcomingHint = !upcomingHint({ filter, period, count: listing.count });
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
   });
 }

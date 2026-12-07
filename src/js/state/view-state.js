@@ -1,4 +1,5 @@
 import { periodStart, stepPeriod } from '../domain/dates.js';
+import { tagKey } from '../domain/records.js';
 
 /**
  * Records whose text fields contain the query, ignoring case.
@@ -116,6 +117,32 @@ export function recordYears(records, today) {
 
 /** The filter value for records without tags. Tags never start with "#", so it cannot clash with one. */
 export const UNTAGGED = '#untagged';
+
+/**
+ * The tag filter's choices: All tags first, ticked when no tag is chosen, then each tag in use and Untagged. A chosen
+ * tag that no record carries any more is dropped from `active`, so it stops filtering.
+ * @param {string[]} tags Tags in use, in the order to list them.
+ * @param {string[]} chosen Chosen tag keys.
+ * @returns {{options: {value: string, label: string, checked: boolean}[], active: {value: string, label: string}[]}}
+ */
+export function tagFilterOptions(tags, chosen) {
+  const choices = [...tags.map(tag => ({ value: tagKey(tag), label: `#${tag}` })), { value: UNTAGGED, label: 'Untagged' }];
+  const active = choices.filter(choice => chosen.includes(choice.value));
+
+  return {
+    options: [{ value: '', label: 'All tags', checked: !active.length }, ...choices.map(choice => ({ ...choice, checked: active.includes(choice) }))],
+    active
+  };
+}
+
+/**
+ * Whether Upcoming says it shows this month and next: only with no year or month chosen and something listed.
+ * @param {{filter: string, period: string, count: number}} options
+ * @returns {boolean}
+ */
+export function upcomingHint({ filter, period, count }) {
+  return filter === 'upcoming' && !period && count > 0;
+}
 
 /**
  * Records carrying any of the tags, matched by their case-insensitive keys; UNTAGGED among them also keeps
