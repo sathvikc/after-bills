@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { deriveLedger, renameTag, saveEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, rankTags, upgradeLedger } from '../src/js/domain/records.js';
+import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, rankTags, descriptionSuggestions, descriptionTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
 import { entryName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
 
@@ -288,4 +288,25 @@ test('tag suggestions count schedules and their recorded dates, and match chosen
   ledger = { ...add(ledger, 'tv', ['subscriptions', 'Streaming']), revision: 2 };
 
   assert.deepEqual(rankTags(ledger, { chosen: ['SUBSCRIPTIONS'], kind: 'expense' }), ['Subscriptions', 'Streaming', 'Health']);
+});
+
+test('description suggestions list what was typed before on this type, starting matches first, most used and in its usual spelling', () => {
+  let ledger = emptyLedger();
+  let n = 0;
+  const record = (description, tags = [], kind = 'expense') => { ledger = { ...add(ledger, `d${n += 1}`, tags, { description, kind }), revision: n }; };
+
+  record('Shell', ['Car', 'Fuel']); record('shell ', ['Fuel']); record('Shell', ['Car', 'Fuel']);
+  record('Whole Foods', ['Groceries']); record('Seashells', ['Gifts']); record('Salary', ['Salary'], 'income');
+
+  assert.deepEqual(descriptionSuggestions(ledger, '', 'expense'), ['Shell', 'Seashells', 'Whole Foods']);
+  assert.deepEqual(descriptionSuggestions(ledger, 'sh', 'expense'), ['Shell', 'Seashells']);
+  assert.deepEqual(descriptionSuggestions(ledger, 'SHELL', 'expense'), ['Seashells']);
+  assert.deepEqual(descriptionSuggestions(ledger, 'sa', 'expense'), []);
+  assert.deepEqual(descriptionSuggestions(ledger, 'sa', 'income'), ['Salary']);
+  assert.equal(descriptionSuggestions(ledger, '', 'expense', 1).length, 1);
+
+  assert.deepEqual(descriptionTags(ledger, ' shell', 'expense'), ['Fuel', 'Car']);
+  assert.deepEqual(descriptionTags(ledger, 'Shel', 'expense'), []);
+  assert.deepEqual(descriptionTags(ledger, 'Salary', 'expense'), []);
+  assert.deepEqual(descriptionTags(ledger, '', 'expense'), []);
 });

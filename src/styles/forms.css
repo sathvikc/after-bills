@@ -102,6 +102,29 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .button.tag-remove .icon { width: .85rem; height: .85rem; }
 .button.tag-suggestion { min-height: 36px; padding: .3rem .7rem; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; }
 .button.tag-suggestion:hover:not(:disabled) { color: var(--ink); background: var(--subtle); }
+/* Used before with this description: still a suggestion, but in the accent color. */
+.button.tag-suggestion.matched { border-color: var(--accent); color: var(--accent); }
+/* The description dropdown: a card under the box, like the tag filter's dropdown. */
+.combo { position: relative; }
+.combo-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + .3rem);
+  right: 0;
+  left: 0;
+  max-height: 14.5rem;
+  margin: 0;
+  padding: .3rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+}
+.combo-list li { display: flex; align-items: center; min-height: 44px; padding: .45rem .65rem; border-radius: .45rem; color: var(--ink); font-size: .95rem; font-weight: 450; overflow-wrap: anywhere; cursor: pointer; }
+.combo-list li.active { background: var(--subtle); }
+@media (hover: hover) { .combo-list li:hover { background: var(--subtle); } }
 .check-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
