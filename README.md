@@ -38,6 +38,10 @@ Screenshots use the demo ledger from `npm run demo`.
 - **Light, dark or system theme.**
 - **Works offline** and installs like an app on your phone or computer.
 
+### Why you type each entry
+
+After Bills doesn't import bank statements or scan receipts, by design. Typing an amount yourself makes you notice it, the way paying in cash does, while card statements and automatic imports turn spending into numbers you only skim. A few seconds per entry is the point: it keeps you aware of where the money goes.
+
 ## Install
 
 Open [After Bills](https://sathvikc.github.io/after-bills/) in any modern browser. To install it like an app:
