@@ -311,7 +311,11 @@ export function createEditor(notify) {
 
     const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
 
-    if (entry?.seriesId) content.push(scheduleNote(entry));
+    // An unpaid date of a running schedule can change on its own or with every later date, like a calendar series.
+    const series = entry?.seriesId && entry.status === 'pending' ? runningSchedule(entry.seriesId, today) : null;
+
+    if (entry?.seriesId) content.push(scheduleNote(entry, series));
+    if (series) content.unshift(scopeField());
     if (repeatable) content.splice(3, 0, endField(), firstField(!entry || recorded));
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
@@ -333,6 +337,12 @@ export function createEditor(notify) {
         await actions.changeSchedule(schedule);
 
         return 'Recurring schedule added.';
+      }
+
+      if (series && values.get('scope') === 'later') {
+        await actions.changeFromOccurrence({ ...input, date: when, scheduleVersion: series.version });
+
+        return 'Changes saved for this and later dates.';
       }
 
       const ledger = await actions.saveEntry({ ...input, date: when });
@@ -362,15 +372,28 @@ export function createEditor(notify) {
     };
   }
 
-  function scheduleNote(entry) {
+  /** The schedule an occurrence belongs to, while it is neither paused nor ended. */
+  function runningSchedule(id, today) {
+    const schedule = data.ledger.schedules.find(item => item.id === id);
+
+    return schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today) ? schedule : null;
+  }
+
+  function scheduleNote(entry, series) {
     const schedule = data.ledger.schedules.find(item => item.id === entry.seriesId);
     const name = schedule ? entryName(schedule) : 'a recurring';
 
-    const text = entry.status === 'pending'
-      ? `Part of the ${name} schedule. Changes here apply to this date only. Skip the date to leave it out, or edit the schedule under Recurring.`
-      : `Recorded from the ${name} schedule.`;
+    const text = entry.status !== 'pending' ? `Recorded from the ${name} schedule.`
+      : series ? `Part of the ${name} schedule. A new date moves this date only. Skip the date to leave it out.`
+        : `Part of the ${name} schedule. Changes here apply to this date only. Skip the date to leave it out.`;
 
     return node('p', { className: 'muted', text });
+  }
+
+  /** This date only, or this date and every later one: the amount, description and tags carry on in the schedule. */
+  function scopeField() {
+    return node('div', { className: 'field' }, node('span', { text: 'Apply changes to' }),
+      segmentedChoice('scope', 'Apply changes to', [['one', 'This date only'], ['later', 'This and later dates']], 'one'));
   }
 
   /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */

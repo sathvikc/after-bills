@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
-import { backUp, bankAmount, icon, node, panel, previewRows, recordRows } from './components.js';
+import { backUp, bankAmount, icon, node, panel, pendingRows, recordRows } from './components.js';
 
 const handlers = [
   stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'),
@@ -75,7 +75,7 @@ function setupCard() {
 export function createHomeView(editor, notify) {
   const group = createCleanupGroup();
   const recent = node('ul', { className: 'item-list' });
-  const bills = node('ul', { className: 'item-list bill-preview' });
+  const bills = node('ul', { className: 'item-list' });
 
   const layout = node('div', { className: 'home-view' },
     node('div', { className: 'notice backup-notice', 'data-hidden': 'noBackupDue' },
@@ -129,7 +129,7 @@ export function createHomeView(editor, notify) {
   });
 
   group.add(repeat(recent, ui, 'recentRows', recordRows(editor)));
-  group.add(repeat(bills, ui, 'billRows', previewRows(editor)));
+  group.add(repeat(bills, ui, 'billRows', pendingRows(editor)));
   group.add(bindView(layout));
 
   return { layout, dispose: () => group.dispose() };

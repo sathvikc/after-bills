@@ -202,6 +202,8 @@
 .month-totals { display: flex; gap: .7rem; margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
 .month-spent { color: var(--ink); }
 .month-received { color: var(--income-ink); }
+.upcoming-hint { padding: .8rem 1.1rem 1rem; border-top: 1px solid var(--line-soft); font-size: .82rem; }
+.button.inline-link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; vertical-align: baseline; }
 
 .empty-state {
   display: grid;
@@ -233,8 +235,16 @@
 .settle-tile .tile { width: 100%; height: 100%; }
 .settle-mark { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--line); color: var(--muted); }
 .settle-mark .icon { width: .62rem; height: .62rem; stroke-width: 3; }
-.settle-tile:hover .tile, .settle-tile:focus-visible .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
-.settle-tile:hover .settle-mark, .settle-tile:focus-visible .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.settle-tile:focus-visible .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
+.settle-tile:focus-visible .settle-mark, .pending-row.settling .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+/* Touch screens keep :hover on whatever sits under the finger, which after a tap is the next row: hover only with a pointer. */
+@media (hover: hover) {
+  .settle-tile:hover .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
+  .settle-tile:hover .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+  .entry-control:hover { background: var(--subtle); }
+}
+.pending-row.settling .entry-control { opacity: .45; transition: opacity .25s; }
+@media (prefers-reduced-motion: reduce) { .pending-row.settling .entry-control { transition: none; } }
 .item-date.late { color: var(--danger); font-weight: 650; }
 /* Paused or ended schedules recede. */
 .schedule-row.stopped .entry-control { opacity: .62; }
@@ -250,7 +260,6 @@
   text-align: left;
   white-space: normal;
 }
-.entry-control:hover { background: var(--subtle); }
 .entry-control:focus-visible { outline-offset: -3px; }
 .tile.round { width: 2.35rem; height: 2.35rem; border-radius: 50%; }
 .tile.round .icon { width: 1.05rem; height: 1.05rem; }
@@ -260,17 +269,6 @@
 .item-label strong { display: block; font-size: .94rem; overflow-wrap: anywhere; }
 .item-detail { display: block; margin-top: .22rem; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
 .item-amount { font-size: .93rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.badge {
-  display: inline-block;
-  margin-top: .28rem;
-  padding: .1rem .43rem;
-  border-radius: 1rem;
-  background: var(--subtle);
-  color: var(--muted);
-  font-size: .69rem;
-  font-weight: 675;
-}
-.badge.overdue { background: var(--danger-bg); color: var(--danger); }
 .notice {
   display: flex;
   align-items: center;

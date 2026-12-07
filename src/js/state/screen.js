@@ -101,7 +101,8 @@ function ledgerScreen() {
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
-    ui.tagOptions = options.map(option => ({ ...option, checked: active.includes(option) }));
+    // "All tags" comes first and stands for no tag filter, so one tap clears every chosen tag.
+    ui.tagOptions = [{ value: '', label: 'All tags', checked: !active.length }, ...options.map(option => ({ ...option, checked: active.includes(option) }))];
     ui.tagChoiceLabel = tagsLabel(tagLabels);
     ui.yearOptions = [{ value: '', label: 'All years' }, ...recordYears([...view.history, ...view.pending], today).map(value => ({ value, label: value }))];
     ui.monthLocked = !year;
@@ -114,6 +115,7 @@ function ledgerScreen() {
     ui.filterSummary = filters.summary;
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
+    ui.noUpcomingHint = filter !== 'upcoming' || Boolean(period) || !listing.count;
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
   });
 }

@@ -120,7 +120,9 @@ export function createLedgerView(editor, selectFilter, notify) {
 );
 
   const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
-    tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty);
+    tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty,
+    node('p', { className: 'muted upcoming-hint', 'data-hidden': 'noUpcomingHint' }, 'Showing this month and next. To see later dates, ',
+      node('button', { type: 'button', className: 'button inline-link', 'data-onclick': 'openFilters', text: 'choose a month' }), '.'));
 
   const layout = node('div', { className: 'ledger-view' }, listing, sheet.dialog);
   let focusedResults = false;
@@ -150,6 +152,14 @@ export function createLedgerView(editor, selectFilter, notify) {
       const input = node('input', { type: 'checkbox', value: option.value });
 
       input.addEventListener('change', () => {
+        if (!input.value) {
+          // "All tags" clears the choice; unticking it while it is on leaves it on.
+          ui.tags = [];
+          input.checked = true;
+
+          return;
+        }
+
         ui.tags = input.checked ? [...ui.tags, input.value] : ui.tags.filter(tag => tag !== input.value);
       });
       element.append(input, node('span'));
