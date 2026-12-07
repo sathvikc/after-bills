@@ -364,9 +364,13 @@ export function pendingRows(editor) {
   };
 }
 
+/** How often a schedule repeats, as words under its amount: "a month", "a week", "every 2 weeks". */
+const per = { weekly: 'a week', biweekly: 'every 2 weeks', monthly: 'a month' };
+
 /**
- * Repeat options for recurring schedules: an Activity-style row with how often and the tags, the amount and the
- * next date. It opens the schedule sheet, where it can also be paused or resumed.
+ * Repeat options for recurring schedules, laid out as what each one costs rather than when it is due: the amount and
+ * how often on the right, the next date and the tags under the name. It opens the schedule sheet, where it can also
+ * be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function scheduleRows(editor) {
@@ -387,18 +391,19 @@ export function scheduleRows(editor) {
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
       const title = entryName(schedule);
       const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
-      const text = [frequency, tagDetail(schedule)].filter(Boolean).join(' · ');
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
+      const text = [when, tagDetail(schedule)].filter(Boolean).join(' · ');
 
       element.row = row;
       element.classList.toggle('stopped', ended || schedule.paused);
       recordTile(tile, schedule);
       name.textContent = title;
       detail.textContent = text;
+      detail.hidden = !text;
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
-      date.textContent = when;
-      edit.setAttribute('aria-label', `${title}, ${formatMoney(schedule.amount, currency())}, ${text}${when ? `, ${when}` : ''}. Edit schedule`);
+      date.textContent = per[schedule.frequency];
+      edit.setAttribute('aria-label', `${title}, ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
     }
   };
 }
