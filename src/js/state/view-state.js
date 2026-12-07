@@ -51,6 +51,26 @@ export function dateLabel(date, today) {
 }
 
 /**
+ * A date with its year, e.g. "Dec 6, 2026".
+ * @param {string} date
+ * @returns {string}
+ */
+export function fullDateLabel(date) {
+  return longDate.format(new Date(date));
+}
+
+const momentFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+
+/**
+ * A moment with its year and 12-hour time, e.g. "Dec 6, 2026, 8:23 PM".
+ * @param {Date|string|number} at
+ * @returns {string}
+ */
+export function momentLabel(at) {
+  return momentFormat.format(new Date(at));
+}
+
+/**
  * The description, then the first tag, then the type.
  * @param {{description: string, kind: string, tags?: string[]}} entry
  * @returns {string}

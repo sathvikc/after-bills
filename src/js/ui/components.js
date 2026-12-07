@@ -59,6 +59,7 @@ const paths = {
   check: 'm5 12 4 4L19 6',
   warning: 'M12 8v5m0 3h.01M12 3l10 18H2z',
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4',
+  lock: 'M6 11h12v10H6z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',
   filter: 'M4 6h16M7 12h10m-7 6h4',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6m4-6v6',
   housing: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
@@ -517,6 +518,7 @@ export async function exportBackupFile() {
   }
 
   ui.lastExportOn = ui.today;
+  ui.lastBackupAt = at.toISOString();
 
   return log ? `Backup exported as ${name}, with ${log.name}.` : `Backup exported as ${name}.`;
 }

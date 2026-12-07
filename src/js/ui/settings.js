@@ -3,8 +3,9 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { MAX_TAG_LENGTH, normalizeTags, settingsDetails, tagKey } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
-import { actions, data, ui } from '../state/store.js';
-import { backUp, bankAmount, exportBackupFile, field, node, panel, segmentedChoice } from './components.js';
+import { unlockMethods } from '../state/lock.js';
+import { actions, data, lock, ui } from '../state/store.js';
+import { backUp, bankAmount, exportBackupFile, field, node, panel, segmentedChoice, selection } from './components.js';
 import { bindView } from './views.js';
 
 function balanceForm() {
@@ -13,7 +14,7 @@ function balanceForm() {
       node('span', { 'data-bind': 'openingLabel' }),
       bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.ledger.settings.currency, { signed: true }),
       node('small', { className: 'muted', text: 'Cash you started with, before the entries in this ledger.' })),
-    node('div', { className: 'inline-actions' }, node('button', { className: 'button primary', type: 'submit', text: 'Save ledger' })));
+    node('div', { className: 'inline-actions end' }, node('button', { className: 'button primary', type: 'submit', text: 'Save ledger' })));
 }
 
 function appearance() {
@@ -42,7 +43,7 @@ function tagRenameForm() {
     node('label', { className: 'field' },
       node('span', { text: 'New name' }),
       node('input', { name: 'renameTo', required: true, maxlength: MAX_TAG_LENGTH, autocomplete: 'off', 'data-bind': 'renameTo', 'data-disabled': 'noTagsToRename' })),
-    node('div', { className: 'inline-actions' }, node('button', { className: 'button secondary', type: 'submit', text: 'Rename tag', 'data-disabled': 'renameBusy' })));
+    node('div', { className: 'inline-actions end' }, node('button', { className: 'button secondary', type: 'submit', text: 'Rename tag', 'data-disabled': 'renameBusy' })));
 }
 
 function localBackups() {
@@ -75,6 +76,19 @@ function gistBackups() {
       node('button', { type: 'button', className: 'button secondary', text: 'Restore from gist', 'data-onclick': 'restoreFromGist', 'data-disabled': 'backupBusy' })));
 }
 
+function security() {
+  return node('div', { className: 'panel-body form-stack' },
+    node('p', { className: 'muted', text: `Ask for ${unlockMethods()} before showing your ledger. It keeps out someone holding your unlocked device; it does not encrypt the ledger on it.` }),
+    node('p', { 'data-bind': 'lockStatus', 'data-hidden': 'lockUnsupported' }),
+    node('p', { className: 'muted', 'data-hidden': 'lockSupported', text: 'This browser or device has no way to confirm it is you, so the lock is unavailable here.' }),
+    node('div', { 'data-hidden': 'lockOff' },
+      field('Lock', selection('lockAfter', [['0', 'Immediately'], ['1', 'After 1 minute away'], ['5', 'After 5 minutes away'], ['15', 'After 15 minutes away']], ui.lockAfter, { 'data-bind': 'lockAfter' }))),
+    node('p', { className: 'backup-error', role: 'alert', 'data-hidden': 'noLockError', 'data-bind': 'lockError' }),
+    node('div', { className: 'inline-actions end', 'data-hidden': 'lockUnsupported' },
+      node('button', { type: 'button', className: 'button secondary', text: 'Turn on app lock', 'data-hidden': 'lockOn', 'data-onclick': 'enableLock', 'data-disabled': 'lockBusy' }),
+      node('button', { type: 'button', className: 'button secondary', text: 'Turn off app lock', 'data-hidden': 'lockOff', 'data-onclick': 'disableLock', 'data-disabled': 'lockBusy' })));
+}
+
 function backups() {
   return node('div', { className: 'panel-body form-stack' },
     segmentedChoice('backupTab', 'Backups', [['local', 'This device'], ['gist', 'GitHub Gist']], ui.backupTab, { bind: 'backupTab' }),
@@ -82,9 +96,9 @@ function backups() {
     gistBackups(),
     node('p', { className: 'backup-error', role: 'alert', 'data-hidden': 'noRemoteError', 'data-bind': 'remoteError' }),
     node('p', { className: 'muted', 'data-bind': 'backupInfo' }),
-    node('div', { className: 'inline-actions', 'data-hidden': 'noPrevious' },
-      node('p', { className: 'muted', 'data-bind': 'previousInfo' }),
-      node('button', { type: 'button', className: 'button secondary small', text: 'Restore it', 'data-onclick': 'restorePrevious', 'data-disabled': 'backupBusy' })));
+    // The one-step undo for the last import or restore, shown only while there is one.
+    node('div', { className: 'inline-actions end', 'data-hidden': 'noPrevious' },
+      node('button', { type: 'button', className: 'button secondary', 'data-bind': 'previousInfo', 'data-onclick': 'restorePrevious', 'data-disabled': 'backupBusy' })));
 }
 
 /**
@@ -96,7 +110,8 @@ export function settingsView(notify) {
   const group = createCleanupGroup();
 
   const layout = node('div', { className: 'stack settings-view' },
-    panel('Ledger balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Tags', tagRenameForm(), { symbol: 'tag' }), panel('Backups', backups(), { symbol: 'archive' }),
+    panel('Ledger balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Tags', tagRenameForm(), { symbol: 'tag' }), panel('Security', security(), { symbol: 'lock' }),
+    panel('Backups', backups(), { symbol: 'archive' }),
     node('p', { className: 'muted app-version', text: `After Bills v${APP_VERSION}` }));
 
   // The form edits against the settings it last showed, so a change from another tab is refused, not overwritten.
@@ -188,10 +203,14 @@ export function settingsView(notify) {
         return result === 'waiting' ? 'Gist saved. Choose below whether to restore or replace the backup already there.' : 'Gist saved. Backups now sync to it.';
       });
     },
+    enableLock: () => void lock.enable().then(() => notify('App lock is on.'), () => {}),
+    disableLock: () => void lock.disable().then(() => notify('App lock is off.'), () => {}),
     backUpToRemote: () => backup(backUp),
     restoreFromGist: () => backup(importFrom(() => actions.restoreFromRemote('gist')))
   });
 
+  ui.lockError = '';
+  void lock.available().then(supported => { ui.lockSupported = supported; });
   void actions.loadPrevious();
   void actions.loadRemotes().catch(failure => notify(failure.message, { error: true }));
 

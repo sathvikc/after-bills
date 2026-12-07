@@ -137,6 +137,18 @@ export function createDatabase(onChange) {
     write: async (operation, { keepPrevious = false } = {}) => transact(await open(), operation, keepPrevious),
     readPrevious: async () => readPrevious(await open()),
     readRemotes: async () => readKey(await open(), REMOTES),
+    /** Delete everything stored on this device: the ledger, the one an import replaced and the remotes. */
+    erase: async () => {
+      const database = await open();
+
+      await new Promise((resolve, reject) => {
+        const transaction = database.transaction(STORE, 'readwrite');
+
+        transaction.objectStore(STORE).clear();
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error ?? new Error('The storage transaction was interrupted.'));
+      });
+    },
     writeRemotes: async value => writeKey(await open(), REMOTES, value)
   };
 }

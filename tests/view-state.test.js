@@ -290,3 +290,11 @@ test('tag filters match case-insensitively on records and never on a tag with a 
   assert.equal(withTags(records, ['#car']).length, 0);
   assert.equal(withTags(records, ['Car']).length, 0, 'filter keys are the lower-cased tags');
 });
+
+test('a moment shows its year and 12-hour time', async () => {
+  const { momentLabel } = await import('../src/js/state/view-state.js');
+  const label = momentLabel(new Date(2026, 11, 6, 20, 23));
+
+  assert.match(label, /2026/);
+  assert.match(label, /8:23\s?PM/i);
+});

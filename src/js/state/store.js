@@ -7,7 +7,9 @@ import { changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleE
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
+import { createLock, lockAvailable, verifyLock } from './lock.js';
 import { remotes } from './remotes.js';
+import { momentLabel } from './view-state.js';
 
 export const data = state({ ledger: null });
 
@@ -38,6 +40,7 @@ export const ui = state({
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
   backupTab: 'local', notLocalTab: false, notGistTab: true, gistUrl: '', gistToken: '', connectedRemote: '', notRemote: true, remoteHistoryUrl: '', noBackupAttention: true, backupAttention: false,
+  lastBackupAt: '', lockCredential: '', lockAfter: '0', locked: false, lockBusy: false, lockError: '', noLockError: true, lockSupported: true, lockUnsupported: false, lockOn: false, lockOff: true, lockStatus: '', lockHelp: false, noLockHelp: true,
   backupNotice: 'Your ledger lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
 });
 
@@ -51,7 +54,10 @@ try {
   }
 } catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
 
-persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'launches', 'resumes'] });
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'launches', 'resumes', 'lockCredential', 'lockAfter', 'lastBackupAt'] });
+
+// The app opens locked when this device has a lock; the cover is up before the ledger is read.
+ui.locked = Boolean(ui.lockCredential);
 
 const database = createDatabase(() => {
   data.ledger = null;
@@ -122,7 +128,7 @@ let syncing = Promise.resolve();
 
 /** What Settings says while a remote holds a different backup and automatic syncs wait for the user. */
 function waitingMessage(label, madeAt) {
-  const when = madeAt ? ` from ${new Date(madeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+  const when = madeAt ? ` from ${momentLabel(madeAt)}` : '';
 
   return `Your ${label} has a different backup${when}. Restore from ${label} to use it here, or Back up to ${label} to replace it. Automatic backups wait until you choose.`;
 }
@@ -184,6 +190,7 @@ function syncRemote({ automatic = true, look = false } = {}) {
           version = await remote.push(credentials, exportBackup(ledger, new Date()));
           remoteCopy.set(name, content);
           ui.lastExportOn = ui.today;
+          ui.lastBackupAt = new Date().toISOString();
         }
 
         await updateRemote(name, { syncedRevision: ledger.revision, waiting: false, version });
@@ -215,7 +222,7 @@ async function takeRemote(name, { text, version }, { keepPrevious = false } = {}
 
   if (!keepPrevious && result.replaced) {
     const madeAt = backupTime(text);
-    const when = madeAt ? ` from ${madeAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+    const when = madeAt ? ` from ${momentLabel(madeAt)}` : '';
 
     announce(`Updated from your ${remotes[name].label}: this device now has the backup${when}.`);
   }
@@ -422,6 +429,102 @@ export const actions = {
     requireValid(latest.text !== null, `Your ${remote.label} has no backup yet. Nothing was imported.`);
 
     return takeRemote(name, latest, { keepPrevious: true });
+  }
+};
+
+async function lockAction(run) {
+  ui.lockBusy = true;
+  ui.lockError = '';
+
+  try {
+    await run();
+  } catch (failure) {
+    ui.lockError = failure.message;
+
+    throw failure;
+  } finally {
+    ui.lockBusy = false;
+  }
+}
+
+let unlocking = null;
+
+export const lock = {
+  /** Whether this device can confirm its owner. */
+  available: () => lockAvailable(),
+  /** Turn the lock on; the device asks its owner once to register it. */
+  enable: () => lockAction(async () => {
+    ui.lockCredential = await createLock();
+  }),
+  /** Turn the lock off, after the device confirms its owner. */
+  disable: () => lockAction(async () => {
+    await verifyLock(ui.lockCredential);
+    ui.lockCredential = '';
+  }),
+  /**
+   * Ask the device to confirm its owner and lift the cover. A newer request cancels one still pending, so an
+   * automatic request the browser holds back never blocks the Unlock button; automatic ones show no error.
+   * @param {{automatic?: boolean}} [options]
+   */
+  unlock: async ({ automatic = false } = {}) => {
+    // An automatic attempt never cancels a request the owner may be answering.
+    if (automatic && unlocking) return;
+
+    unlocking?.abort();
+
+    const controller = new AbortController();
+
+    unlocking = controller;
+
+    const run = async () => {
+      await verifyLock(ui.lockCredential, controller.signal);
+      ui.locked = false;
+    };
+
+    try {
+      if (automatic) await run();
+      else await lockAction(run);
+    } catch (failure) {
+      if (automatic || controller.signal.aborted) ui.lockError = '';
+      else throw failure;
+    } finally {
+      if (unlocking === controller) unlocking = null;
+    }
+  },
+  /**
+   * For a lock the device can no longer confirm: delete everything on this device and remove the lock, so the
+   * ledger comes back only from a backup or a connected remote, never by skipping the lock.
+   */
+  eraseDevice: async () => {
+    await database.erase();
+    ui.lockCredential = '';
+    ui.lastExportOn = '';
+    ui.lastBackupAt = '';
+  },
+  /**
+   * Cover the app whenever it goes to the background, so the app switcher shows no figures. A return within the
+   * chosen `lockAfter` minutes (0 by default) lifts the cover; a later one, or a return while it was locked, asks the
+   * owner again.
+   */
+  watch: () => {
+    let hiddenAt = null;
+    let wasOpen = false;
+
+    document.addEventListener('visibilitychange', () => {
+      if (!ui.lockCredential) return;
+
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        wasOpen = !ui.locked;
+        ui.locked = true;
+
+        return;
+      }
+
+      if (wasOpen && hiddenAt !== null && Date.now() - hiddenAt < Number(ui.lockAfter) * 60_000) ui.locked = false;
+
+      hiddenAt = null;
+    });
   }
 };
 

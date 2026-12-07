@@ -43,6 +43,7 @@
   <link rel="modulepreload" href="./src/js/state/view-state.js">
   <link rel="modulepreload" href="./src/js/state/database.js">
   <link rel="modulepreload" href="./src/js/state/gist.js">
+  <link rel="modulepreload" href="./src/js/state/lock.js">
   <link rel="modulepreload" href="./src/js/state/palette.js">
   <link rel="modulepreload" href="./src/js/state/remotes.js">
   <link rel="modulepreload" href="./src/js/ui/views.js">
@@ -92,6 +93,23 @@
     </div>
     <div id="view"><p>Opening your ledger…</p></div>
   </main>
+  <dialog id="lock-screen" class="lock-screen" aria-labelledby="lock-title">
+    <div class="lock-body" data-hidden="lockHelp">
+      <span class="lock-symbol" aria-hidden="true"></span>
+      <h2 id="lock-title">After Bills is locked</h2>
+      <p class="muted">Confirm it's you to continue.</p>
+      <button type="button" class="button primary lock-action" data-onclick="unlockApp" data-disabled="lockBusy">Unlock</button>
+      <p class="lock-error" role="alert" hidden data-hidden="noLockError" data-bind="lockError"></p>
+      <button type="button" class="button ghost small" data-onclick="showLockHelp">Can't unlock?</button>
+    </div>
+    <div class="lock-body" hidden data-hidden="noLockHelp">
+      <span class="lock-symbol warning" aria-hidden="true"></span>
+      <h2>Erase this device?</h2>
+      <p class="muted">Only if this device can no longer confirm it's you, for example because its passkey was deleted. This deletes the ledger, backup settings and lock on this device. You can then restore from your gist or a backup file.</p>
+      <button type="button" class="button primary destructive lock-action" data-onclick="eraseDevice" data-disabled="lockBusy">Erase this device</button>
+      <button type="button" class="button secondary lock-action" data-onclick="hideLockHelp">Back</button>
+    </div>
+  </dialog>
   <dialog id="editor" class="sheet" aria-labelledby="editor-title" data-aria-busy="busy">
     <form id="editor-form">
       <div class="sheet-header">

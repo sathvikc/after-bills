@@ -1,14 +1,14 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
 import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
-import { addDays, daysBetween, localToday, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
+import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, fullDateLabel, momentLabel, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
@@ -358,7 +358,7 @@ function backupReminder() {
     ui.backupAttention = !ui.noBackupAttention;
     ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
     ui.backupTitle = !ui.noBackupAttention ? `Your ${remote.label} backup needs attention` : !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
-    ui.backupInfo = lastExportOn ? `Last backup ${dateLabel(lastExportOn, today)}.` : 'Not backed up yet on this device.';
+    ui.backupInfo = ui.lastBackupAt ? `Last backup ${momentLabel(ui.lastBackupAt)}.` : lastExportOn ? `Last backup ${fullDateLabel(lastExportOn)}.` : 'Not backed up yet on this device.';
     ui.notLocalTab = ui.backupTab !== 'local';
     ui.notGistTab = ui.backupTab !== 'gist';
     ui.notRemote = !remote;
@@ -367,8 +367,21 @@ function backupReminder() {
     ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your ledger lives only on this device.';
     ui.noPrevious = !ui.previousImport;
     ui.previousInfo = ui.previousImport
-      ? `Previous ledger, kept ${dateLabel(localToday(new Date(ui.previousImport.savedAt)), today)}: ${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`}.`
+      ? `Restore previous ledger (${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`})`
       : '';
+  });
+}
+
+/** The lock screen and the Settings lock panel. */
+function lockScreen() {
+  batch(() => {
+    ui.lockOn = Boolean(ui.lockCredential);
+    ui.lockOff = !ui.lockOn;
+    ui.noLockError = !ui.lockError;
+    ui.lockUnsupported = !ui.lockSupported;
+    ui.lockStatus = !ui.lockOn ? 'Off.' : ui.lockAfter === '0' ? 'On. After Bills locks when it opens and whenever you leave it.'
+      : `On. After Bills locks when it opens and when you come back after ${ui.lockAfter === '1' ? '1 minute' : `${ui.lockAfter} minutes`} away.`;
+    ui.noLockHelp = !ui.lockHelp;
   });
 }
 
@@ -391,7 +404,7 @@ function tagRename() {
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename), effect(lockScreen)];
 
   return () => stops.forEach(stop => stop());
 }

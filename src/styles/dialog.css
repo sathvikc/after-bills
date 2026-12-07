@@ -116,3 +116,16 @@
 .tag-dropdown[open] summary::after { transform: translateY(-30%) rotate(225deg); }
 .tag-dropdown summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tag-dropdown > p { margin: 0; font-size: .82rem; }
+
+.lock-screen { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--canvas); color: var(--ink); }
+.lock-screen::backdrop { background: var(--canvas); }
+.lock-body { display: flex; flex-direction: column; align-items: center; gap: .75rem; max-width: 20rem; margin: 0 auto; padding: max(20vh, 4rem) 1.5rem 2rem; text-align: center; }
+.lock-body[hidden] { display: none; }
+.lock-body h2 { margin: .25rem 0 0; font-size: 1.35rem; }
+.lock-body p { margin: 0; line-height: 1.45; }
+.lock-symbol { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; background: var(--subtle); color: var(--accent); }
+.lock-symbol.warning { background: var(--danger-bg); color: var(--danger); }
+.lock-symbol .icon { width: 1.9rem; height: 1.9rem; }
+.lock-action { width: 100%; margin-top: .5rem; }
+.lock-action + .lock-action { margin-top: 0; }
+.lock-error { color: var(--danger); font-size: .88rem; }

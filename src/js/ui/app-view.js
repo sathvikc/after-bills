@@ -1,6 +1,7 @@
 import { effect } from 'lume-js';
+import { watch } from 'lume-js/addons';
 import { deriveScreen } from '../state/screen.js';
-import { data, refresh, ui } from '../state/store.js';
+import { data, lock, refresh, ui } from '../state/store.js';
 import { icon } from './components.js';
 import { createToast } from './toast.js';
 import { bindView, createHomeView } from './views.js';
@@ -50,6 +51,48 @@ function lazyEditor(notify) {
 }
 
 /**
+ * The lock screen: a modal dialog, so it covers open sheets too, shown whenever `ui.locked` is set. The device is asked
+ * at once when the app opens or returns locked; a browser that wants a tap first leaves the Unlock button for it.
+ */
+function mountLock() {
+  const dialog = document.querySelector('#lock-screen');
+  const tryUnlock = () => lock.unlock({ automatic: true });
+
+  // First, so a short trip to the background lifts the cover before the listener below asks the device.
+  lock.watch();
+  const [locked, erase] = dialog.querySelectorAll('.lock-symbol');
+
+  locked.append(icon('lock'));
+  erase.append(icon('warning'));
+  dialog.addEventListener('cancel', event => event.preventDefault());
+
+  Object.assign(ui, {
+    unlockApp: () => void lock.unlock().catch(() => {}),
+    showLockHelp: () => { ui.lockHelp = true; },
+    hideLockHelp: () => { ui.lockHelp = false; },
+    async eraseDevice() {
+      await lock.eraseDevice();
+      location.reload();
+    }
+  });
+
+  bindView(dialog);
+
+  watch(ui, 'locked', locked => {
+    if (locked && !dialog.open) dialog.showModal();
+    if (!locked && dialog.open) dialog.close();
+
+    if (!locked) ui.lockHelp = false;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ui.locked) void tryUnlock();
+  });
+
+  if (ui.locked) void tryUnlock();
+}
+
+/**
  * Wire the shell, routing, theme and the current page to the stores.
  * @returns {{notify: ReturnType<typeof createToast>}}
  */
@@ -77,6 +120,8 @@ export function mountApp() {
   });
 
   for (const link of document.querySelectorAll('.nav-link')) link.prepend(icon(link.dataset.page));
+
+  mountLock();
 
   deriveScreen();
   bindView(document.querySelector('.site-header'));

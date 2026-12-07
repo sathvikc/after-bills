@@ -20,6 +20,7 @@ export const APP_SHELL = [
   './src/js/shell.js',
   './src/js/state/database.js',
   './src/js/state/gist.js',
+  './src/js/state/lock.js',
   './src/js/state/palette.js',
   './src/js/state/remotes.js',
   './src/js/state/screen.js',
