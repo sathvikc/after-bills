@@ -262,7 +262,8 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
     groups = [
       // Bills and income in one list, so the heading sets what goes out a month beside what comes in.
       group('h:active', 'Active', running, true),
-      group('h:stopped', 'Paused or ended', schedules.filter(schedule => !running.includes(schedule)), false)
+      // Ended schedules sit here too, marked "Ended" on their row, until they are deleted.
+      group('h:stopped', 'Paused', schedules.filter(schedule => !running.includes(schedule)), false)
     ];
   } else {
     const history = view.history.filter(entry => entry.settledOn.startsWith(period) && (kind === 'all' || entry.kind === kind));

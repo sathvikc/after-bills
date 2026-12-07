@@ -102,7 +102,7 @@ test('Upcoming lists overdue, then each month with every date due in it, and Rec
   // Weekly 10.00 is 43.33 a month; every 2 weeks 4,125.00 is 8,937.50.
   assert.deepEqual(recurring.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => [row.record.id, row.next])]), [
     ['Active', 38900n + 4333n, 893750n, [['s-emi', '2026-12-10'], ['s-pay', '2026-12-15'], ['s-gym', '']]],
-    ['Paused or ended', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
+    ['Paused', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
   ]);
   assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
 });
@@ -228,7 +228,7 @@ test('Upcoming shows every date of a weekly schedule in the window, and a chosen
   assert.deepEqual(run({ period: '2027' }), ['w3', 'w4']);
 });
 
-test('Recurring keeps a schedule running on the day it ends and moves it to Paused or ended the day after', () => {
+test('Recurring keeps a schedule running on the day it ends and moves it to Paused, marked ended, the day after', () => {
   const schedule = (id, endsOn) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description: id, tags: [], paused: false, endsOn });
   const ledger = { schedules: [schedule('ends-today', '2026-12-04'), schedule('ended-yesterday', '2026-12-03'), schedule('open', null)] };
   const groups = ledgerListing(ledger, { history: [], pending: [] }, { ...listOptions, filter: 'recurring' }).groups;
