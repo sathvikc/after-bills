@@ -248,9 +248,8 @@ function recordTile(tile, record) {
 function labelParts() {
   const name = node('strong');
   const detail = node('span', { className: 'muted item-detail' });
-  const badge = node('span', { className: 'badge', hidden: true });
 
-  return { name, detail, badge, label: node('span', { className: 'item-label' }, name, detail, badge) };
+  return { name, detail, label: node('span', { className: 'item-label' }, name, detail) };
 }
 
 /**
@@ -311,8 +310,8 @@ function entryButton(handler) {
 }
 
 /**
- * Repeat options for unpaid entries: an Activity-style row that opens the entry (Skip date lives in its sheet),
- * and a round check that marks it paid or received in one tap.
+ * Repeat options for unpaid entries, on Home and in Upcoming: an Activity-style row that opens the entry (Skip date
+ * lives in its sheet), and a round check that marks it paid or received in one tap.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function pendingRows(editor) {
@@ -325,7 +324,15 @@ export function pendingRows(editor) {
       const mark = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const settle = node('button', { type: 'button', className: 'button settle-tile' }, mark, node('span', { className: 'settle-mark', 'aria-hidden': 'true' }, icon('check')));
 
-      settle.addEventListener('click', event => editor.settle(element.row.record, event.currentTarget));
+      // The tapped row fills its check and fades before it leaves, so the row that slides up is clearly another one.
+      settle.addEventListener('click', async () => {
+        if (element.classList.contains('settling')) return;
+
+        element.classList.add('settling');
+        await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280));
+        await editor.settle(element.row.record, settle);
+        element.classList.remove('settling');
+      });
       element.className = 'record-row pending-row';
       element.append(parts.edit, settle);
       element.parts = { ...parts, settle, mark };
@@ -392,46 +399,6 @@ export function scheduleRows(editor) {
       amount.classList.toggle('positive', schedule.kind === 'income');
       date.textContent = when;
       edit.setAttribute('aria-label', `${title}, ${formatMoney(schedule.amount, currency())}, ${text}${when ? `, ${when}` : ''}. Edit schedule`);
-    }
-  };
-}
-
-/** Repeat options for the Home preview of unpaid bills, laid out like Activity rows: tags under the title, date under the amount. */
-export function previewRows(editor) {
-  return {
-    key: row => row.key,
-    element: 'li',
-    create(row, element) {
-      const parts = labelParts();
-      const amount = node('strong', { className: 'item-amount' });
-      const date = node('span', { className: 'muted item-date' });
-      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
-      const edit = button('', () => editor.editEntry(element.record), { className: 'entry-control' });
-
-      element.className = 'record-row';
-      edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
-      element.append(edit);
-      element.parts = { ...parts, amount, date, tile, edit };
-    },
-    update({ record }, element) {
-      const { name, detail, badge, amount, date, tile, edit } = element.parts;
-      const today = ui.today;
-      const overdue = record.date < today;
-      const when = dateLabel(record.date, today);
-      const text = [tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
-      const money = formatMoney(record.amount, currency());
-
-      element.record = record;
-      recordTile(tile, record);
-      name.textContent = entryName(record);
-      detail.textContent = text;
-      detail.hidden = !text;
-      badge.className = 'badge overdue';
-      badge.textContent = 'Overdue';
-      badge.hidden = !overdue;
-      amount.textContent = money;
-      date.textContent = when;
-      edit.setAttribute('aria-label', `${entryName(record)}, ${money}, ${overdue ? 'overdue since ' : 'due '}${when}${text ? `, ${text}` : ''}. Edit`);
     }
   };
 }

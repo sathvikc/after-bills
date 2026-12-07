@@ -1,3 +1,4 @@
+import { periodStart, stepPeriod } from '../domain/dates.js';
 
 /**
  * Records whose text fields contain the query, ignoring case.
@@ -159,7 +160,7 @@ const rows = new WeakMap();
 
 /**
  * One stable row object per record, list and day, so a keyed list skips rows that did not change
- * and still redraws date labels and overdue badges when the day turns.
+ * and still redraws date labels and late days when the day turns.
  */
 function row(prefix, record, today, next = '') {
   let byPrefix = rows.get(record);
@@ -190,6 +191,15 @@ function totals(records, amount = record => BigInt(record.amount)) {
   }, { spent: 0n, received: 0n });
 }
 
+/**
+ * The first day Upcoming leaves out when no year or month is chosen: the first of the month after next.
+ * @param {string} today
+ * @returns {string}
+ */
+export function upcomingUntil(today) {
+  return stepPeriod('month', periodStart('month', today), 2);
+}
+
 const emptyStates = {
   activity: ['activity', 'No activity yet', 'Add an expense or income to start your ledger.'],
   income: ['activity', 'No activity yet', 'No income has been recorded.'],
@@ -200,7 +210,8 @@ const emptyStates = {
 
 /**
  * The ledger list as keyed groups of keyed rows, the result count and the empty state to show.
- * Activity groups by month, Upcoming by Overdue and Scheduled, Recurring is one untitled group.
+ * Activity groups by month, Upcoming by Overdue and then each month with every date due in it, Recurring by
+ * bills, income and stopped schedules.
  * @param {import('../domain/records.js').Ledger} ledger
  * @param {{pending: any[], history: any[]}} view
  * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
@@ -210,14 +221,26 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
   let groups;
 
   if (filter === 'upcoming') {
-    const items = searchRecords(withTags(nextPerSchedule(view.pending.filter(entry => entry.date.startsWith(period)), today), tags), search);
-
-    const ahead = items.filter(entry => entry.date >= today);
+    // Without a chosen year or month, Upcoming covers what is overdue, this month and next month.
+    const until = upcomingUntil(today);
+    const inPeriod = view.pending.filter(entry => period ? entry.date.startsWith(period) : entry.date < until);
+    const items = searchRecords(withTags(inPeriod, tags), search);
     const group = (key, title, entries) => ({ key, type: 'pending', title, ...totals(entries), rows: entries.map(entry => row('u', entry, today)) });
+    const months = new Map();
+
+    for (const entry of items) {
+      if (entry.date < today) continue;
+
+      const month = entry.date.slice(0, 7);
+
+      if (!months.has(month)) months.set(month, []);
+
+      months.get(month).push(entry);
+    }
 
     groups = [
-      group('h:overdue', 'Overdue', items.filter(entry => entry.date < today)),
-      group('h:scheduled', 'Scheduled', ahead)
+      group('u:overdue', 'Overdue', items.filter(entry => entry.date < today)),
+      ...[...months].map(([month, entries]) => group(`u:${month}`, monthLabel.format(new Date(`${month}-01`)), entries))
     ];
   } else if (filter === 'recurring') {
     const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));

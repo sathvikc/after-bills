@@ -155,6 +155,41 @@ export function repeatEntry(ledger, entry, schedule, today) {
 }
 
 /**
+ * Change one unpaid recurring occurrence and every later date of its schedule, like "this and following events" in a
+ * calendar. The schedule takes the new amount, description and tags from the occurrence's own date, or from today when
+ * that date has passed. The occurrence itself is saved too when the schedule change does not reach it: it is overdue,
+ * moved to another date, or was edited on its own before. Dates already edited on their own keep their details.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {{id: string, expectedVersion: number, scheduleVersion: number, currency: string, kind: string, amount: number,
+ *   description: string, tags: string[], date: string}} input
+ * @param {string} today
+ * @returns {import('./records.js').Ledger}
+ */
+export function changeFromOccurrence(ledger, input, today) {
+  const entry = findEntry(ledger, input.id, today);
+
+  checkVersion(entry, input.expectedVersion);
+  requireValid(entry?.status === 'pending' && entry.seriesId, 'This date is no longer unpaid. Reopen it and try again.');
+  requireValid(isDate(input.date), 'Enter a valid date.');
+
+  const schedule = ledger.schedules.find(item => item.id === entry.seriesId);
+
+  requireValid(schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today), 'Only a running schedule can change from this date on.');
+  requireValid(schedule.version === input.scheduleVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  requireValid(entry.kind === input.kind, 'The type of an existing entry cannot change.');
+
+  const { id, paused, periods, version, ...current } = schedule;
+  const from = laterDate(today, entry.occurrenceOn);
+  const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
+  const changed = changeSchedule(ledger, { ...current, ...details, id, expectedVersion: version, from }, today);
+  const stored = ledger.entries.some(item => item.id === entry.id);
+
+  if (!stored && entry.occurrenceOn >= from && input.date === entry.occurrenceOn) return changed;
+
+  return saveEntry(changed, { ...details, id: entry.id, date: input.date, expectedVersion: findEntry(changed, entry.id, today).version }, today);
+}
+
+/**
  * Apply the settings that differ from what the form started with, refusing changes made in another tab.
  * @param {import('./records.js').Ledger} ledger
  * @param {import('./records.js').Settings} input

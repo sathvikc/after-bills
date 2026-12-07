@@ -143,9 +143,9 @@ export function findEntry(ledger, id, today = null) {
   return dates.next().value === date ? occurrence(schedule, period, date, today) : null;
 }
 
-function closePeriods(periods, today) {
-  return periods.filter(period => period.from < today).map(period =>
-    !period.until || period.until > today ? { ...period, until: today } : period
+function closePeriods(periods, from) {
+  return periods.filter(period => period.from < from).map(period =>
+    !period.until || period.until > from ? { ...period, until: from } : period
   );
 }
 
@@ -165,11 +165,15 @@ function firstOccurrence(schedule, today) {
   };
 }
 
-/** Creating, editing and pausing take effect today. An active period never rewrites prior dates. */
+/**
+ * Creating, editing and pausing take effect today, or from a later `from` date when the input names one, so an
+ * edit made from one upcoming occurrence leaves the dates before it alone. An active period never rewrites prior dates.
+ */
 export function changeSchedule(ledger, input, today) {
-  const { id, expectedVersion, paused = false } = input;
+  const { id, expectedVersion, paused = false, from = today } = input;
 
   requireValid(validId(id), 'Invalid schedule identifier.');
+  requireValid(isDate(from) && from >= today, 'Changes to a schedule can start today at the earliest.');
   const existing = ledger.schedules.find(item => item.id === id);
 
   requireValid((existing?.version ?? null) === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
@@ -179,9 +183,9 @@ export function changeSchedule(ledger, input, today) {
   const others = { ...ledger, schedules: ledger.schedules.filter(item => item.id !== id) };
 
   details.tags = matchTagSpelling(details.tags, ledgerTags(others));
-  const periods = closePeriods(existing?.periods ?? [], today);
+  const periods = closePeriods(existing?.periods ?? [], from);
 
-  if (!paused) periods.push({ ...details, from: laterDate(today, details.anchor), until: null, version });
+  if (!paused) periods.push({ ...details, from: laterDate(from, details.anchor), until: null, version });
 
   const schedule = { ...details, id, paused, periods, version };
   const entries = input.recordFirst && !existing ? [...ledger.entries, firstOccurrence(schedule, today)] : ledger.entries;

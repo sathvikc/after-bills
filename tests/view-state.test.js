@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
 import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
@@ -83,7 +83,7 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
 });
 
 
-test('Upcoming lists overdue, then everything scheduled, and Recurring groups bills, income and stopped schedules with monthly totals', () => {
+test('Upcoming lists overdue, then each month with every date due in it, and Recurring groups bills, income and stopped schedules with monthly totals', () => {
   const pending = (id, kind, amount, date, seriesId = null) => ({ id, kind, amount, date, seriesId, description: id, tags: [] });
   const view = { history: [], pending: [pending('late', 'expense', 500, '2026-12-01'), pending('emi', 'expense', 38900, '2026-12-10', 's-emi'), pending('pay', 'income', 412500, '2026-12-15', 's-pay'), pending('emi-2', 'expense', 38900, '2027-01-10', 's-emi')] };
   const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
@@ -91,7 +91,8 @@ test('Upcoming lists overdue, then everything scheduled, and Recurring groups bi
 
   assert.deepEqual(titles(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming' })), [
     ['Overdue', 500n, 0n, ['late']],
-    ['Scheduled', 38900n, 412500n, ['emi', 'pay']]
+    ['December 2026', 38900n, 412500n, ['emi', 'pay']],
+    ['January 2027', 38900n, 0n, ['emi-2']]
   ]);
 
   const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
@@ -200,17 +201,32 @@ test('Upcoming narrowed by a tag, Untagged, a search and a month shows exactly w
   assert.deepEqual(run({ search: 'housing' }), ['rent']);
 });
 
-test('Upcoming puts overdue first, then everything from today on in date order, with no split at payday', () => {
+test('Upcoming puts overdue first, then this month and next in date order, with no split at payday', () => {
   const pending = [
     pendingEntry('old', 'expense', 100, '2026-11-20'),
     pendingEntry('today', 'expense', 200, '2026-12-04'),
     pendingEntry('payday-bill', 'expense', 300, '2026-12-15'),
-    pendingEntry('far', 'expense', 400, '2027-02-01')
+    pendingEntry('next', 'expense', 400, '2027-01-31'),
+    pendingEntry('far', 'expense', 500, '2027-02-01')
   ];
 
   const groups = ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming' }).groups;
 
-  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:overdue', ['old']], ['h:scheduled', ['today', 'payday-bill', 'far']]]);
+  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [
+    ['u:overdue', ['old']], ['u:2026-12', ['today', 'payday-bill']], ['u:2027-01', ['next']]
+  ]);
+  assert.equal(upcomingUntil('2026-12-04'), '2027-02-01');
+  assert.equal(upcomingUntil('2026-11-30'), '2027-01-01');
+});
+
+test('Upcoming shows every date of a weekly schedule in the window, and a chosen month reaches past it without overdue dates', () => {
+  const week = (id, date) => pendingEntry(id, 'expense', 1000, date, { seriesId: 'gym' });
+  const pending = [week('w0', '2026-11-27'), week('w1', '2026-12-04'), week('w2', '2026-12-11'), week('w3', '2027-01-29'), week('w4', '2027-02-05')];
+  const run = changes => listedIds(ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', ...changes }));
+
+  assert.deepEqual(run({}), ['w0', 'w1', 'w2', 'w3']);
+  assert.deepEqual(run({ period: '2027-02' }), ['w4']);
+  assert.deepEqual(run({ period: '2027' }), ['w3', 'w4']);
 });
 
 test('Recurring keeps a schedule running on the day it ends and moves it to Paused or ended the day after', () => {

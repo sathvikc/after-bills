@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
-import { deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
+import { changeFromOccurrence, deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry, nextPayday, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
 
@@ -445,4 +445,52 @@ test('pay already received early, or moved, sets the window by when pay is still
   const late = { ...saveEntry(ledger, { ...january, expectedVersion: january.version, date: '2026-01-08' }, '2026-01-07'), revision: 1 };
 
   assert.equal(nextPayday(late, '2026-01-10'), '2026-02-15');
+});
+
+test('a change from one upcoming date applies to it and every later date, and leaves earlier dates alone', () => {
+  const gym = { id: 'gym', kind: 'expense', amount: 5000, description: 'Gym', tags: [], anchor: '2026-12-01', frequency: 'monthly' };
+  const ledger = change(emptyLedger(), gym, '2026-11-20');
+  const today = '2026-12-07';
+  const jan = findEntry(ledger, 'r:gym:2027-01-01', today);
+  const edit = { id: jan.id, expectedVersion: jan.version, scheduleVersion: ledger.schedules[0].version, kind: 'expense', amount: 6500, description: 'Gym plus', tags: ['Health'], date: jan.date };
+  const changed = { ...changeFromOccurrence(ledger, edit, today), revision: ledger.revision + 1 };
+  const amounts = deriveLedger(changed, today).pending.filter(entry => entry.seriesId === 'gym').slice(0, 3).map(entry => [entry.date, entry.amount, entry.description]);
+
+  assert.deepEqual(amounts, [['2026-12-01', 5000, 'Gym'], ['2027-01-01', 6500, 'Gym plus'], ['2027-02-01', 6500, 'Gym plus']]);
+  assert.equal(changed.entries.length, 0);
+  assert.deepEqual(changed.schedules[0].tags, ['Health']);
+  assert.equal(changed.schedules[0].anchor, '2026-12-01');
+  assert.throws(() => changeFromOccurrence(changed, edit, today), /another tab/);
+});
+
+test('a change from an overdue or moved date saves that date too and changes the schedule from today', () => {
+  const gym = { id: 'gym', kind: 'expense', amount: 5000, description: 'Gym', tags: [], anchor: '2026-12-01', frequency: 'monthly' };
+  const ledger = change(emptyLedger(), gym, '2026-11-20');
+  const today = '2026-12-07';
+  const late = findEntry(ledger, 'r:gym:2026-12-01', today);
+  const base = { id: late.id, expectedVersion: late.version, scheduleVersion: ledger.schedules[0].version, kind: 'expense', amount: 7000, description: 'Gym', tags: [] };
+  const overdue = { ...changeFromOccurrence(ledger, { ...base, date: late.date }, today), revision: ledger.revision + 1 };
+  const view = deriveLedger(overdue, today).pending.filter(entry => entry.seriesId === 'gym').slice(0, 2);
+
+  assert.deepEqual(view.map(entry => [entry.date, entry.amount]), [['2026-12-01', 7000], ['2027-01-01', 7000]]);
+  assert.equal(overdue.schedules[0].periods.at(-1).from, today);
+
+  const jan = findEntry(ledger, 'r:gym:2027-01-01', today);
+  const moved = changeFromOccurrence(ledger, { ...base, id: jan.id, expectedVersion: jan.version, date: '2027-01-05' }, today);
+
+  assert.deepEqual(moved.entries.map(entry => [entry.id, entry.date, entry.amount, entry.status]), [['r:gym:2027-01-01', '2027-01-05', 7000, 'pending']]);
+});
+
+test('a change from one date is refused for a paused schedule and for a date already paid', () => {
+  const gym = { id: 'gym', kind: 'expense', amount: 5000, description: 'Gym', tags: [], anchor: '2026-12-01', frequency: 'monthly' };
+  const ledger = change(emptyLedger(), gym, '2026-11-20');
+  const today = '2026-12-07';
+  const dec = findEntry(ledger, 'r:gym:2026-12-01', today);
+  const edit = { id: dec.id, expectedVersion: dec.version, kind: 'expense', amount: 1, description: '', tags: [], date: dec.date };
+  const paused = change(ledger, { ...gym, paused: true }, today);
+  const paid = { ...settleEntry(ledger, { id: dec.id, expectedVersion: dec.version, amount: 5000, date: today }, today), revision: ledger.revision + 1 };
+
+  assert.throws(() => changeFromOccurrence(paused, { ...edit, scheduleVersion: paused.schedules[0].version }, today), /running schedule/);
+  assert.throws(() => changeFromOccurrence(paid, { ...edit, expectedVersion: dec.version, scheduleVersion: paid.schedules[0].version }, today), /another tab|no longer unpaid/);
+  assert.throws(() => changeSchedule(ledger, { ...gym, expectedVersion: ledger.schedules[0].version, from: '2026-12-06' }, today), /today at the earliest/);
 });
