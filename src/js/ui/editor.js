@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
+import { frequencies, matchTagSpelling, MAX_TAGS, rankTags, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
 import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
@@ -86,9 +86,12 @@ function details(values, currency) {
   };
 }
 
-/** Tags already in use, most used first, then starter suggestions not yet used. */
-function knownTags() {
-  const used = ledgerTags(data.ledger);
+/**
+ * Tags to suggest, best next pick first: those usually recorded with the chosen ones, then the most used for this
+ * type, then starter tags not yet used.
+ */
+function suggestedTags(ledger, chosen, kind) {
+  const used = rankTags(ledger, { chosen, kind });
   const keys = new Set(used.map(tagKey));
 
   return [...used, ...starterTags.filter(tag => !keys.has(tagKey(tag)))];
@@ -116,7 +119,8 @@ function deriveSheet() {
   const repeating = mode === 'schedule' || Boolean(frequency);
   const typed = tagKey(tagText.trim().replace(/^#+/, ''));
   const chosen = new Set(tags.map(tagKey));
-  const offered = known.filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
+  // Re-ranked as tags are added or removed, so the next suggestion is the tag that usually goes with them.
+  const offered = (data.ledger ? suggestedTags(data.ledger, tags, kind) : known).filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
 
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.endHidden = !repeating;
@@ -260,7 +264,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, today: localToday(), known: knownTags(), tags: [...(record?.tags ?? [])], tagText: ''
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.ledger, [], kind), tags: [...(record?.tags ?? [])], tagText: ''
     });
   }
 
