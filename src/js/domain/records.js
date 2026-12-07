@@ -116,6 +116,44 @@ export function ledgerTags(ledger) {
 }
 
 /**
+ * Every tag in use, best next pick first, for the tag suggestions. With tags already chosen, the tags most often
+ * recorded together with all of them come first, then those most often recorded with the last one chosen, then with any
+ * of them. After that, and with nothing chosen, tags used most on records of the same type (expense or income), then
+ * most used overall.
+ * @param {Ledger} ledger
+ * @param {{chosen?: string[], kind?: string}} [options]
+ * @returns {string[]}
+ */
+export function rankTags(ledger, { chosen = [], kind = '' } = {}) {
+  const picked = chosen.map(tagKey);
+  const last = picked.at(-1);
+  const stats = new Map();
+
+  for (const record of [...ledger.entries, ...ledger.schedules]) {
+    const keys = new Set((record.tags ?? []).map(tagKey));
+    const withAll = picked.length > 0 && picked.every(key => keys.has(key));
+    const withLast = keys.has(last);
+    const withAny = picked.some(key => keys.has(key));
+
+    for (const tag of record.tags ?? []) {
+      const key = tagKey(tag);
+      const stat = stats.get(key) ?? { tag, all: 0, last: 0, any: 0, kind: 0, total: 0 };
+
+      stat.all += withAll ? 1 : 0;
+      stat.last += withLast ? 1 : 0;
+      stat.any += withAny ? 1 : 0;
+      stat.kind += record.kind === kind ? 1 : 0;
+      stat.total += 1;
+      stats.set(key, stat);
+    }
+  }
+
+  return [...stats.values()]
+    .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag))
+    .map(({ tag }) => tag);
+}
+
+/**
  * Spell each tag the way the ledger already spells it, so a new "CAR" joins the existing "Car".
  * @param {string[]} tags
  * @param {string[]} known Tags already in use.

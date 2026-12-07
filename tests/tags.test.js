@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { deriveLedger, renameTag, saveEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
+import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, rankTags, upgradeLedger } from '../src/js/domain/records.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
 import { entryName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
 
@@ -253,4 +253,39 @@ test('search finds a tag with or without its hash, in any case, and a descriptio
   assert.deepEqual(searchRecords(records, 'INCOME').length, 1);
   assert.equal(searchRecords(records, '   '), records);
   assert.deepEqual(searchRecords(records, 'zzz'), []);
+});
+
+test('tag suggestions start with the most used for the type, then put the tags usually paired with the chosen ones first', () => {
+  let ledger = emptyLedger();
+  let n = 0;
+  const record = (tags, kind = 'expense') => { ledger = { ...add(ledger, `e${n += 1}`, tags, { kind }), revision: n }; };
+
+  record(['Groceries']); record(['Groceries']); record(['Groceries']);
+  record(['Car', 'Fuel']); record(['Car', 'Fuel']); record(['Car', 'Insurance']);
+  record(['Salary'], 'income'); record(['Salary'], 'income'); record(['Salary'], 'income'); record(['Salary'], 'income');
+
+  // Nothing chosen: most used on this type first, so Salary leads only for income.
+  assert.deepEqual(rankTags(ledger, { kind: 'expense' }).slice(0, 3), ['Car', 'Groceries', 'Fuel']);
+  assert.equal(rankTags(ledger, { kind: 'income' })[0], 'Salary');
+
+  // Car chosen: what was recorded with Car comes next, most often first.
+  assert.deepEqual(rankTags(ledger, { chosen: ['car'], kind: 'expense' }).slice(0, 3), ['Car', 'Fuel', 'Insurance']);
+
+  // Car and Fuel chosen: nothing else was recorded with both or with Fuel, so Insurance, once paired with Car, beats Groceries.
+  assert.deepEqual(rankTags(ledger, { chosen: ['Car', 'Fuel'], kind: 'expense' }), ['Car', 'Fuel', 'Insurance', 'Groceries', 'Salary']);
+
+  // A new pairing still offers every tag.
+  assert.equal(rankTags(ledger, { chosen: ['Holiday'], kind: 'expense' }).length, 5);
+  assert.deepEqual(rankTags(emptyLedger(), { chosen: ['Car'] }), []);
+});
+
+test('tag suggestions count schedules and their recorded dates, and match chosen tags in any case', () => {
+  let ledger = changeSchedule(emptyLedger(), {
+    id: 'netflix', expectedVersion: null, kind: 'expense', amount: 1549, description: 'Netflix', tags: ['Subscriptions', 'Streaming'], anchor: today, frequency: 'monthly'
+  }, today);
+
+  ledger = { ...add(ledger, 'gym', ['Subscriptions', 'Health']), revision: 1 };
+  ledger = { ...add(ledger, 'tv', ['subscriptions', 'Streaming']), revision: 2 };
+
+  assert.deepEqual(rankTags(ledger, { chosen: ['SUBSCRIPTIONS'], kind: 'expense' }), ['Subscriptions', 'Streaming', 'Health']);
 });
