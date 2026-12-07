@@ -26,7 +26,24 @@ const shots = [
     scheme: 'dark',
     setup: `Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags: ['car', 'emi'], search: '', ledgerYear: ui.today.slice(0, 4), ledgerMonth: '' }); location.hash = '#ledger';
       await new Promise(r => setTimeout(r, 400)); document.querySelector('.filter-toggle').click(); document.querySelector('dialog[open] details.tag-dropdown').open = true`
-  }
+  },
+  // Settings reads its backup settings from storage when it opens, so these shots set the fields after that.
+  {
+    name: 'settings-light',
+    scheme: 'light',
+    setup: `location.hash = '#settings'; await new Promise(r => setTimeout(r, 600));
+      Object.assign(ui, { backupTab: 'local', lastBackupAt: new Date().toISOString() });
+      await new Promise(r => setTimeout(r, 100)); const security = [...document.querySelectorAll('.panel')].find(panel => panel.querySelector('h2').textContent === 'Security'); window.scrollTo(0, security.offsetTop - 70)`
+  },
+  {
+    name: 'gist-dark',
+    scheme: 'dark',
+    setup: `location.hash = '#settings'; await new Promise(r => setTimeout(r, 600));
+      Object.assign(ui, { backupTab: 'gist', gistUrl: 'https://gist.github.com/you/2089aa037cbe1bfad4e5', gistToken: 'example-token-example', connectedRemote: 'gist',
+        remoteHistoryUrl: 'https://gist.github.com/2089aa037cbe1bfad4e5/revisions', lastBackupAt: new Date().toISOString() });
+      await new Promise(r => setTimeout(r, 100)); const backups = [...document.querySelectorAll('.panel')].find(panel => panel.querySelector('h2').textContent === 'Backups'); window.scrollTo(0, backups.offsetTop - 70)`
+  },
+  { name: 'lock-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); ui.locked = true` }
 ];
 
 const run = (command, args, options) => spawn(command, args, { stdio: 'ignore', ...options });
@@ -39,6 +56,8 @@ try {
   const page = await connect();
 
   await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  // An iPhone's user agent, so text that names the platform (the app lock's unlock methods) matches the phone frame.
+  await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   await page.send('Network.enable');
   await page.send('Network.setBypassServiceWorker', { bypass: true });
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });

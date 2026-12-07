@@ -2,7 +2,7 @@
 
 See what you can spend before payday, after your bills are covered. After Bills is a small, installable expense tracker: log income and expenses, set up repeating bills and pay, and Home tells you how much is free to spend until your next paycheck.
 
-There's no account, server or tracking. Everything is stored on your device; back it up as a JSON file or to a GitHub Gist of your own.
+There's no account, server or tracking. Your ledger stays on your device. Back it up as a file, or sync it between your devices through a secret GitHub Gist of your own.
 
 ## Screenshots
 
@@ -13,6 +13,10 @@ There's no account, server or tracking. Everything is stored on your device; bac
 | Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay: overdue first, then everything scheduled in date order" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
+
+| Settings | Gist sync (dark theme) | App lock |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/settings-light.png" alt="Settings: app lock and backups, with the last backup time" width="240"> | <img src="docs/screenshots/gist-dark.png" alt="Backups synced to a GitHub Gist, with Back up and Restore buttons" width="240"> | <img src="docs/screenshots/lock-light.png" alt="Lock screen asking the device to confirm it's you" width="240"> |
 
 Screenshots use the demo ledger from `npm run demo`.
 
@@ -26,7 +30,8 @@ Screenshots use the demo ledger from `npm run demo`.
 - **Ledger** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, and Untagged finds entries to tag later). Activity groups by month with spent and received totals that follow the filters.
 - **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in the Ledger. Rules and limits: [docs/charts.md](docs/charts.md).
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
-- **Backup reminder** on Home when you haven't exported for two weeks.
+- **Backups and sync**: save a JSON file, or connect a GitHub Gist to back up after every change and keep several devices in step. Home reminds you when you haven't backed up for two weeks.
+- **App lock** with Face ID, Touch ID, Windows Hello, a fingerprint or the device passcode.
 - **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
 - **Light, dark or system theme.**
 - **Works offline** and installs like an app on your phone or computer.
@@ -43,21 +48,43 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 
 ### Your data
 
-- Your ledger stays on your device, in the browser's own storage (IndexedDB). The app asks the browser not to clear it; browsers decide whether to agree, often only for installed apps.
+- Your ledger lives in the browser's storage (IndexedDB) on each device. The app asks the browser not to clear it; browsers decide, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
-- **Settings → Security → app lock** asks for Face ID, Touch ID, Windows Hello, a fingerprint or the device passcode (whatever the device offers) when the app opens and when you come back to it: immediately by default, or after 1, 5 or 15 minutes away. The app covers itself the moment you leave, so the app switcher shows no figures. It keeps out someone holding your unlocked device; it does not encrypt the ledger. It uses a passkey, which browsers refuse on bare IP addresses such as 127.0.0.1 (localhost and the published site work). If the device can no longer confirm it's you, **Can't unlock?** erases this device's ledger, backup settings and lock, so you can restore from a backup file or your gist.
-- **Settings → Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`. Where the browser can share files, it opens the share sheet so you can pick Save to Files, AirDrop or Mail. For now a second file, `after-bills-launch-log-YYYY-MM-DD-HHMM.json`, comes with it: timings of recent app launches, to trace a slow start on iPhone. It holds no ledger data.
-- **Import JSON** checks the whole file before saving anything, then replaces everything on this device with the backup: entries, schedules, charts and settings, exactly as they were exported. The ledger it replaced stays on the device: the import message has **Undo**, and Settings offers **Restore it** until the next import. Importing the same backup again changes nothing.
-- **Settings → Backups** has two tabs. **This device** holds Export JSON and Import JSON. **GitHub Gist** connects a gist: create a secret gist on GitHub (any placeholder file will do) and a token with the `gist` scope, paste the gist URL and token, and tap **Save**. Saving reads the gist first: an empty gist gets this ledger, and a gist that already holds a different backup is left alone until you tap **Restore from gist** (replace this device's ledger with it, like Import JSON, with **Undo**) or **Back up to gist** (replace the gist's copy). While connected, the app writes `after-bills-backup.json` a couple of seconds after every change, and at launch if a change was not sent yet, and Home's backup button sends to the gist. It never sends an empty ledger on its own. Each time the app opens or comes back to the foreground, and before each automatic sync, it checks the gist for a backup another device wrote since this one last synced. If this device has no unsent changes, it takes that backup and says so; if both devices changed, it stops, and Home and Settings show when the gist's backup was made so you can restore it or replace it. Nothing is overwritten silently. Saving a gist on a device with an empty ledger restores the gist's backup at once. A failed sync shows its reason on Home and in Settings and retries on the next change, launch or return online. Clear both fields and save to disconnect. Every backup stays in the gist's revisions on GitHub (Settings links to them): to go back to an older one, download it there and use Import JSON. Secret gists are unlisted, not private: anyone with the link can read them, and the gist's history keeps every earlier backup. The URL and token stay in this device's IndexedDB, outside the ledger and backups, and any page on the same origin can read them, so give the token no scope beyond `gist`. File export and import keep working while a gist is connected.
-- A backup holds your whole ledger: entries, schedules, charts and settings, and says when it was made (`exportedAt`). Its format is version 8, which app versions before 0.35.1 can't read. Older backups still import, with their categories turned into tags.
-- To move to another browser or device, export here and import there; the new one then matches this one exactly. Export before clearing site data.
+- A backup holds the whole ledger (entries, schedules, charts and settings) and when it was made. Its format is version 8; app versions before 0.35.1 can't read it, and older backups still import, with categories turned into tags.
+
+### Backups
+
+- **Settings → Backups → This device**: **Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`, through the share sheet where the browser has one (Save to Files, AirDrop, Mail). **Import JSON** checks the whole file, then replaces everything on this device with it. Importing the same file again changes nothing.
+- For now Export JSON also saves `after-bills-launch-log-YYYY-MM-DD-HHMM.json`: timings of recent launches, to trace a slow start on iPhone. It holds no ledger data.
+- An import or restore keeps the ledger it replaced: its message has **Undo**, and Settings shows **Restore previous ledger** until the next one.
+- To move to another browser or device, export here and import there, or use a gist.
+
+### Sync with a GitHub Gist
+
+1. On GitHub, create a **secret** gist (any placeholder file) and a token with only the `gist` scope.
+2. In **Settings → Backups → GitHub Gist**, paste the gist URL and token and tap **Save**. Do the same on each device.
+
+After that:
+
+- Every change is sent to `after-bills-backup.json` in the gist a couple of seconds later, and anything unsent goes at the next launch. **Back up to gist** sends now; **Restore from gist** replaces this device's ledger with the gist's, with **Undo**.
+- When the app opens or comes back to the foreground, it takes a newer backup made on another device, as long as this device has nothing unsent. A device with an empty ledger takes the gist's backup as soon as you save.
+- If both devices changed, nothing is overwritten: syncing pauses, and Home and Settings ask you to **Restore from gist** or **Back up to gist**. Failed syncs show there too and retry on their own.
+- Every earlier backup stays in the gist's revisions on GitHub (Settings links to them). To go back to one, download it there and use Import JSON.
+- A secret gist is unlisted, not private: anyone with its link can read your ledger. The URL and token stay on each device, outside the ledger and backups. Clear both fields and save to disconnect.
+
+### App lock
+
+- **Settings → Security → Turn on app lock** asks for Face ID, Touch ID, Windows Hello, a fingerprint or the passcode, whatever the device offers, when the app opens and when you come back: immediately, or after 1, 5 or 15 minutes away. The app covers itself as soon as you leave, so the app switcher shows no figures.
+- It keeps out someone holding your unlocked device. It does not encrypt the ledger.
+- It uses a passkey, so it works on the published site and `localhost`, not on an IP address such as `127.0.0.1`.
+- If the device can no longer confirm it's you, **Can't unlock?** erases this device's ledger, backup settings and lock. Restore from a file or your gist afterwards.
 
 ## Development
 
 The app needs no build step. Node 22+ is used for tooling only.
 
 ```sh
-npm start           # http://127.0.0.1:4173/after-bills/
+npm start           # http://localhost:4173/after-bills/
 npm test            # unit tests (node:test)
 npm run check       # syntax, tests and offline assets
 npm run demo        # print an 18-month demo ledger as a backup
@@ -68,7 +95,7 @@ npm run screenshots # retake docs/screenshots from the demo ledger (needs Google
 index.html          markup, import map and dialogs
 sw.js               offline cache
 src/js/domain/      money, dates, ledger, schedules, tags, backups
-src/js/state/       stores, IndexedDB and derived screen values
+src/js/state/       stores, IndexedDB, derived screen values, gist sync and app lock
 src/js/ui/          views, controls and sheets
 src/styles/         CSS
 tests/              unit tests

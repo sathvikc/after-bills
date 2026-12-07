@@ -40,4 +40,4 @@ createServer(async (request, response) => {
   } catch (error) {
     response.writeHead(error.code === 'ENOENT' ? 404 : 500).end('Could not read the requested file');
   }
-}).listen(port, '127.0.0.1', () => console.log(`After Bills is running at http://127.0.0.1:${port}${base}`));
+}).listen(port, '127.0.0.1', () => console.log(`After Bills is running at http://localhost:${port}${base}`));
