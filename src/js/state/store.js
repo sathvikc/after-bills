@@ -94,7 +94,10 @@ export function refresh() {
 async function loadPrevious() {
   const previous = await database.readPrevious().catch(() => null);
 
-  ui.previousImport = previous ? { entries: previous.ledger.entries.length, savedAt: previous.savedAt } : null;
+  const kept = previous && (previous.ledger.entries.length > 0 || previous.ledger.schedules.length > 0);
+
+  // An empty ledger kept by a first import is nothing to go back to.
+  ui.previousImport = kept ? { entries: previous.ledger.entries.length, savedAt: previous.savedAt } : null;
 }
 
 /**

@@ -363,7 +363,7 @@ function backupReminder() {
     ui.notGistTab = ui.backupTab !== 'gist';
     ui.notRemote = !remote;
     ui.noRemoteError = !ui.remoteError;
-    ui.remoteStatus = remote ? `Connected. Backs up to your ${remote.label} after every change and when the app opens.` : '';
+    ui.remoteStatus = remote ? `Connected. Every change is backed up to your ${remote.label}.` : '';
     ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your ledger lives only on this device.';
     ui.noPrevious = !ui.previousImport;
     ui.previousInfo = ui.previousImport

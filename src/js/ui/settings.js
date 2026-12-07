@@ -69,8 +69,7 @@ function gistBackups() {
         node('button', { type: 'submit', className: 'button primary', text: 'Save', 'data-disabled': 'backupBusy' }))),
     node('p', { className: 'muted', 'data-hidden': 'notRemote' },
       node('span', { 'data-bind': 'remoteStatus' }), ' ',
-      node('a', { 'data-href': 'remoteHistoryUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Older backups' }),
-      ' are in the gist\'s revisions on GitHub; download one there and use Import JSON to restore it.'),
+      node('a', { 'data-href': 'remoteHistoryUrl', target: '_blank', rel: 'noopener noreferrer', text: 'See older backups on GitHub' })),
     node('div', { className: 'backup-actions', 'data-hidden': 'notRemote' },
       node('button', { type: 'button', className: 'button secondary', text: 'Back up to gist', 'data-onclick': 'backUpToRemote', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Restore from gist', 'data-onclick': 'restoreFromGist', 'data-disabled': 'backupBusy' })));
