@@ -3,12 +3,13 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { frequencies, matchTagSpelling, MAX_TAGS, rankTags, starterTags, tagKey } from '../domain/records.js';
+import { descriptionSuggestions, descriptionTags, frequencies, matchTagSpelling, MAX_TAGS, rankTags, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
 import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
-  stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), on('click', 'keydown')
+  stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'),
+  on('click', 'keydown', 'input', 'focus', 'blur')
 ];
 
 /**
@@ -20,7 +21,9 @@ const sheet = state({
   removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01',
   descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
-  known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true
+  known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true,
+  description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
+  descriptionOpen: false, descriptionClosed: true, descriptionActiveId: ''
 });
 
 /** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
@@ -72,8 +75,29 @@ function detailFields(record, amount, timing, changeKind) {
     : node('input', { type: 'hidden', name: 'kind', value: sheet.kind });
 
   return [amount, type, timing,
-    field('Description (optional)', node('input', { name: 'description', maxlength: 120, value: record?.description ?? '', 'data-placeholder': 'descriptionHint' })),
-    tagField()];
+    descriptionField(), tagField()];
+}
+
+/**
+ * The description box, with a list of descriptions used before that narrows as you type. Choosing one fills the box;
+ * the arrow keys move through the list, Enter chooses and Escape closes it.
+ */
+function descriptionField() {
+  return node('div', { className: 'field' },
+    node('label', { for: 'description-input', text: 'Description (optional)' }),
+    node('div', { className: 'combo' },
+      node('input', {
+        id: 'description-input', name: 'description', maxlength: 120, autocomplete: 'off', role: 'combobox',
+        'aria-autocomplete': 'list', 'aria-controls': 'description-options', 'data-aria-expanded': 'descriptionOpen',
+        'data-aria-activedescendant': 'descriptionActiveId', 'data-bind': 'description', 'data-placeholder': 'descriptionHint',
+        'data-oninput': 'descriptionInput', 'data-onkeydown': 'descriptionKeydown', 'data-onfocus': 'descriptionFocus', 'data-onblur': 'descriptionBlur'
+      }),
+      node('ul', { id: 'description-options', className: 'combo-list', role: 'listbox', 'aria-label': 'Descriptions you have used', 'data-hidden': 'descriptionClosed' })));
+}
+
+/** Fill the description from the list and close it. */
+function chooseDescription(label) {
+  Object.assign(sheet, { description: label, descriptionDismissed: true, descriptionActive: -1 });
 }
 
 function details(values, currency) {
@@ -97,6 +121,17 @@ function suggestedTags(ledger, chosen, kind) {
   return [...used, ...starterTags.filter(tag => !keys.has(tagKey(tag)))];
 }
 
+/** Each suggestion, with the tags this description carried before moved to the front and marked. */
+function tagChoices(ledger, chosen, kind, description) {
+  const matched = descriptionTags(ledger, description, kind);
+  const marked = new Set(matched.map(tagKey));
+
+  return [
+    ...matched.map(tag => ({ tag, matched: true })),
+    ...suggestedTags(ledger, chosen, kind).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
+  ];
+}
+
 /** Add tags to the sheet in the ledger's spelling; a limit error shows on the tag box. */
 function commitTags(values) {
   const input = document.querySelector('#editor-fields .tag-input');
@@ -115,12 +150,16 @@ function commitTags(values) {
 }
 
 function deriveSheet() {
-  const { mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known, today } = sheet;
+  const { mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known, today, description } = sheet;
+  const { descriptionFocused, descriptionDismissed, descriptionActive } = sheet;
   const repeating = mode === 'schedule' || Boolean(frequency);
   const typed = tagKey(tagText.trim().replace(/^#+/, ''));
   const chosen = new Set(tags.map(tagKey));
-  // Re-ranked as tags are added or removed, so the next suggestion is the tag that usually goes with them.
-  const offered = (data.ledger ? suggestedTags(data.ledger, tags, kind) : known).filter(tag => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
+  // Re-ranked as tags and the description change, so the next suggestion is the tag that usually goes with them.
+  const choices = data.ledger ? tagChoices(data.ledger, tags, kind, description) : known.map(tag => ({ tag, matched: false }));
+  const offered = choices.filter(({ tag }) => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
+  const options = data.ledger && mode !== 'confirm' ? descriptionSuggestions(data.ledger, description, kind) : [];
+  const open = descriptionFocused && !descriptionDismissed && options.length > 0;
 
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.endHidden = !repeating;
@@ -128,7 +167,11 @@ function deriveSheet() {
   sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
   sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : repeating ? 'First date' : 'Date';
-  sheet.suggestions = offered.map(tag => ({ key: tagKey(tag), label: tag, full: tags.length >= MAX_TAGS }));
+  sheet.suggestions = offered.map(({ tag, matched }) => ({ key: tagKey(tag), label: tag, matched, full: tags.length >= MAX_TAGS }));
+  sheet.descriptionOptions = options.map((label, index) => ({ key: label, label, id: `description-option-${index}`, active: index === descriptionActive }));
+  sheet.descriptionOpen = open;
+  sheet.descriptionClosed = !open;
+  sheet.descriptionActiveId = open && descriptionActive >= 0 && descriptionActive < options.length ? `description-option-${descriptionActive}` : '';
   sheet.noSuggestions = !offered.length;
   sheet.tagsJson = JSON.stringify([...tags, ...tagText.split(',')]);
 
@@ -153,6 +196,31 @@ export function createEditor(notify) {
   Object.assign(sheet, {
     closeSheet: () => dialog.close(),
     removeRecord: () => onRemove(),
+    descriptionInput: () => Object.assign(sheet, { descriptionDismissed: false, descriptionActive: -1 }),
+    descriptionFocus: () => Object.assign(sheet, { descriptionFocused: true, descriptionDismissed: false }),
+    descriptionBlur: () => Object.assign(sheet, { descriptionFocused: false, descriptionActive: -1 }),
+    descriptionKeydown(event) {
+      const count = sheet.descriptionOptions.length;
+      const active = sheet.descriptionActive;
+
+      if (event.isComposing) return;
+
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!count) return;
+
+        event.preventDefault();
+        sheet.descriptionDismissed = false;
+        sheet.descriptionActive = event.key === 'ArrowDown' ? Math.min(active + 1, count - 1) : Math.max(active - 1, -1);
+      } else if (event.key === 'Enter' && sheet.descriptionOpen && active >= 0) {
+        event.preventDefault();
+        chooseDescription(sheet.descriptionOptions[active].label);
+      } else if (event.key === 'Escape' && sheet.descriptionOpen) {
+        // Close the list, not the sheet.
+        event.preventDefault();
+        event.stopPropagation();
+        Object.assign(sheet, { descriptionDismissed: true, descriptionActive: -1 });
+      }
+    },
     tagKeydown(event) {
       if (event.key !== 'Enter' || event.isComposing) return;
 
@@ -229,6 +297,31 @@ export function createEditor(notify) {
           element.option = option;
           element.textContent = `#${option.label}`;
           element.disabled = option.full;
+          // A tag this description carried before stands out, and is still added only when tapped.
+          element.classList.toggle('matched', option.matched);
+          element.setAttribute('aria-label', option.matched ? `Add tag ${option.label}, used before with this description` : `Add tag ${option.label}`);
+        }
+      }));
+    }
+
+    const descriptions = fields.querySelector('.combo-list');
+
+    if (descriptions) {
+      opened.add(repeat(descriptions, sheet, 'descriptionOptions', {
+        key: option => option.key,
+        element: 'li',
+        create(option, element) {
+          element.setAttribute('role', 'option');
+          // Keep focus in the box, so the list does not close before the tap lands.
+          for (const type of ['pointerdown', 'mousedown']) element.addEventListener(type, event => event.preventDefault());
+          element.addEventListener('click', () => chooseDescription(element.option.label));
+        },
+        update(option, element) {
+          element.option = option;
+          element.id = option.id;
+          element.textContent = option.label;
+          element.classList.toggle('active', option.active);
+          element.setAttribute('aria-selected', String(option.active));
         }
       }));
     }
@@ -264,7 +357,8 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.ledger, [], kind), tags: [...(record?.tags ?? [])], tagText: ''
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.ledger, [], kind), tags: [...(record?.tags ?? [])], tagText: '',
+      description: record?.description ?? '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1
     });
   }
 

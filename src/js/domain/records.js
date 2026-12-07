@@ -153,6 +153,70 @@ export function rankTags(ledger, { chosen = [], kind = '' } = {}) {
     .map(({ tag }) => tag);
 }
 
+/** A description compared without regard to case or surrounding space. */
+const descriptionKey = text => (text ?? '').trim().toLocaleLowerCase();
+
+/**
+ * Descriptions used before on records of this type, for the description dropdown. With nothing typed, the most used;
+ * otherwise those containing the text, the ones starting with it first, then the most used. Each is spelled the way it
+ * is used most, and one that already matches the text exactly is left out.
+ * @param {Ledger} ledger
+ * @param {string} text
+ * @param {string} kind
+ * @param {number} [limit]
+ * @returns {string[]}
+ */
+export function descriptionSuggestions(ledger, text, kind, limit = 5) {
+  const typed = descriptionKey(text);
+  const found = new Map();
+
+  for (const record of [...ledger.entries, ...ledger.schedules]) {
+    const key = descriptionKey(record.description);
+
+    if (!key || record.kind !== kind) continue;
+
+    const item = found.get(key) ?? { key, count: 0, spellings: new Map() };
+
+    item.count += 1;
+    item.spellings.set(record.description.trim(), (item.spellings.get(record.description.trim()) ?? 0) + 1);
+    found.set(key, item);
+  }
+
+  return [...found.values()]
+    .filter(item => item.key !== typed && item.key.includes(typed))
+    .sort((a, b) => Number(b.key.startsWith(typed)) - Number(a.key.startsWith(typed)) || b.count - a.count || a.key.localeCompare(b.key))
+    .slice(0, limit)
+    .map(item => [...item.spellings].sort((a, b) => b[1] - a[1])[0][0]);
+}
+
+/**
+ * The tags recorded before on records of this type with the same description, most used first, for highlighted
+ * suggestions. Nothing for a description not used before.
+ * @param {Ledger} ledger
+ * @param {string} description
+ * @param {string} kind
+ * @returns {string[]}
+ */
+export function descriptionTags(ledger, description, kind) {
+  const key = descriptionKey(description);
+
+  if (!key) return [];
+
+  const counts = new Map();
+
+  for (const record of [...ledger.entries, ...ledger.schedules]) {
+    if (record.kind !== kind || descriptionKey(record.description) !== key) continue;
+
+    for (const tag of record.tags ?? []) {
+      const known = counts.get(tagKey(tag));
+
+      counts.set(tagKey(tag), { tag: known?.tag ?? tag, count: (known?.count ?? 0) + 1 });
+    }
+  }
+
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).map(({ tag }) => tag);
+}
+
 /**
  * Spell each tag the way the ledger already spells it, so a new "CAR" joins the existing "Car".
  * @param {string[]} tags
