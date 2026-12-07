@@ -4,7 +4,7 @@ import { moneyInput, parseMoney } from '../domain/money.js';
 import { MAX_TAG_LENGTH, normalizeTags, settingsDetails, tagKey } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
 import { actions, data, ui } from '../state/store.js';
-import { bankAmount, exportBackupFile, node, panel, segmentedChoice } from './components.js';
+import { backUp, bankAmount, exportBackupFile, field, node, panel, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 function balanceForm() {
@@ -45,17 +45,46 @@ function tagRenameForm() {
     node('div', { className: 'inline-actions' }, node('button', { className: 'button secondary', type: 'submit', text: 'Rename tag', 'data-disabled': 'renameBusy' })));
 }
 
-function backups() {
-  return node('div', { className: 'panel-body form-stack' },
-    node('p', { className: 'muted', text: 'Export a copy of your ledger, or import a backup to replace everything on this device with it. The ledger an import replaces is kept here, so you can restore it.' }),
-    node('p', { className: 'muted', 'data-bind': 'backupInfo' }),
-    node('div', { className: 'inline-actions', 'data-hidden': 'noPrevious' },
-      node('p', { className: 'muted', 'data-bind': 'previousInfo' }),
-      node('button', { type: 'button', className: 'button secondary small', text: 'Restore it', 'data-onclick': 'restorePrevious', 'data-disabled': 'backupBusy' })),
+function localBackups() {
+  return node('div', { className: 'form-stack', 'data-hidden': 'notLocalTab' },
+    node('p', { className: 'muted', text: 'Save your ledger as a JSON file, or import one to replace everything on this device with it.' }),
     node('div', { className: 'backup-actions' },
       node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportLedger', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Import JSON', 'data-onclick': 'chooseBackup', 'data-disabled': 'backupBusy' })),
     node('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true, 'data-onchange': 'importLedger' }));
+}
+
+function gistBackups() {
+  return node('div', { className: 'form-stack', 'data-hidden': 'notGistTab' },
+    node('form', { className: 'form-stack', 'data-onsubmit': 'saveGist' },
+      field('Gist URL', node('input', {
+        name: 'gistUrl', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 200,
+        placeholder: 'https://gist.github.com/you/1a2b3c', 'data-bind': 'gistUrl'
+      }), 'Create a secret gist on GitHub first. Anyone with its link can read it, and every backup stays in its history.'),
+      field('GitHub token', node('input', {
+        name: 'gistToken', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 255, 'data-bind': 'gistToken'
+      }), 'A token with only the gist scope. It is kept on this device, outside your ledger and backups. Clear both fields and save to disconnect.'),
+      node('div', { className: 'inline-actions end' },
+        node('button', { type: 'submit', className: 'button primary', text: 'Save', 'data-disabled': 'backupBusy' }))),
+    node('p', { className: 'muted', 'data-hidden': 'notRemote' },
+      node('span', { 'data-bind': 'remoteStatus' }), ' ',
+      node('a', { 'data-href': 'remoteHistoryUrl', target: '_blank', rel: 'noopener noreferrer', text: 'Older backups' }),
+      ' are in the gist\'s revisions on GitHub; download one there and use Import JSON to restore it.'),
+    node('div', { className: 'backup-actions', 'data-hidden': 'notRemote' },
+      node('button', { type: 'button', className: 'button secondary', text: 'Back up to gist', 'data-onclick': 'backUpToRemote', 'data-disabled': 'backupBusy' }),
+      node('button', { type: 'button', className: 'button secondary', text: 'Restore from gist', 'data-onclick': 'restoreFromGist', 'data-disabled': 'backupBusy' })));
+}
+
+function backups() {
+  return node('div', { className: 'panel-body form-stack' },
+    segmentedChoice('backupTab', 'Backups', [['local', 'This device'], ['gist', 'GitHub Gist']], ui.backupTab, { bind: 'backupTab' }),
+    localBackups(),
+    gistBackups(),
+    node('p', { className: 'backup-error', role: 'alert', 'data-hidden': 'noRemoteError', 'data-bind': 'remoteError' }),
+    node('p', { className: 'muted', 'data-bind': 'backupInfo' }),
+    node('div', { className: 'inline-actions', 'data-hidden': 'noPrevious' },
+      node('p', { className: 'muted', 'data-bind': 'previousInfo' }),
+      node('button', { type: 'button', className: 'button secondary small', text: 'Restore it', 'data-onclick': 'restorePrevious', 'data-disabled': 'backupBusy' })));
 }
 
 /**
@@ -80,8 +109,8 @@ export function settingsView(notify) {
   };
 
   // An import replaces the whole ledger; its message offers Undo, which puts the replaced ledger back.
-  const importFile = file => async () => {
-    const result = await actions.importBackup(file);
+  const importFrom = load => async () => {
+    const result = await load();
 
     if (!result.replaced) return 'This device already matches the backup. Nothing changed.';
 
@@ -144,12 +173,27 @@ export function settingsView(notify) {
 
       event.target.value = '';
 
-      if (file) void backup(importFile(file));
+      if (file) void backup(importFrom(async () => actions.importBackup(await file.text())));
     },
-    restorePrevious: () => backup(restore)
+    restorePrevious: () => backup(restore),
+    saveGist(event) {
+      event.preventDefault();
+
+      void backup(async () => {
+        const result = await actions.saveRemote('gist', { url: ui.gistUrl, token: ui.gistToken });
+
+        if (result === 'removed') return 'Gist disconnected. Backups save as files only.';
+        if (result === 'restored') return 'Gist saved. This device now has its backup, and changes sync to it.';
+
+        return result === 'waiting' ? 'Gist saved. Choose below whether to restore or replace the backup already there.' : 'Gist saved. Backups now sync to it.';
+      });
+    },
+    backUpToRemote: () => backup(backUp),
+    restoreFromGist: () => backup(importFrom(() => actions.restoreFromRemote('gist')))
   });
 
   void actions.loadPrevious();
+  void actions.loadRemotes().catch(failure => notify(failure.message, { error: true }));
 
   group.add(effect(() => {
     const ledger = data.ledger;

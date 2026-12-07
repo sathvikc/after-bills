@@ -148,6 +148,7 @@
 .setup-cash { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; width: 100%; margin-top: .2rem; }
 .setup-cash .button { min-width: 44px; }
 .setup-error { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: .84rem; }
+.backup-error { margin: 0; color: var(--danger); font-size: .84rem; }
 .search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .button.filter-toggle { position: relative; width: 44px; padding: 0; border-color: var(--line); background: var(--subtle); color: var(--muted); }
 .button.filter-toggle:hover { color: var(--ink); }
@@ -287,6 +288,7 @@
 .backup-notice p { margin: .1rem 0 0; color: var(--muted); font-size: .84rem; }
 .notice.danger { background: var(--danger-bg); color: var(--danger); }
 .notice .button { white-space: normal; }
+.backup-notice .button { flex: none; white-space: nowrap; text-decoration: none; }
 
 @media (max-width: 640px) {
   .balance-summary { gap: .78rem; padding: 1.05rem; border-radius: 1.05rem; }

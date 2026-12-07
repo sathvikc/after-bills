@@ -1,5 +1,5 @@
 import { APP_VERSION } from './shell.js';
-import { data, refresh, ui, watchClock } from './state/store.js';
+import { actions, data, refresh, ui, watchClock } from './state/store.js';
 import { mountApp } from './ui/app-view.js';
 
 // TEMPORARY launch log, to trace why some iPhone launches stay blank for seconds. Remove this block, the
@@ -15,6 +15,9 @@ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => setTi
 const ms = value => Math.round(value ?? 0);
 
 watchClock();
+// With a backup remote saved, each launch and return to the app sends what the last session could not and takes
+// a newer backup made on another device.
+void actions.loadRemotes().then(() => actions.watchRemotes(notify), () => {});
 void refresh().then(async () => {
   const dataAt = performance.now();
 

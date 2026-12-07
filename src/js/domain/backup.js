@@ -39,11 +39,13 @@ export function backupFileName(at) {
 }
 
 /**
- * Serialize the ledger as a versioned JSON backup without storage revisions.
+ * Serialize the ledger as a versioned JSON backup without storage revisions. With `at`, the backup states when it
+ * was made as `exportedAt`; readers ignore the field, so it needs no new format version.
  * @param {import('./records.js').Ledger} ledger
+ * @param {Date} [at]
  * @returns {string}
  */
-export function exportBackup(ledger) {
+export function exportBackup(ledger, at) {
   const schedules = ledger.schedules.map(({ periods, ...schedule }) => ({
     ...omitVersion(schedule), endsOn: schedule.endsOn ?? null, paycheck: schedule.paycheck ?? false, tags: schedule.tags ?? [],
     periods: periods.map(period => ({
@@ -56,6 +58,7 @@ export function exportBackup(ledger) {
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
+    ...at ? { exportedAt: at.toISOString() } : {},
     ledger: { settings: settingsDetails(ledger.settings), entries, schedules, charts: (ledger.charts ?? []).map(chartDetails) }
   }, null, 2);
 }
@@ -173,4 +176,69 @@ export function replaceLedger(ledger, backup) {
   };
 
   return exportBackup(next) === exportBackup(ledger) ? ledger : next;
+}
+
+/** The file a gist backup is written to and read from. */
+export const GIST_FILE = 'after-bills-backup.json';
+
+/**
+ * The gist ID in a gist URL, such as "https://gist.github.com/user/aa5a315d61ae9438b18d", or a bare ID.
+ * @param {string} value
+ * @returns {string} The ID, or '' when the value is not a gist URL or ID.
+ */
+export function gistId(value) {
+  const text = String(value ?? '').trim();
+
+  if (/^[0-9a-f]+$/i.test(text)) return text;
+
+  let url;
+
+  try {
+    url = new URL(text);
+  } catch {
+    return '';
+  }
+
+  if (url.hostname !== 'gist.github.com' || !/^https?:$/.test(url.protocol)) return '';
+
+  // "/id", "/user/id" or "/user/id/revision", with an optional ".git" from a clone URL.
+  const parts = url.pathname.split('/').filter(Boolean);
+  const id = (parts.length === 1 ? parts[0] : parts[1] ?? '').replace(/\.git$/, '');
+
+  return parts.length <= 3 && /^[0-9a-f]+$/i.test(id) ? id : '';
+}
+
+function withoutTime(text) {
+  try {
+    const { exportedAt, ...backup } = JSON.parse(text);
+
+    return JSON.stringify(backup);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Whether two backup texts hold the same ledger, whenever each was made.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function sameBackup(a, b) {
+  return withoutTime(a) === withoutTime(b);
+}
+
+/**
+ * When a backup was made, from its `exportedAt`.
+ * @param {string} text
+ * @returns {Date|null} Null for backups that do not say, or text that is not a backup.
+ */
+export function backupTime(text) {
+  try {
+    const at = new Date(JSON.parse(text).exportedAt);
+
+    return Number.isNaN(at.getTime()) ? null : at;
+  } catch {
+    return null;
+  }
 }

@@ -1,6 +1,7 @@
 import { backupFileName } from '../domain/backup.js';
 import { daysBetween } from '../domain/dates.js';
 import { formatMoney, typedMoney } from '../domain/money.js';
+import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencies, tagKey } from '../domain/records.js';
 import { dateLabel, entryName, tagDetail } from '../state/view-state.js';
@@ -518,4 +519,18 @@ export async function exportBackupFile() {
   ui.lastExportOn = ui.today;
 
   return log ? `Backup exported as ${name}, with ${log.name}.` : `Backup exported as ${name}.`;
+}
+
+/**
+ * Back up to the connected remote, or as a file when none is connected. A finished backup resets the reminder.
+ * @returns {Promise<string|null>} The message to show, or null when the user closed the share sheet.
+ */
+export async function backUp() {
+  const target = await actions.connectedRemote();
+
+  if (!target) return exportBackupFile();
+
+  await actions.backupToRemote();
+
+  return `Backed up to your ${remotes[target].label}.`;
 }

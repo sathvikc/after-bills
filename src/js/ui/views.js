@@ -3,10 +3,10 @@ import { createCleanupGroup, repeat } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
-import { bankAmount, exportBackupFile, icon, node, panel, previewRows, recordRows } from './components.js';
+import { backUp, bankAmount, icon, node, panel, previewRows, recordRows } from './components.js';
 
 const handlers = [
-  stringAttr('aria-label'), stringAttr('aria-current'), ariaAttr('pressed'),
+  stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'),
   classToggle('shortfall'), classToggle('done'), classToggle('toast-error'), classToggle('negative'), on('click', 'submit', 'change')
 ];
 
@@ -79,8 +79,9 @@ export function createHomeView(editor, notify) {
 
   const layout = node('div', { className: 'home-view' },
     node('div', { className: 'notice backup-notice', 'data-hidden': 'noBackupDue' },
-      node('div', {}, node('strong', { 'data-bind': 'backupTitle' }), node('p', { text: 'Your ledger lives only on this device.' })),
-      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'exportFromHome', text: 'Export' })),
+      node('div', {}, node('strong', { 'data-bind': 'backupTitle' }), node('p', { 'data-bind': 'backupNotice' })),
+      node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'exportFromHome', 'data-hidden': 'backupAttention', text: 'Back up' }),
+      node('a', { href: '#settings', className: 'button secondary small', 'data-hidden': 'noBackupAttention', text: 'Open Settings' })),
     node('div', { className: 'home-summary' }, balanceSummary()),
     setupCard(),
     panel('Activity', node('div', {},
@@ -99,7 +100,7 @@ export function createHomeView(editor, notify) {
     addIncome: () => editor.addIncome(),
     async exportFromHome() {
       try {
-        const message = await exportBackupFile();
+        const message = await backUp();
 
         if (message) notify(message);
       } catch (failure) {

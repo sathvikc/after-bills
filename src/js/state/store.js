@@ -1,12 +1,13 @@
 import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
-import { exportBackup, parseBackup, replaceLedger } from '../domain/backup.js';
+import { backupTime, exportBackup, parseBackup, replaceLedger, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
 import { changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
+import { remotes } from './remotes.js';
 
 export const data = state({ ledger: null });
 
@@ -35,7 +36,9 @@ export const ui = state({
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
   chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', launches: [], resumes: [], previousImport: null, previousInfo: '', noPrevious: true,
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
-  paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: ''
+  paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
+  backupTab: 'local', notLocalTab: false, notGistTab: true, gistUrl: '', gistToken: '', connectedRemote: '', notRemote: true, remoteHistoryUrl: '', noBackupAttention: true, backupAttention: false,
+  backupNotice: 'Your ledger lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
 });
 
 // Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the ledger and backups.
@@ -88,6 +91,174 @@ async function loadPrevious() {
   ui.previousImport = previous ? { entries: previous.ledger.entries.length, savedAt: previous.savedAt } : null;
 }
 
+/**
+ * The backup remotes saved on this device: each one's settings under its name in `remotes`, with `syncedRevision`
+ * (the ledger revision it holds) and `waiting` (it held a different backup when saved, so automatic syncs wait).
+ * @returns {Promise<Record<string, any>>}
+ */
+async function readRemotes() {
+  const saved = await database.readRemotes() ?? {};
+
+  return Object.fromEntries(Object.entries(saved).filter(([name]) => remotes[name]));
+}
+
+/** The first connected remote's name, or ''. */
+async function connectedRemote() {
+  return Object.keys(await readRemotes())[0] ?? '';
+}
+
+/** Change one saved remote's sync state, keeping everything else. */
+async function updateRemote(name, change) {
+  const saved = await readRemotes();
+
+  if (saved[name]) await database.writeRemotes({ ...saved, [name]: { ...saved[name], ...change } });
+}
+
+// The backup text last sent to or read from each remote in this session, so a burst of edits that ends where it
+// started sends nothing.
+const remoteCopy = new Map();
+let syncTimer;
+let syncing = Promise.resolve();
+
+/** What Settings says while a remote holds a different backup and automatic syncs wait for the user. */
+function waitingMessage(label, madeAt) {
+  const when = madeAt ? ` from ${new Date(madeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+
+  return `Your ${label} has a different backup${when}. Restore from ${label} to use it here, or Back up to ${label} to replace it. Automatic backups wait until you choose.`;
+}
+
+/** Stop automatic syncs to a remote until the user restores its backup or replaces it. */
+async function waitForChoice(name, text) {
+  const madeAt = backupTime(text ?? '')?.toISOString() ?? '';
+
+  await updateRemote(name, { waiting: true, waitingFor: madeAt });
+  ui.remoteError = waitingMessage(remotes[name].label, madeAt);
+}
+
+// Told when a remote's newer backup replaced this device's ledger; set by watchRemotes.
+let announce = () => {};
+
+/**
+ * Bring every connected remote and this device level. Automatic syncs never send an empty ledger, so a new device
+ * cannot overwrite a remote before its backup is restored, and wait while a remote waits for the user's choice.
+ * Before writing, and with `look` even with nothing to send, they read the remote. When another device wrote to it
+ * since this one last did: if this device has nothing unsent, the newer backup replaces the ledger here; if both
+ * changed, syncing waits for the user to restore it or replace it. A manual backup always writes.
+ * @param {{automatic?: boolean, look?: boolean}} [options]
+ */
+function syncRemote({ automatic = true, look = false } = {}) {
+  // A failed manual sync must not stop the queued ones.
+  syncing = syncing.catch(() => {}).then(async () => {
+    try {
+      const saved = await readRemotes();
+
+      requireValid(automatic || Object.keys(saved).length, 'Save a backup remote in Settings first.');
+
+      const ledger = await database.read();
+      const content = exportBackup(ledger);
+      const hasRecords = ledger.entries.length > 0 || ledger.schedules.length > 0;
+
+      for (const [name, settings] of Object.entries(saved)) {
+        const remote = remotes[name];
+        const credentials = remote.check(settings);
+        const unsent = ledger.revision !== settings.syncedRevision && hasRecords;
+
+        if (automatic && (settings.waiting || (!unsent && !look))) continue;
+
+        if (automatic && settings.version) {
+          const latest = await remote.pull(credentials);
+
+          if (latest.version !== settings.version) {
+            if (unsent || latest.text === null) await waitForChoice(name, latest.text);
+            else await takeRemote(name, latest);
+
+            continue;
+          }
+        }
+
+        if (automatic && !unsent) continue;
+
+        let version = settings.version;
+
+        if (!automatic || content !== remoteCopy.get(name)) {
+          version = await remote.push(credentials, exportBackup(ledger, new Date()));
+          remoteCopy.set(name, content);
+          ui.lastExportOn = ui.today;
+        }
+
+        await updateRemote(name, { syncedRevision: ledger.revision, waiting: false, version });
+        ui.remoteError = '';
+      }
+    } catch (failure) {
+      ui.remoteError = failure.message;
+
+      if (!automatic) throw failure;
+    }
+  });
+
+  return syncing;
+}
+
+/**
+ * Replace this device's ledger with a remote's backup and record that the two match. `keepPrevious` keeps the
+ * replaced ledger to restore, for a restore the user asked for; an automatic update replaces only a ledger the
+ * remote already holds, so it keeps nothing and leaves the Ledger filters alone.
+ */
+async function takeRemote(name, { text, version }, { keepPrevious = false } = {}) {
+  const result = await importText(text, { keepPrevious });
+  const ledger = await database.read();
+
+  // The remote now holds this ledger, so the sync the import schedules has nothing to send to it.
+  remoteCopy.set(name, exportBackup(ledger));
+  await updateRemote(name, { syncedRevision: ledger.revision, waiting: false, version });
+  ui.remoteError = '';
+
+  if (!keepPrevious && result.replaced) {
+    const madeAt = backupTime(text);
+    const when = madeAt ? ` from ${madeAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '';
+
+    announce(`Updated from your ${remotes[name].label}: this device now has the backup${when}.`);
+  }
+
+  return result;
+}
+
+/** Sync shortly after a change, so a burst of edits sends one backup. */
+function syncSoon() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => void syncRemote(), 2000);
+}
+
+window.addEventListener('online', () => {
+  if (ui.remoteError) syncSoon();
+});
+
+/**
+ * Replace this device's ledger with backup text, keeping the replaced one so it can be restored unless told not to.
+ * @param {string} text
+ * @param {{keepPrevious?: boolean}} [options]
+ */
+async function importText(text, { keepPrevious = true } = {}) {
+  const backup = parseBackup(text);
+  let replaced = false;
+
+  const ledger = await write(current => {
+    const next = replaceLedger(current, backup);
+
+    replaced = next !== current;
+
+    return next;
+  }, { keepPrevious });
+
+  if (keepPrevious) {
+    // Filters picked for the old ledger could hide everything in the new one.
+    Object.assign(ui, { tags: [], search: '', ledgerYear: '', ledgerMonth: '' });
+    await loadPrevious();
+  }
+
+  return { replaced, entries: ledger.entries.length, schedules: ledger.schedules.length, charts: ledger.charts.length };
+}
+
 let persistence;
 
 /** Ask once per session to keep the ledger out of best-effort storage that the browser may clear. */
@@ -104,6 +275,7 @@ async function write(operation, options) {
   ui.storageError = '';
   channel?.postMessage('saved');
   requestPersistence();
+  syncSoon();
 
   return snapshot;
 }
@@ -136,27 +308,10 @@ export const actions = {
   deleteChart: id => write(ledger => deleteChart(ledger, id)),
   renameTag: input => write(ledger => renameTag(ledger, input)),
   /**
-   * Replace this device's ledger with a backup file, keeping the replaced one so it can be restored.
+   * Replace this device's ledger with backup text, keeping the replaced one so it can be restored.
    * @returns {Promise<{replaced: boolean, entries: number, schedules: number, charts: number}>}
    */
-  importBackup: async file => {
-    const backup = parseBackup(await file.text());
-    let replaced = false;
-
-    const ledger = await write(current => {
-      const next = replaceLedger(current, backup);
-
-      replaced = next !== current;
-
-      return next;
-    }, { keepPrevious: true });
-
-    // Filters picked for the old ledger could hide everything in the new one.
-    Object.assign(ui, { tags: [], search: '', ledgerYear: '', ledgerMonth: '' });
-    await loadPrevious();
-
-    return { replaced, entries: ledger.entries.length, schedules: ledger.schedules.length, charts: ledger.charts.length };
-  },
+  importBackup: text => importText(text),
   /** Put back the ledger from before the last import; the ledger it replaces is kept in turn, so this can be undone too. */
   restorePrevious: async () => {
     const previous = await database.readPrevious();
@@ -166,7 +321,108 @@ export const actions = {
     await loadPrevious();
   },
   loadPrevious: () => loadPrevious(),
-  exportBackup: async () => exportBackup(await database.read())
+  exportBackup: async () => exportBackup(await database.read(), new Date()),
+  /** Show the saved remotes' settings in Settings. */
+  loadRemotes: async () => {
+    const saved = await readRemotes();
+    const name = Object.keys(saved)[0] ?? '';
+
+    Object.assign(ui, { gistUrl: saved.gist?.url ?? '', gistToken: saved.gist?.token ?? '', connectedRemote: name });
+    ui.remoteHistoryUrl = name ? remotes[name].historyUrl(saved[name]) : '';
+
+    if (saved[name]?.waiting) ui.remoteError = waitingMessage(remotes[name].label, saved[name].waitingFor);
+  },
+  /**
+   * Save a remote's settings, or disconnect it when every field is empty. The remote is read first, which checks the
+   * settings: an empty remote gets this ledger, and a different backup already there is left alone until the user
+   * restores it or replaces it.
+   * @param {string} name A key of `remotes`.
+   * @param {Record<string, string>} settings
+   * @returns {Promise<'saved'|'waiting'|'restored'|'removed'>}
+   */
+  saveRemote: async (name, settings) => {
+    const remote = remotes[name];
+    const { [name]: _replaced, ...others } = await readRemotes();
+
+    requireValid(remote, 'Choose where to back up.');
+    remoteCopy.delete(name);
+    ui.remoteError = '';
+
+    if (Object.values(settings).every(value => !String(value).trim())) {
+      await database.writeRemotes(others);
+      ui.connectedRemote = Object.keys(others)[0] ?? '';
+      ui.remoteHistoryUrl = '';
+
+      return 'removed';
+    }
+
+    const { text, version } = await remote.pull(remote.check(settings));
+    const ledger = await database.read();
+    const content = exportBackup(ledger);
+    const same = text !== null && sameBackup(text, content);
+
+    await database.writeRemotes({ ...others, [name]: { ...settings, waiting: false, version, syncedRevision: same ? ledger.revision : null } });
+    ui.connectedRemote = name;
+    ui.remoteHistoryUrl = remote.historyUrl(settings);
+
+    if (text !== null && !same && !ledger.entries.length && !ledger.schedules.length) {
+      // This device has nothing to lose, so it takes the backup at once.
+      await takeRemote(name, { text, version }, { keepPrevious: true });
+
+      return 'restored';
+    }
+
+    if (text !== null && !same) {
+      await waitForChoice(name, text);
+
+      return 'waiting';
+    }
+
+    if (same) remoteCopy.set(name, content);
+    else void syncRemote();
+
+    return 'saved';
+  },
+  /** The first connected remote's name, or '' when backups only save as files. */
+  connectedRemote: () => connectedRemote(),
+  /** Write the ledger to every connected remote now, even when it is empty, unchanged or a remote holds another backup. */
+  backupToRemote: () => syncRemote({ automatic: false }),
+  /**
+   * Sync the connected remotes now and whenever the app returns to the foreground (at most once a minute), so a
+   * change made on another device arrives when this one opens. `notify` hears about backups taken from a remote.
+   * @param {(message: string) => void} notify
+   */
+  watchRemotes: notify => {
+    let lookedAt = 0;
+    const look = () => {
+      if (Date.now() - lookedAt < 60_000) return;
+
+      lookedAt = Date.now();
+      void syncRemote({ look: true });
+    };
+
+    announce = notify;
+    look();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) look();
+    });
+  },
+  /**
+   * Replace this device's ledger with the backup in a connected remote, keeping the replaced one.
+   * @param {string} name
+   */
+  restoreFromRemote: async name => {
+    const saved = (await readRemotes())[name];
+    const remote = remotes[name];
+
+    requireValid(saved, 'Save a backup remote in Settings first.');
+
+    const latest = await remote.pull(remote.check(saved));
+
+    requireValid(latest.text !== null, `Your ${remote.label} has no backup yet. Nothing was imported.`);
+
+    return takeRemote(name, latest, { keepPrevious: true });
+  }
 };
 
 /**

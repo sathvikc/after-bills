@@ -59,6 +59,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .backup-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .backup-actions .button { white-space: normal; }
 .inline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.inline-actions.end { justify-content: flex-end; }
 .type-field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .segmented {
   display: grid;

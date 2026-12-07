@@ -4,6 +4,9 @@ const STORE = 'ledger';
 const KEY = 'current';
 // The ledger an import or restore replaced, kept on the device so the replacement can be undone.
 const PREVIOUS = 'before-import';
+// Each backup remote's settings, tokens included, and its sync state. They belong to this device, so they stay out
+// of the ledger and backups.
+const REMOTES = 'backup-remotes';
 const scope = new URL('../../../', import.meta.url).pathname;
 
 export const storageName = `after-bills:${scope}`;
@@ -79,19 +82,36 @@ function transact(database, operation, keepPrevious = false) {
   });
 }
 
-/** The ledger kept before the last import or restore, upgraded like the current one, or null. */
-function readPrevious(database) {
+function readKey(database, key) {
   return new Promise((resolve, reject) => {
-    const request = database.transaction(STORE, 'readonly').objectStore(STORE).get(PREVIOUS);
+    const request = database.transaction(STORE, 'readonly').objectStore(STORE).get(key);
 
-    request.onsuccess = () => resolve(request.result ? { ...request.result, ledger: upgradeLedger(request.result.ledger) } : null);
+    request.onsuccess = () => resolve(request.result ?? null);
     request.onerror = () => reject(request.error);
   });
 }
 
+function writeKey(database, key, value) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE, 'readwrite');
+
+    transaction.objectStore(STORE).put(value, key);
+    transaction.oncomplete = () => resolve(value);
+    transaction.onabort = () => reject(transaction.error ?? new Error('The storage transaction was interrupted.'));
+  });
+}
+
+/** The ledger kept before the last import or restore, upgraded like the current one, or null. */
+async function readPrevious(database) {
+  const previous = await readKey(database, PREVIOUS);
+
+  return previous ? { ...previous, ledger: upgradeLedger(previous.ledger) } : null;
+}
+
 /**
  * Open the ledger store lazily. `onChange` runs when another tab upgrades or closes the connection. `write` takes
- * `{keepPrevious: true}` to keep the ledger it replaces, which `readPrevious` returns.
+ * `{keepPrevious: true}` to keep the ledger it replaces, which `readPrevious` returns. The backup remotes' settings
+ * are stored beside the ledger under their own key.
  * @param {() => void} onChange
  */
 export function createDatabase(onChange) {
@@ -115,6 +135,8 @@ export function createDatabase(onChange) {
   return {
     read: async () => transact(await open()),
     write: async (operation, { keepPrevious = false } = {}) => transact(await open(), operation, keepPrevious),
-    readPrevious: async () => readPrevious(await open())
+    readPrevious: async () => readPrevious(await open()),
+    readRemotes: async () => readKey(await open(), REMOTES),
+    writeRemotes: async value => writeKey(await open(), REMOTES, value)
   };
 }

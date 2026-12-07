@@ -6,6 +6,7 @@ import { deriveLedger } from '../domain/ledger.js';
 import { formatMoney } from '../domain/money.js';
 import { ledgerTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
+import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
 import { dateLabel, filterSummary, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
@@ -349,11 +350,21 @@ function backupReminder() {
   if (!ledger) return;
 
   const days = lastExportOn ? daysBetween(lastExportOn, today) : 0;
+  const remote = remotes[ui.connectedRemote];
 
   batch(() => {
-    ui.noBackupDue = !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
-    ui.backupTitle = !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
-    ui.backupInfo = lastExportOn ? `Last export ${dateLabel(lastExportOn, today)}.` : 'Not exported yet on this device.';
+    // A paused or failed sync shows on Home at once, not after the two-week reminder.
+    ui.noBackupAttention = !remote || !ui.remoteError;
+    ui.backupAttention = !ui.noBackupAttention;
+    ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
+    ui.backupTitle = !ui.noBackupAttention ? `Your ${remote.label} backup needs attention` : !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
+    ui.backupInfo = lastExportOn ? `Last backup ${dateLabel(lastExportOn, today)}.` : 'Not backed up yet on this device.';
+    ui.notLocalTab = ui.backupTab !== 'local';
+    ui.notGistTab = ui.backupTab !== 'gist';
+    ui.notRemote = !remote;
+    ui.noRemoteError = !ui.remoteError;
+    ui.remoteStatus = remote ? `Connected. Backs up to your ${remote.label} after every change and when the app opens.` : '';
+    ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your ledger lives only on this device.';
     ui.noPrevious = !ui.previousImport;
     ui.previousInfo = ui.previousImport
       ? `Previous ledger, kept ${dateLabel(localToday(new Date(ui.previousImport.savedAt)), today)}: ${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`}.`

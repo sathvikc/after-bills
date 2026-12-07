@@ -331,3 +331,19 @@ test('a schedule deleted after some dates were paid does not count those payment
   assert.equal(b.entries.filter(item => item.amount === 80_000).length, 2);
   assert.deepEqual(exported(b), exported(a));
 });
+
+test('a backup made at a time says when, older readers ignore it, and the same ledger made later still matches', async () => {
+  const { backupTime, sameBackup } = await import('../src/js/domain/backup.js');
+  const ledger = withEntry(emptyLedger(), 'record', 200);
+  const morning = exportBackup(ledger, new Date('2026-12-06T09:00:00Z'));
+  const evening = exportBackup(ledger, new Date('2026-12-06T19:43:00Z'));
+
+  assert.equal(JSON.parse(evening).exportedAt, '2026-12-06T19:43:00.000Z');
+  assert.equal(backupTime(evening).toISOString(), '2026-12-06T19:43:00.000Z');
+  assert.equal(backupTime(exportBackup(ledger)), null);
+  assert.equal(backupTime('not json'), null);
+  assert.deepEqual(parseBackup(evening), parseBackup(exportBackup(ledger)));
+  assert.ok(sameBackup(morning, evening));
+  assert.ok(sameBackup(morning, exportBackup(ledger)));
+  assert.ok(!sameBackup(evening, exportBackup(withEntry(emptyLedger(), 'record', 300))));
+});

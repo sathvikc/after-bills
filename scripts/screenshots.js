@@ -46,7 +46,7 @@ try {
   await page.evaluate(`(async () => { const { data } = ${STORE}; while (!data.ledger) await new Promise(r => setTimeout(r, 50)); })()`);
   console.log(await page.evaluate(`(async () => {
     const { actions, ui } = ${STORE};
-    const counts = await actions.importBackup(new File([${JSON.stringify(demo)}], 'demo.json', { type: 'application/json' }));
+    const counts = await actions.importBackup(${JSON.stringify(demo)});
     ui.setupHidden = true;
     ui.lastExportOn = ui.today;
     return 'Imported ' + counts.entries + ' entries';
