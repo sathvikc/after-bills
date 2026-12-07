@@ -248,6 +248,7 @@
 .item-date.late { color: var(--danger); font-weight: 650; }
 /* Paused or ended schedules recede. */
 .schedule-row.stopped .entry-control { opacity: .62; }
+.schedule-row .item-detail + .item-detail { margin-top: .1rem; }
 .button.entry-control {
   width: 100%;
   min-height: 62px;
