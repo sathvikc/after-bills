@@ -83,7 +83,7 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
 });
 
 
-test('Upcoming lists overdue, then each month with every date due in it, and Recurring groups bills, income and stopped schedules with monthly totals', () => {
+test('Upcoming lists overdue, then each month with every date due in it, and Recurring lists active bills and income together with monthly totals, then stopped schedules', () => {
   const pending = (id, kind, amount, date, seriesId = null) => ({ id, kind, amount, date, seriesId, description: id, tags: [] });
   const view = { history: [], pending: [pending('late', 'expense', 500, '2026-12-01'), pending('emi', 'expense', 38900, '2026-12-10', 's-emi'), pending('pay', 'income', 412500, '2026-12-15', 's-pay'), pending('emi-2', 'expense', 38900, '2027-01-10', 's-emi')] };
   const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
@@ -101,8 +101,7 @@ test('Upcoming lists overdue, then each month with every date due in it, and Rec
 
   // Weekly 10.00 is 43.33 a month; every 2 weeks 4,125.00 is 8,937.50.
   assert.deepEqual(recurring.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => [row.record.id, row.next])]), [
-    ['Bills', 38900n + 4333n, 0n, [['s-emi', '2026-12-10'], ['s-gym', '']]],
-    ['Income', 0n, 893750n, [['s-pay', '2026-12-15']]],
+    ['Active', 38900n + 4333n, 893750n, [['s-emi', '2026-12-10'], ['s-pay', '2026-12-15'], ['s-gym', '']]],
     ['Paused or ended', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
   ]);
   assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
@@ -234,7 +233,7 @@ test('Recurring keeps a schedule running on the day it ends and moves it to Paus
   const ledger = { schedules: [schedule('ends-today', '2026-12-04'), schedule('ended-yesterday', '2026-12-03'), schedule('open', null)] };
   const groups = ledgerListing(ledger, { history: [], pending: [] }, { ...listOptions, filter: 'recurring' }).groups;
 
-  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:bills', ['ends-today', 'open']], ['h:stopped', ['ended-yesterday']]]);
+  assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:active', ['ends-today', 'open']], ['h:stopped', ['ended-yesterday']]]);
 });
 
 test('Recurring lists running schedules by next date, overdue first and those with none left last, and stopped ones by name', () => {
