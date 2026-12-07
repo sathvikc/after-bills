@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { deriveLedger, renameTag, saveEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, rankTags, descriptionSuggestions, descriptionTags, upgradeLedger } from '../src/js/domain/records.js';
+import { emptyLedger, entryDetails, ledgerTags, matchTagSpelling, normalizeTags, upgradeLedger } from '../src/js/domain/records.js';
+import { descriptionSuggestions, descriptionTags, rankTags } from '../src/js/domain/suggestions.js';
 import { changeSchedule, findEntry } from '../src/js/domain/recurrence.js';
 import { entryName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
 
@@ -309,4 +310,17 @@ test('description suggestions list what was typed before on this type, starting 
   assert.deepEqual(descriptionTags(ledger, 'Shel', 'expense'), []);
   assert.deepEqual(descriptionTags(ledger, 'Salary', 'expense'), []);
   assert.deepEqual(descriptionTags(ledger, '', 'expense'), []);
+});
+
+test('suggestions follow each saved ledger, and the same ledger gives the same answer from its kept index', () => {
+  let ledger = { ...add(emptyLedger(), 'a', ['Car', 'Fuel'], { description: 'Shell' }), revision: 1 };
+
+  assert.deepEqual(descriptionTags(ledger, 'Shell', 'expense'), ['Car', 'Fuel']);
+  assert.deepEqual(rankTags(ledger, { chosen: ['Car'], kind: 'expense' }), rankTags(ledger, { chosen: ['Car'], kind: 'expense' }));
+
+  ledger = { ...add(ledger, 'b', ['Fuel', 'Snacks'], { description: 'shell' }), revision: 2 };
+
+  assert.deepEqual(descriptionTags(ledger, 'SHELL', 'expense'), ['Fuel', 'Car', 'Snacks']);
+  assert.deepEqual(rankTags(ledger, { chosen: ['Fuel'], kind: 'expense' }), ['Fuel', 'Car', 'Snacks']);
+  assert.deepEqual(descriptionSuggestions(ledger, '', 'expense'), ['Shell']);
 });
