@@ -369,8 +369,8 @@ const per = { weekly: 'a week', biweekly: 'every 2 weeks', monthly: 'a month' };
 
 /**
  * Repeat options for recurring schedules, laid out as what each one costs rather than when it is due: the amount and
- * how often on the right, the next date under the name and the tags on a line of their own. It opens the schedule sheet, where it can also
- * be paused or resumed.
+ * how often on the right, the next date under the name and the tags on a line of their own. It opens the schedule
+ * sheet, where it can also be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function scheduleRows(editor) {
@@ -408,7 +408,7 @@ export function scheduleRows(editor) {
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
       date.textContent = per[schedule.frequency];
-      edit.setAttribute('aria-label', `${title}, ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
+      edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
     }
   };
 }
