@@ -5,7 +5,7 @@ import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { frequencies, ledgerTags, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
 import { actions, data } from '../state/store.js';
-import { bankAmount, closeOnBackdrop, dateLabel, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), on('click', 'keydown')
@@ -283,9 +283,6 @@ export function createEditor(notify) {
     try {
       const message = await submit(new FormData(form));
 
-      // A step that opened another step in the same sheet keeps the sheet open.
-      if (message === null) return;
-
       dialog.close();
       notify(message);
     } catch (failure) {
@@ -318,6 +315,8 @@ export function createEditor(notify) {
     const series = entry?.seriesId && entry.status === 'pending' ? runningSchedule(entry.seriesId, today) : null;
 
     if (entry?.seriesId) content.push(scheduleNote(entry));
+    // Right under the date, so the choice shows without scrolling: [amount, type, date, scope, description, tags].
+    if (series) content.splice(3, 0, scopeField(series));
     if (repeatable) content.splice(3, 0, endField(), firstField(!entry || recorded));
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
@@ -341,11 +340,10 @@ export function createEditor(notify) {
         return 'Recurring schedule added.';
       }
 
-      // Like a calendar series: a new amount, description or tags asks whether later dates change too.
-      if (series && seriesChanged(entry, input)) {
-        askScope(entry, series, { ...input, date: when });
+      if (series && values.get('scope') === 'later') {
+        await actions.changeFromOccurrence({ ...input, date: when, scheduleVersion: series.version });
 
-        return null;
+        return 'Changes saved for this and later dates.';
       }
 
       const ledger = await actions.saveEntry({ ...input, date: when });
@@ -393,34 +391,18 @@ export function createEditor(notify) {
     return node('p', { className: 'muted', text });
   }
 
-  /** Whether the amount, description or tags differ from the occurrence; a new date alone moves only that date. */
-  function seriesChanged(entry, input) {
-    const tags = list => (list ?? []).map(tag => tagKey(tag.trim().replace(/^#+/, ''))).filter(Boolean).join('\n');
+  /**
+   * Like a calendar series: this date only, or this date and every later one. A new date moves this date only;
+   * the amount, description and tags carry on in the schedule.
+   */
+  function scopeField(series) {
+    const choice = (value, label, checked = false) => node('label', { className: 'check-field' },
+      node('input', { type: 'radio', name: 'scope', value, checked }), node('span', { text: label }));
 
-    return input.amount !== entry.amount || input.description.trim() !== entry.description || tags(input.tags) !== tags(entry.tags);
-  }
-
-  /** The second step of saving a changed occurrence: this date only, or this date and every later one. */
-  function askScope(entry, series, input) {
-    const choice = (value, label, hint, checked = false) => node('label', { className: 'check-field' },
-      node('input', { type: 'radio', name: 'scope', value, checked }), node('span', { text: label }), node('small', { className: 'muted', text: hint }));
-
-    show('Save changes to a repeating date', [
-      node('fieldset', { className: 'scope-choice' },
-        node('legend', { className: 'visually-hidden', text: 'Apply changes to' }),
-        choice('one', 'This date only', `Only ${dateLabel(input.date, localToday())} changes.`, true),
-        choice('later', 'This and later dates', `Every ${entryName(series)} date from this one on uses the new details. Earlier dates stay as they are.`))
-    ], async values => {
-      if (values.get('scope') === 'later') {
-        await actions.changeFromOccurrence({ ...input, scheduleVersion: series.version });
-
-        return 'Changes saved for this and later dates.';
-      }
-
-      await actions.saveEntry(input);
-
-      return 'Changes saved.';
-    }, { mode: 'confirm', action: 'Save' });
+    return node('fieldset', { className: 'field scope-choice' },
+      node('legend', { text: 'Apply changes to' }),
+      choice('one', 'This date only', true),
+      choice('later', `This and later ${entryName(series)} dates`));
   }
 
   /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
