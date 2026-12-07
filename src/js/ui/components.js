@@ -369,7 +369,7 @@ const per = { weekly: 'a week', biweekly: 'every 2 weeks', monthly: 'a month' };
 
 /**
  * Repeat options for recurring schedules, laid out as what each one costs rather than when it is due: the amount and
- * how often on the right, the next date and the tags under the name. It opens the schedule sheet, where it can also
+ * how often on the right, the next date under the name and the tags on a line of their own. It opens the schedule sheet, where it can also
  * be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
@@ -379,27 +379,32 @@ export function scheduleRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = entryButton(() => editor.editSchedule(element.row.record));
+      const tags = node('span', { className: 'muted item-detail' });
 
+      parts.label.append(tags);
       element.className = 'record-row schedule-row';
       element.append(parts.edit);
-      element.parts = parts;
+      element.parts = { ...parts, tags };
     },
     update(row, element) {
       const schedule = row.record;
-      const { name, detail, tile, amount, date, edit } = element.parts;
+      const { name, detail, tags, tile, amount, date, edit } = element.parts;
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
       const title = entryName(schedule);
       const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
-      const text = [when, tagDetail(schedule)].filter(Boolean).join(' · ');
+      const tagText = tagDetail(schedule);
+      const text = [when, tagText].filter(Boolean).join(', ');
 
       element.row = row;
       element.classList.toggle('stopped', ended || schedule.paused);
       recordTile(tile, schedule);
       name.textContent = title;
-      detail.textContent = text;
-      detail.hidden = !text;
+      detail.textContent = when;
+      detail.hidden = !when;
+      tags.textContent = tagText;
+      tags.hidden = !tagText;
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
       date.textContent = per[schedule.frequency];
