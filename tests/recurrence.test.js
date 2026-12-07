@@ -494,3 +494,26 @@ test('a change from one date is refused for a paused schedule and for a date alr
   assert.throws(() => changeFromOccurrence(paid, { ...edit, expectedVersion: dec.version, scheduleVersion: paid.schedules[0].version }, today), /another tab|no longer unpaid/);
   assert.throws(() => changeSchedule(ledger, { ...gym, expectedVersion: ledger.schedules[0].version, from: '2026-12-06' }, today), /today at the earliest/);
 });
+
+test('a change from a date already edited on its own saves that date too, and keeps the type and a running schedule', () => {
+  const gym = { id: 'gym', kind: 'expense', amount: 5000, description: 'Gym', tags: [], anchor: '2026-12-01', frequency: 'monthly' };
+  const ledger = change(emptyLedger(), gym, '2026-11-20');
+  const today = '2026-12-07';
+  const jan = findEntry(ledger, 'r:gym:2027-01-01', today);
+  // January was changed on its own before, to 55.00.
+  const edited = { ...saveEntry(ledger, { id: jan.id, expectedVersion: jan.version, kind: 'expense', amount: 5500, description: 'Gym', tags: [], date: jan.date }, today), revision: ledger.revision + 1 };
+  const stored = edited.entries.find(entry => entry.id === jan.id);
+  const input = { id: jan.id, expectedVersion: stored.version, scheduleVersion: edited.schedules[0].version, kind: 'expense', amount: 6000, description: 'Gym', tags: [], date: jan.date };
+  const changed = { ...changeFromOccurrence(edited, input, today), revision: edited.revision + 1 };
+  const dates = deriveLedger(changed, today).pending.filter(entry => entry.seriesId === 'gym').slice(0, 3).map(entry => [entry.date, entry.amount]);
+
+  assert.deepEqual(dates, [['2026-12-01', 5000], ['2027-01-01', 6000], ['2027-02-01', 6000]]);
+  assert.throws(() => changeFromOccurrence(edited, { ...input, kind: 'income' }, today), /type of an existing entry/);
+
+  // Ended on Dec 1: that date is still unpaid, but the schedule no longer runs, so only this date can change.
+  const ended = change(ledger, { ...gym, endsOn: '2026-12-01' }, today);
+  const dec = findEntry(ended, 'r:gym:2026-12-01', today);
+
+  assert.equal(dec.status, 'pending');
+  assert.throws(() => changeFromOccurrence(ended, { ...input, id: dec.id, expectedVersion: dec.version, scheduleVersion: ended.schedules[0].version, date: dec.date }, today), /running schedule/);
+});
