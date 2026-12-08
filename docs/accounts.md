@@ -7,7 +7,7 @@ Status: draft for discussion. Nothing here is built yet.
 Answer these from one place, every month:
 
 1. **Free to spend**: what's left until payday after bills and card balances are covered. Home's number, and it stays first.
-2. **Spending**: what this month cost you. Purchases, bills, and each installment or EMI in the month it's due.
+2. **Spending**: what this month cost you. Purchases, bills, and each EMI payment in the month it's due.
 3. **Paying**: what left your spending accounts this month, to anyone but yourself: bills, purchases, card payments, EMIs.
 4. **Debt**: what you owe right now on every card, card EMI and loan.
 5. **Saved**: what you moved into savings and investment accounts this month.
