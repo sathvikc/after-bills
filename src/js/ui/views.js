@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { parseMoney } from '../domain/money.js';
 import { actions, data, ui } from '../state/store.js';
-import { backUp, bankAmount, icon, node, panel, pendingRows, recordRows } from './components.js';
+import { backUp, bankAmount, icon, node, panel, transactionRows } from './components.js';
 
 const handlers = [
   stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'), ariaAttr('expanded'),
@@ -148,8 +148,8 @@ export function createHomeView(editor, notify) {
     }
   });
 
-  group.add(repeat(recent, ui, 'recentRows', recordRows(editor)));
-  group.add(repeat(bills, ui, 'billRows', pendingRows(editor)));
+  group.add(repeat(recent, ui, 'recentRows', transactionRows(editor)));
+  group.add(repeat(bills, ui, 'billRows', transactionRows(editor)));
   group.add(bindView(layout));
 
   return { layout, dispose: () => group.dispose() };

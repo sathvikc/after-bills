@@ -1,4 +1,4 @@
-import { periodStart, stepPeriod } from '../domain/dates.js';
+import { daysBetween, periodStart, stepPeriod } from '../domain/dates.js';
 import { tagKey } from '../domain/records.js';
 
 /**
@@ -16,26 +16,28 @@ export function searchRecords(records, query) {
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
 }
 
-/** Group recorded transactions, already sorted newest first, by the month they were settled. */
-export function groupByMonth(transactions) {
-  const groups = [];
+/**
+ * Split records, already in list order, into runs that share a key (a month, a day), each with exact spent and
+ * received totals.
+ * @template {{kind: string, amount: number|bigint}} T
+ * @param {T[]} records
+ * @param {(record: T) => string} keyOf
+ * @returns {{key: string, spent: bigint, received: bigint, records: T[]}[]}
+ */
+export function groupRuns(records, keyOf) {
+  const runs = [];
 
-  for (const transaction of transactions) {
-    const month = transaction.settledOn.slice(0, 7);
-    let group = groups.at(-1);
+  for (const record of records) {
+    const key = keyOf(record);
+    let run = runs.at(-1);
 
-    if (group?.month !== month) {
-      group = { month, spent: 0n, received: 0n, transactions: [] };
-      groups.push(group);
-    }
+    if (run?.key !== key) runs.push(run = { key, spent: 0n, received: 0n, records: [] });
 
-    group.transactions.push(transaction);
-
-    if (transaction.kind === 'income') group.received += BigInt(transaction.amount);
-    else group.spent += BigInt(transaction.amount);
+    run.records.push(record);
+    run[record.kind === 'income' ? 'received' : 'spent'] += BigInt(record.amount);
   }
 
-  return groups;
+  return runs;
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -59,6 +61,31 @@ export function dateLabel(date, today) {
  */
 export function fullDateLabel(date) {
   return longDate.format(new Date(date));
+}
+
+const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * A day header: "Today · Mon, Dec 8", "Tomorrow · Tue, Dec 9" or "Fri, Dec 5". The month header above it
+ * carries the year.
+ * @param {string} date
+ * @param {string} today
+ * @returns {string}
+ */
+export function dayLabel(date, today) {
+  const named = ({ 0: 'Today', 1: 'Tomorrow', [-1]: 'Yesterday' })[daysBetween(today, date)];
+  const day = dayFormat.format(new Date(date));
+
+  return named ? `${named} · ${day}` : day;
+}
+
+/**
+ * "1 day late", "3 days late".
+ * @param {number} days
+ * @returns {string}
+ */
+export function lateLabel(days) {
+  return `${days} ${days === 1 ? 'day' : 'days'} late`;
 }
 
 const momentFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
@@ -186,18 +213,42 @@ export function nextPerSchedule(pending, today) {
 const rows = new WeakMap();
 
 /**
- * One stable row object per record, list and day, so a keyed list skips rows that did not change
- * and still redraws date labels and late days when the day turns.
+ * One stable row object per record and list, so a keyed list skips rows that did not change and still redraws
+ * labels when the day turns. `type` is record, pending or schedule. `date` is shown in the row only where no day
+ * header above it says it (the Home cards); `next` is a schedule's next unpaid date and `balance` the cash right
+ * after a recorded transaction.
+ * @param {'record'|'pending'|'schedule'} type
+ * @param {any} record
+ * @param {string} today
+ * @param {{date?: string, next?: string, balance?: bigint|null}} [details]
  */
-function row(prefix, record, today, next = '', balance = null) {
-  let byPrefix = rows.get(record);
-  const kept = byPrefix?.[prefix];
+export function listRow(type, record, today, { date = '', next = '', balance = null } = {}) {
+  const slot = `${type}${date ? ':dated' : ''}`;
+  let bySlot = rows.get(record);
+  const kept = bySlot?.[slot];
 
-  if (!byPrefix) rows.set(record, byPrefix = {});
-  if (kept?.today !== today || kept.next !== next || kept.balance !== balance) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today, next, balance };
+  if (!bySlot) rows.set(record, bySlot = {});
+  if (kept?.today !== today || kept.date !== date || kept.next !== next || kept.balance !== balance) {
+    bySlot[slot] = { key: `${type}:${record.id}`, type, record, today, date, next, balance };
+  }
 
-  return byPrefix[prefix];
+  return bySlot[slot];
 }
+
+/**
+ * Sections of days of rows, the one shape Activity and Upcoming share so both draw a month header and a day
+ * header the same way. Records must already be in list order.
+ */
+function sectionsByDay(records, { prefix, dateOf, sectionOf, sectionTitle, dayTitle, rowOf }) {
+  return groupRuns(records, record => sectionOf(dateOf(record))).map(section => ({
+    key: `${prefix}:${section.key}`, title: sectionTitle(section.key), spent: section.spent, received: section.received,
+    days: groupRuns(section.records, dateOf).map(day => ({
+      key: `${prefix}:${section.key}:${day.key}`, title: dayTitle(day.key), spent: day.spent, received: day.received, rows: day.records.map(rowOf)
+    }))
+  }));
+}
+
+const monthTitle = month => monthLabel.format(new Date(`${month}-01`));
 
 const perYear = { weekly: 52n, biweekly: 26n, monthly: 12n };
 
@@ -241,9 +292,10 @@ const emptyStates = {
 };
 
 /**
- * The book list as keyed groups of keyed rows, the result count and the empty state to show.
- * Activity groups by month, Upcoming by Overdue and then each month with every date due in it, Recurring by
- * active bills and income together in the order they are next due, then stopped schedules by name.
+ * The book list as keyed sections of keyed days of keyed rows, the result count and the empty state to show.
+ * Activity and Upcoming group by month, then day (Upcoming puts Overdue first and lists every date due); Recurring
+ * groups active bills and income together in the order they are next due, then stopped schedules by name, each in
+ * one untitled day.
  * @param {import('../domain/records.js').Book} book
  * @param {{pending: any[], history: any[], balances?: Map<string, bigint>}} view
  * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
@@ -257,22 +309,18 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
     const until = upcomingUntil(today);
     const inPeriod = view.pending.filter(transaction => period ? transaction.date.startsWith(period) : transaction.date < until);
     const items = searchRecords(withTags(inPeriod, tags), search);
-    const group = (key, title, transactions) => ({ key, type: 'pending', title, ...totals(transactions), rows: transactions.map(transaction => row('u', transaction, today)) });
-    const months = new Map();
-
-    for (const transaction of items) {
-      if (transaction.date < today) continue;
-
-      const month = transaction.date.slice(0, 7);
-
-      if (!months.has(month)) months.set(month, []);
-
-      months.get(month).push(transaction);
-    }
+    const dated = (records, options) => sectionsByDay(records, {
+      prefix: 'u', dateOf: transaction => transaction.date, rowOf: transaction => listRow('pending', transaction, today), ...options
+    });
 
     groups = [
-      group('u:overdue', 'Overdue', items.filter(transaction => transaction.date < today)),
-      ...[...months].map(([month, transactions]) => group(`u:${month}`, monthLabel.format(new Date(`${month}-01`)), transactions))
+      ...dated(items.filter(transaction => transaction.date < today), {
+        sectionOf: () => 'overdue', sectionTitle: () => 'Overdue',
+        dayTitle: date => `${dayLabel(date, today)} · ${lateLabel(daysBetween(date, today))}`
+      }),
+      ...dated(items.filter(transaction => transaction.date >= today), {
+        sectionOf: date => date.slice(0, 7), sectionTitle: monthTitle, dayTitle: date => dayLabel(date, today)
+      })
     ];
   } else if (filter === 'recurring') {
     const schedules = [...searchRecords(withTags(book.schedules, tags), search)].sort((a, b) => transactionName(a).localeCompare(transactionName(b)));
@@ -287,8 +335,8 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
     const byNext = (a, b) => (next.get(a.id) ?? '9999-12-31').localeCompare(next.get(b.id) ?? '9999-12-31');
     const running = schedules.filter(schedule => !schedule.paused && !(schedule.endsOn && schedule.endsOn < today)).sort(byNext);
     const group = (key, title, items, perMonth) => ({
-      key, type: 'schedule', title, perMonth, ...(perMonth ? totals(items, monthlyCost) : {}),
-      rows: items.map(schedule => row('s', schedule, today, next.get(schedule.id) ?? ''))
+      key, title, perMonth, ...(perMonth ? totals(items, monthlyCost) : {}),
+      days: [{ key: `${key}:all`, title: '', rows: items.map(schedule => listRow('schedule', schedule, today, { next: next.get(schedule.id) ?? '' })) }]
     });
 
     groups = [
@@ -299,16 +347,15 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
     ];
   } else {
     const history = view.history.filter(transaction => transaction.settledOn.startsWith(period) && (kind === 'all' || transaction.kind === kind));
-    const transactions = searchRecords(withTags(history, tags), search);
 
-    groups = groupByMonth(transactions).map(({ month, spent, received, transactions: items }) => ({
-      key: `m:${month}`, type: 'record', title: monthLabel.format(new Date(`${month}-01`)), month, spent, received,
-      rows: items.map(transaction => row('a', transaction, today, '', view.balances?.get(transaction.id) ?? null))
-    }));
+    groups = sectionsByDay(searchRecords(withTags(history, tags), search), {
+      prefix: 'a', dateOf: transaction => transaction.settledOn, sectionOf: date => date.slice(0, 7), sectionTitle: monthTitle,
+      dayTitle: date => dayLabel(date, today), rowOf: transaction => listRow('record', transaction, today, { balance: view.balances?.get(transaction.id) ?? null })
+    });
   }
 
-  groups = groups.filter(group => group.rows.length);
-  const count = groups.reduce((total, group) => total + group.rows.length, 0);
+  groups = groups.filter(group => group.days.some(day => day.rows.length));
+  const count = groups.reduce((total, group) => total + group.days.reduce((sum, day) => sum + day.rows.length, 0), 0);
   const filtered = Boolean(search.trim() || tags.length || (period && filter !== 'recurring'));
 
   const empty = count ? null : filtered

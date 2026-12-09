@@ -8,7 +8,7 @@ import { bookTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel, momentLabel, transactionListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, fullDateLabel, listRow, momentLabel, tagFilterOptions, transactionListing, nextPerSchedule, recordYears, tagsLabel, upcomingHint, UNTAGGED } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
@@ -51,8 +51,10 @@ function home() {
   const cashDone = book.settings.openingBalance !== 0;
   const billsDone = book.schedules.some(item => item.kind === 'expense') || view.pending.some(transaction => transaction.kind === 'expense');
   const incomeDone = book.schedules.some(item => item.kind === 'income') || book.transactions.some(transaction => transaction.kind === 'income');
-  const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record, balance: view.balances.get(record.id) }));
-  const upcoming = nextPerSchedule(view.pending, today).filter(transaction => transaction.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
+  // The Home cards have no day headers, so their rows show the date.
+  const recent = view.history.slice(0, 3).map(record => listRow('record', record, today, { date: record.settledOn, balance: view.balances.get(record.id) }));
+  const upcoming = nextPerSchedule(view.pending, today).filter(transaction => transaction.kind === 'expense').slice(0, 3)
+    .map(record => listRow('pending', record, today, { date: record.date }));
 
   batch(() => {
     ui.available = formatMoney(view.available, currency);

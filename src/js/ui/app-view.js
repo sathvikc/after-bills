@@ -142,7 +142,7 @@ export function mountApp() {
     current?.dispose?.();
 
     current = page === 'settings' ? module.settingsView(notify) : page === 'charts' ? module.createChartsView(notify)
-      : page === 'transactions' ? module.createTransactionsView(editor, selectFilter, notify) : createHomeView(editor, notify);
+      : page === 'transactions' ? module.createTransactionsView(editor, selectFilter) : createHomeView(editor, notify);
 
     current.page = page;
     view.replaceChildren(current.layout);

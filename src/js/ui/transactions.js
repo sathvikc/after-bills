@@ -1,8 +1,7 @@
 import { state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
-import { formatMoney } from '../domain/money.js';
-import { data, ui } from '../state/store.js';
-import { closeOnBackdrop, emptyState, icon, node, pendingRows, recordRows, scheduleRows, segmentedChoice } from './components.js';
+import { ui } from '../state/store.js';
+import { closeOnBackdrop, emptyState, icon, listHeading, node, segmentedChoice, transactionRows } from './components.js';
 import { bindView } from './views.js';
 
 const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
@@ -43,63 +42,45 @@ function filterSheet() {
   };
 }
 
-function groupList(editor, notify) {
-  const rows = { record: () => recordRows(editor), pending: () => pendingRows(editor), schedule: () => scheduleRows(editor) };
-
+/**
+ * Repeat options for one level of the list: a section with a heading over a keyed list of its children. Months
+ * hold days and days hold rows, so both levels share this and differ only in their tags and child options.
+ */
+function headedList({ element, heading, className, list, children, childOptions }) {
   return {
     key: group => group.key,
-    element: 'section',
-    create(group, element) {
-      const title = node('span');
-      const spent = node('span', { className: 'month-spent' });
-      const received = node('span', { className: 'month-received' });
-      const totals = node('span', { className: 'month-totals' }, spent, received);
-      const list = node('ul', { className: 'item-list' });
+    element,
+    create(group, section) {
+      const head = listHeading(heading, `list-heading ${className}-heading`);
+      const items = node(list, { className: list === 'ul' ? 'item-list' : `${className}-days` });
 
-      element.heading = node('h2', { className: 'month-heading' }, title, totals);
-      element.className = 'transactions-group';
-      element.append(element.heading, list);
-      element.parts = { title, spent, received };
-      element.rows = createRows(list, rows[group.type]());
+      section.className = className;
+      section.append(head.element, items);
+      section.head = head;
+      section.keyed = keyedList(items, childOptions());
     },
-    update(group, element) {
-      const { currency } = data.book.settings;
-
-      element.heading.hidden = !group.title;
-      element.parts.title.textContent = group.title;
-
-      const { spent, received } = element.parts;
-
-      // Signed figures read as "-$1,817.40" and "+$8,250.00"; the hidden words say which is which.
-      spent.hidden = !group.spent;
-      received.hidden = !group.received;
-      // Recurring totals are a month's worth: "-$2,280.00/mo".
-      const per = group.perMonth ? '/mo' : '';
-
-      spent.replaceChildren(`-${formatMoney(group.spent ?? 0n, currency)}${per}`, node('span', { className: 'visually-hidden', text: group.perMonth ? ' a month in bills' : ' spent' }));
-      received.replaceChildren(`+${formatMoney(group.received ?? 0n, currency)}${per}`, node('span', { className: 'visually-hidden', text: group.perMonth ? ' a month in income' : ' received' }));
-
-      element.rows.rows = group.rows;
+    update(group, section) {
+      section.head.fill(group);
+      section.keyed.items = group[children];
     }
   };
 }
 
-/** Each group keeps its own keyed row list, fed by the group's own small store. */
-function createRows(list, options) {
-  const rows = state({ rows: [] });
+/** A keyed list fed by its own small store, so each section updates only its own children. */
+function keyedList(container, options) {
+  const store = state({ items: [] });
 
-  repeat(list, rows, 'rows', options);
+  repeat(container, store, 'items', options);
 
-  return rows;
+  return store;
 }
 
 /**
  * Transactions: search, a filter sheet for the view (Activity, Upcoming, Recurring), type and tag, and the grouped results.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
- * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
-export function createTransactionsView(editor, selectFilter, notify) {
+export function createTransactionsView(editor, selectFilter) {
   const group = createCleanupGroup();
   const results = node('div', { id: 'transactions-results' });
   const empty = node('div');
@@ -196,7 +177,10 @@ export function createTransactionsView(editor, selectFilter, notify) {
   // Options added after binding can leave the select showing another value; put the chosen year back.
   group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.draftYear; })));
 
-  group.add(repeat(results, ui, 'groups', groupList(editor, notify)));
+  // Month (or Bills, Overdue) sections of day sections of rows; both headings stick while their section scrolls.
+  const days = () => headedList({ element: 'section', heading: 'h3', className: 'day-group', list: 'ul', children: 'rows', childOptions: () => transactionRows(editor) });
+
+  group.add(repeat(results, ui, 'groups', headedList({ element: 'section', heading: 'h2', className: 'transactions-group', list: 'div', children: 'days', childOptions: days })));
 
   group.add(repeat(empty, ui, 'emptyStates', {
     key: state => state.key,
