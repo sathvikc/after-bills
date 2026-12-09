@@ -7,7 +7,7 @@ import { backUp, bankAmount, icon, node, panel, pendingRows, recordRows } from '
 
 const handlers = [
   stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'), ariaAttr('expanded'),
-  classToggle('shortfall'), classToggle('done'), classToggle('toast-error'), classToggle('negative'), on('click', 'submit', 'change')
+  classToggle('shortfall'), classToggle('done'), classToggle('toast-error'), classToggle('negative'), on('click', 'submit', 'change', 'toggle')
 ];
 
 /**
@@ -24,10 +24,10 @@ export function bindView(root) {
  * moves. Tapping it, tapping elsewhere or Escape closes it. `name` picks the `ui` keys for its text and state.
  */
 function infoTip(label, name) {
-  const tip = node('p', { id: `info-${name}`, className: 'info-tip', popover: 'auto', role: 'tooltip', 'data-bind': `info${name}Text` });
-
   // The popover is the source of truth: Escape or a tap outside can close it, so the button follows its toggle event.
-  tip.addEventListener('toggle', event => { ui[`info${name}`] = event.newState === 'open'; });
+  const tip = node('p', {
+    id: `info-${name}`, className: 'info-tip', popover: 'auto', role: 'tooltip', 'data-bind': `info${name}Text`, 'data-ontoggle': `toggleInfo${name}`
+  });
 
   return [node('button', {
     type: 'button', className: 'info-toggle', 'aria-label': `What ${label} means`, popovertarget: `info-${name}`, 'data-aria-expanded': `info${name}`
@@ -111,8 +111,13 @@ export function createHomeView(editor, notify) {
       className: 'preview-panel'
     }));
 
+  const followTip = name => event => { ui[`info${name}`] = event.newState === 'open'; };
+
   Object.assign(ui, {
     addIncome: () => editor.addIncome(),
+    toggleInfoAvailable: followTip('Available'),
+    toggleInfoCash: followTip('Cash'),
+    toggleInfoReserved: followTip('Reserved'),
     async exportFromHome() {
       try {
         const message = await backUp();

@@ -403,7 +403,7 @@ test('renaming a tag to exactly the longest allowed name works, and one more cha
   assert.throws(() => renameTag(tagged, { from: 'car', to: `${name}x` }), /at most 24/);
 });
 
-test('renaming into a tag an transaction already has leaves it once, and a full ten-tag transaction stays whole', () => {
+test('renaming into a tag a transaction already has leaves it once, and a full ten-tag transaction stays whole', () => {
   const tags = Array.from({ length: 10 }, (_, index) => `t${index}`);
   let book = saveTransaction(emptyBook(), { ...details, id: 'full', expectedVersion: null, date: today, tags }, today);
 

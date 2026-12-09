@@ -224,7 +224,7 @@ test('an old category already spelled differently as a tag becomes that one tag,
   assert.throws(() => transactionDetails({ ...base, tags: ten.concat('t10') }), /at most 10 tags/);
 });
 
-test('fields this app does not know are not kept on an transaction or a schedule', () => {
+test('fields this app does not know are not kept on a transaction or a schedule', () => {
   const details = transactionDetails({ kind: 'expense', amount: 100, description: ' Lunch ', tags: ['Food'], secret: 'x', id: 'nope' });
 
   assert.deepEqual(details, { kind: 'expense', amount: 100, description: 'Lunch', tags: ['Food'] });

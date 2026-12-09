@@ -103,7 +103,7 @@ export const tagKey = tag => tag.toLocaleLowerCase();
  * Trim each tag, drop a leading "#", collapse inner spaces and keep the first spelling of each tag.
  * Records stored before tags existed have none.
  * @param {unknown} value
- * @param {{truncate?: boolean, limit?: number}} [options] Charts pass a larger limit than an transaction's.
+ * @param {{truncate?: boolean, limit?: number}} [options] Charts pass a larger limit than a transaction's.
  * @returns {string[]}
  */
 export function normalizeTags(value = [], { truncate = false, limit = MAX_TAGS } = {}) {

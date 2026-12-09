@@ -34,7 +34,7 @@ const shipped = ['index.html', 'manifest.webmanifest', 'sw.js', ...assetFiles.fl
 
 const shell = new Set(APP_SHELL);
 
-assert.equal(shell.size, APP_SHELL.length, 'Remove duplicate cache transactions.');
+assert.equal(shell.size, APP_SHELL.length, 'Remove duplicate cache entries.');
 assert(shell.has('./'), 'Precache the scope root.');
 for (const file of shipped) assert(shell.has(`./${file}`), `Missing offline asset: ${file}`);
 

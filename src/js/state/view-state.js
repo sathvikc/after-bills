@@ -82,7 +82,7 @@ export function transactionName(transaction) {
 }
 
 /**
- * Tags as "#Groceries · #Amazon". An transaction with no description is named after its first tag, so that one is left out.
+ * Tags as "#Groceries · #Amazon". A transaction with no description is named after its first tag, so that one is left out.
  * @param {{description: string, kind: string, tags?: string[]}} record
  * @returns {string}
  */
@@ -236,7 +236,7 @@ const emptyStates = {
   income: ['activity', 'No activity yet', 'No income has been recorded.'],
   expense: ['activity', 'No activity yet', 'No expenses have been recorded.'],
   upcoming: ['upcoming', 'Nothing upcoming', 'Transactions with future dates appear here.'],
-  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add an transaction.']
+  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add a transaction.']
 };
 
 /**
