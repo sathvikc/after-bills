@@ -4,7 +4,7 @@ import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
 import { changeFromOccurrence, deriveLedger, repeatEntry, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry, nextPayday, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry, occurrenceDates, scheduledEntries } from '../src/js/domain/recurrence.js';
 
 const details = { id: 'rent', kind: 'expense', amount: 100, description: 'Rent', category: 'Housing', anchor: '2024-01-31', frequency: 'monthly' };
 
@@ -384,39 +384,6 @@ test('a paid bill cannot be skipped, and a one-time bill cannot be skipped at al
   assert.throws(() => skipEntry(once, { id: 'once', expectedVersion: once.entries.find(entry => entry.id === 'once').version }), /Only an unpaid/);
 });
 
-test('income added one payment at a time never sets a payday', () => {
-  const ledger = saveEntry(emptyLedger(), { id: 'gift', expectedVersion: null, kind: 'income', amount: 5000, date: '2026-02-01', description: 'Gift', tags: [] }, '2026-01-10');
-
-  assert.equal(nextPayday(ledger, '2026-01-10'), null);
-});
-
-test('payday is the next date after today, so a payday today points to the following one', () => {
-  const ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'biweekly' }, '2026-01-01');
-
-  assert.equal(nextPayday(ledger, '2026-01-14'), '2026-01-15');
-  assert.equal(nextPayday(ledger, '2026-01-15'), '2026-01-29');
-  assert.equal(nextPayday(ledger, '2026-01-29'), '2026-02-12');
-});
-
-test('with a paycheck and a side income, payday is whichever comes first and moves as each is passed', () => {
-  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
-
-  ledger = change(ledger, { ...details, id: 'side', kind: 'income', anchor: '2026-01-05', frequency: 'weekly' }, '2026-01-01');
-
-  assert.equal(nextPayday(ledger, '2026-01-01'), '2026-01-05');
-  assert.equal(nextPayday(ledger, '2026-01-12'), '2026-01-15');
-  assert.equal(nextPayday(ledger, '2026-01-15'), '2026-01-19');
-});
-
-test('a payday whose income was skipped does not end the reservation window', () => {
-  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
-  const payday = findEntry(ledger, 'r:pay:2026-01-15');
-
-  ledger = { ...skipEntry(ledger, { id: payday.id, expectedVersion: payday.version }), revision: 1 };
-
-  assert.equal(nextPayday(ledger, '2026-01-10'), '2026-02-15');
-});
-
 test('deleting a schedule on a day after payments keeps those payments in history and stops new dates', () => {
   let ledger = change(emptyLedger(), { ...details, id: 'gym', amount: 2500, anchor: '2026-01-15' }, '2026-01-01');
   const jan = findEntry(ledger, 'r:gym:2026-01-15');
@@ -428,24 +395,6 @@ test('deleting a schedule on a day after payments keeps those payments in histor
   assert.deepEqual(view.history.map(entry => [entry.id, entry.seriesId, entry.amount]), [['gym-2026-01-15', null, 2500]]);
   assert.deepEqual(view.pending, []);
   assert.equal(view.cash, -2500n);
-});
-
-test('pay already received early, or moved, sets the window by when pay is still expected', () => {
-  let ledger = change(emptyLedger(), { ...details, id: 'pay', kind: 'income', anchor: '2026-01-15', frequency: 'monthly' }, '2026-01-01');
-  const january = findEntry(ledger, 'r:pay:2026-01-15');
-  const received = { ...settleEntry(ledger, { id: january.id, expectedVersion: january.version, amount: january.amount, date: '2026-01-09' }, '2026-01-09'), revision: 1 };
-
-  // January's pay arrived on the 9th, so February's is the next one to wait for.
-  assert.equal(nextPayday(received, '2026-01-10'), '2026-02-15');
-
-  const moved = { ...saveEntry(ledger, { ...january, expectedVersion: january.version, date: '2026-01-13' }, '2026-01-10'), revision: 1 };
-
-  assert.equal(nextPayday(moved, '2026-01-10'), '2026-01-13');
-
-  // Moved earlier than tomorrow, it is overdue pay, not the next payday.
-  const late = { ...saveEntry(ledger, { ...january, expectedVersion: january.version, date: '2026-01-08' }, '2026-01-07'), revision: 1 };
-
-  assert.equal(nextPayday(late, '2026-01-10'), '2026-02-15');
 });
 
 test('a change from one upcoming date applies to it and every later date, and leaves earlier dates alone', () => {

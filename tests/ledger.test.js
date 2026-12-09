@@ -14,7 +14,7 @@ function add(ledger, id, amount, date, kind = 'expense') {
   return saveEntry(ledger, { ...details, id, amount, date, kind, expectedVersion: null }, today);
 }
 
-test('cash carries income, holds bills to the end of the month whatever the payday, and exposes a shortfall', () => {
+test('cash carries income, holds bills to the end of the month, and exposes a shortfall', () => {
   let ledger = emptyLedger();
 
   ledger.settings = { ...ledger.settings, openingBalance: 500 };
@@ -34,10 +34,10 @@ test('cash carries income, holds bills to the end of the month whatever the payd
   assert.equal(later.reserved, 2000n);
   assert.equal(later.available, -1200n);
   assert.deepEqual(later.pending.filter(entry => !entry.seriesId).map(entry => entry.id), ['overdue-tomorrow', 'on-payday', 'later']);
-  assert.equal(deriveLedger(ledger, '2026-01-16').through, '2026-02-15');
+  assert.equal(deriveLedger(ledger, '2026-01-16').through, '2026-01-31');
 });
 
-test('without a payday, bills are held through the last day of this month', () => {
+test('bills are held through the last day of this month', () => {
   let ledger = emptyLedger();
 
   ledger = add(ledger, 'included', 21, '2026-01-31');
@@ -260,7 +260,7 @@ test('saving settings that match what the form opened with changes nothing, even
 
 const pay = { id: 'pay', kind: 'income', amount: 200000, description: 'Pay', tags: [], anchor: '2026-01-02', frequency: 'biweekly', paycheck: true, expectedVersion: null };
 
-test('paydays inside the month change nothing, and one after month end extends the hold to it', () => {
+test('paydays change nothing: bills are held to the end of the month', () => {
   let ledger = changeSchedule({ ...emptyLedger(), settings: { ...emptyLedger().settings, openingBalance: 100000 } }, pay, '2026-01-01');
 
   ledger = add(ledger, 'rent', 80000, '2026-01-16');
@@ -273,8 +273,7 @@ test('paydays inside the month change nothing, and one after month end extends t
   assert.equal(onPayday.available, 12000n);
   assert.deepEqual([deriveLedger(ledger, '2026-01-15').through, deriveLedger(ledger, '2026-01-15').reserved], ['2026-01-31', 88000n]);
   assert.equal(deriveLedger(ledger, '2026-01-17').reserved, 88000n);
-  // On the 31st the next payday is Feb 13, after month end, so bills are held through it.
-  assert.equal(deriveLedger(ledger, '2026-01-31').through, '2026-02-13');
+  assert.equal(deriveLedger(ledger, '2026-01-31').through, '2026-01-31');
 
   const rent = findEntry(ledger, 'rent');
   const settled = settleEntry(ledger, { id: 'rent', expectedVersion: rent.version, amount: 80000, date: '2026-01-16' }, '2026-01-16');

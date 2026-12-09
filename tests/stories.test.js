@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
-import { laterDate, periodEnd } from '../src/js/domain/dates.js';
+import { periodEnd } from '../src/js/domain/dates.js';
 import { changeSettings, deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
 import { emptyLedger } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry, nextPayday } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
 
 /** What the store does after each write: one more revision, so record versions keep moving. */
 const commit = (ledger, next) => ({ ...next, revision: ledger.revision + 1 });
@@ -27,9 +27,9 @@ const addEntry = (ledger, input, today) => commit(ledger, saveEntry(ledger, {
 }, today));
 
 const view = (ledger, today) => {
-  const { cash, reserved, available, through, hasPayday, pending } = deriveLedger(ledger, today);
+  const { cash, reserved, available, through, pending } = deriveLedger(ledger, today);
 
-  return { cash, reserved, available, through, hasPayday, next: pending[0]?.date };
+  return { cash, reserved, available, through, next: pending[0]?.date };
 };
 
 /** Check the numbers that must hold on every day from the pending list itself, whatever the story says. */
@@ -39,7 +39,7 @@ function assertConsistent(ledger, today) {
 
   assert.equal(state.reserved, due, `reserved on ${today}`);
   assert.equal(state.available, state.cash - state.reserved, `available on ${today}`);
-  assert.equal(state.through, laterDate(periodEnd('month', today), nextPayday(ledger, today) ?? today), `hold ends at month end or a later payday on ${today}`);
+  assert.equal(state.through, periodEnd('month', today), `bills are held to month end on ${today}`);
   assert.equal(new Set(state.pending.map(entry => entry.id)).size, state.pending.length, `no repeated occurrence on ${today}`);
 }
 
@@ -67,8 +67,8 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
     );
   };
 
-  // Before January: December ends today, and the first payday (the 2nd) is after it, so the rent on the 1st is held back.
-  check('2025-12-31', { cash: 200_000n, reserved: 100_000n, available: 100_000n, through: '2026-01-02' });
+  // Before January: December's bills are all settled, and January's rent is not held until January starts.
+  check('2025-12-31', { cash: 200_000n, reserved: 0n, available: 200_000n, through: '2025-12-31' });
 
   // January: every unpaid bill through the 31st is held back, the rent and the card. Paying rent moves it to "spent".
   check('2026-01-01', { cash: 200_000n, reserved: 130_000n, available: 70_000n, through: '2026-01-31' });
@@ -84,14 +84,14 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
   ledger = settle(ledger, 'r:pay:2026-01-16', '2026-01-16');
   check('2026-01-16', { cash: 400_000n, reserved: 30_000n, available: 370_000n, through: '2026-01-31' });
 
-  // From the 30th the next payday is Feb 13, after month end: February rent on the 1st is held back too.
-  check('2026-01-30', { cash: 400_000n, reserved: 130_000n, available: 270_000n, through: '2026-02-13' });
+  // The last days of January hold only the card bill on the 31st; February rent waits for February.
+  check('2026-01-30', { cash: 400_000n, reserved: 30_000n, available: 370_000n, through: '2026-01-31' });
   ledger = settle(ledger, 'r:pay:2026-01-30', '2026-01-30');
-  check('2026-01-30', { cash: 550_000n, reserved: 130_000n, available: 420_000n, through: '2026-02-13' });
+  check('2026-01-30', { cash: 550_000n, reserved: 30_000n, available: 520_000n, through: '2026-01-31' });
 
-  check('2026-01-31', { cash: 550_000n, reserved: 130_000n, available: 420_000n, through: '2026-02-13' });
+  check('2026-01-31', { cash: 550_000n, reserved: 30_000n, available: 520_000n, through: '2026-01-31' });
   ledger = settle(ledger, 'r:card:2026-01-31', '2026-01-31');
-  check('2026-01-31', { cash: 520_000n, reserved: 100_000n, available: 420_000n, through: '2026-02-13' });
+  check('2026-01-31', { cash: 520_000n, reserved: 0n, available: 520_000n, through: '2026-01-31' });
 
   assert.equal(view(ledger, '2026-01-31').next, '2026-02-01');
   // February: the hold runs to the 28th, where the card bill lands because February has no 31st.
@@ -104,14 +104,13 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
   ledger = settle(ledger, 'r:pay:2026-02-13', '2026-02-13');
   check('2026-02-13', { cash: 570_000n, reserved: 30_000n, available: 540_000n, through: '2026-02-28' });
 
-  // Payday on the 27th: the next one is March 13, so March rent on the 1st joins the card bill on the 28th.
-  check('2026-02-27', { cash: 570_000n, reserved: 130_000n, available: 440_000n, through: '2026-03-13' });
+  check('2026-02-27', { cash: 570_000n, reserved: 30_000n, available: 540_000n, through: '2026-02-28' });
   ledger = settle(ledger, 'r:pay:2026-02-27', '2026-02-27');
-  check('2026-02-27', { cash: 720_000n, reserved: 130_000n, available: 590_000n, through: '2026-03-13' });
+  check('2026-02-27', { cash: 720_000n, reserved: 30_000n, available: 690_000n, through: '2026-02-28' });
 
-  check('2026-02-28', { cash: 720_000n, reserved: 130_000n, available: 590_000n, through: '2026-03-13' });
+  check('2026-02-28', { cash: 720_000n, reserved: 30_000n, available: 690_000n, through: '2026-02-28' });
   ledger = settle(ledger, 'r:card:2026-02-28', '2026-02-28');
-  check('2026-02-28', { cash: 690_000n, reserved: 100_000n, available: 590_000n, through: '2026-03-13' });
+  check('2026-02-28', { cash: 690_000n, reserved: 0n, available: 690_000n, through: '2026-02-28' });
 
   // March: the card bill on the 31st is back in the hold.
   ledger = settle(ledger, 'r:rent:2026-03-01', '2026-03-01');
@@ -133,7 +132,7 @@ test('a bill nobody paid on its day keeps cutting what is available until it is 
 
   // The card bill on the 31st is forgotten. By Feb 2 it is overdue, still held back, with February's rent and card.
   assert.deepEqual(view(ledger, '2026-02-02'), {
-    cash: 550_000n, reserved: 160_000n, available: 390_000n, through: '2026-02-28', hasPayday: true, next: '2026-01-31'
+    cash: 550_000n, reserved: 160_000n, available: 390_000n, through: '2026-02-28', next: '2026-01-31'
   });
 
   ledger = settle(ledger, 'r:rent:2026-02-01', '2026-02-02');
@@ -143,7 +142,7 @@ test('a bill nobody paid on its day keeps cutting what is available until it is 
   ledger = settle(ledger, 'r:card:2026-01-31', '2026-02-03', 31_250);
   assertConsistent(ledger, '2026-02-03');
   assert.deepEqual(view(ledger, '2026-02-03'), {
-    cash: 550_000n - 100_000n - 31_250n, reserved: 30_000n, available: 388_750n, through: '2026-02-28', hasPayday: true, next: '2026-02-13'
+    cash: 550_000n - 100_000n - 31_250n, reserved: 30_000n, available: 388_750n, through: '2026-02-28', next: '2026-02-13'
   });
 
   // The paid card bill keeps the day it was due and the day it was paid.
@@ -159,7 +158,8 @@ test('a skipped card bill is not reserved and the month after it is unaffected',
   ledger = commit(ledger, skipEntry(ledger, { id: card.id, expectedVersion: card.version }));
   ledger = settle(ledger, 'r:rent:2026-01-01', '2026-01-01');
 
-  assert.equal(view(ledger, '2026-01-30').reserved, 100_000n);
+  // With the card skipped and rent paid, nothing is left to hold in January.
+  assert.equal(view(ledger, '2026-01-30').reserved, 0n);
   assert.equal(findEntry(ledger, 'r:card:2026-02-28').status, 'pending');
 });
 

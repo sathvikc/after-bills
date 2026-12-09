@@ -1,20 +1,16 @@
 import { chartDetails } from './charts.js';
 import { addDays, isDate, laterDate, periodEnd } from './dates.js';
 import { entryDetails, ledgerTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
-import { changeSchedule, findEntry, nextPayday, scheduledEntries } from './recurrence.js';
+import { changeSchedule, findEntry, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
 /**
- * Bills are held through the end of this month. When the next payday falls after that, they are held through it
- * too (that day included), so bills due early next month, before the money arrives, are not counted as free.
- * @param {import('./records.js').Ledger} ledger
+ * Bills are held through the last day of this month, whenever pay arrives.
  * @param {string} today
- * @returns {{through: string, hasPayday: boolean}}
+ * @returns {{through: string}}
  */
-export function reservationWindow(ledger, today) {
-  const payday = nextPayday(ledger, today);
-
-  return { through: laterDate(periodEnd('month', today), payday ?? today), hasPayday: payday !== null };
+export function reservationWindow(today) {
+  return { through: periodEnd('month', today) };
 }
 
 function calculateBalances(ledger, entries, through) {
@@ -33,10 +29,10 @@ function calculateBalances(ledger, entries, through) {
  * Balances, the reservation window, unpaid entries in date order and recorded history newest first.
  * @param {import('./records.js').Ledger} ledger
  * @param {string} today
- * @returns {{through: string, hasPayday: boolean, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Entry[], history: import('./records.js').Entry[]}}
+ * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Entry[], history: import('./records.js').Entry[]}}
  */
 export function deriveLedger(ledger, today) {
-  const window = reservationWindow(ledger, today);
+  const window = reservationWindow(today);
   const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)), today);
 
   const pending = entries.filter(entry => entry.status === 'pending')

@@ -23,7 +23,7 @@ export const ui = state({
   today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tags: /** @type {string[]} */ ([]),
   page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navCharts: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
-  available: '', isShort: false, cash: '', reserved: '', holdNote: '', noHoldNote: true, notShort: true, shortfallText: '',
+  available: '', isShort: false, cash: '', reserved: '', notShort: true, shortfallText: '',
   recentRows: [], hasRecent: false, billRows: [], hasBills: false,
   setupHidden: false, noSetup: true, cashDone: false, cashPending: true, incomeDone: false, incomePending: true,
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,

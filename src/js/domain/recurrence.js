@@ -78,41 +78,6 @@ export function scheduledEntries(ledger, through, today = null) {
 }
 
 /**
- * Payday: the first date after `after` on which repeating income is still expected, or null without one. A pay
- * date you skipped or already received does not count; one you moved counts on its new date. Income added one
- * payment at a time does not set a payday.
- */
-export function nextPayday(ledger, after) {
-  const from = addDays(after, 1);
-  const stored = new Map(ledger.entries.map(entry => [entry.id, entry]));
-  let next = null;
-
-  for (const schedule of ledger.schedules) {
-    const period = schedule.periods.at(-1);
-
-    if (schedule.paused || period?.kind !== 'income' || period.until !== null) continue;
-
-    // The first date this schedule still expects pay; skipped and received dates are finite, so this stops.
-    for (const date of occurrenceDates({ ...period, from: laterDate(period.from, from) })) {
-      const entry = stored.get(occurrenceId(schedule.id, date));
-
-      if (entry && entry.status !== 'pending') continue;
-
-      const expected = entry?.date ?? date;
-
-      // A pay date moved earlier than tomorrow is overdue, not the next payday.
-      if (expected < from) continue;
-
-      if (!next || expected < next) next = expected;
-
-      break;
-    }
-  }
-
-  return next;
-}
-
-/**
  * A stored entry, or the generated occurrence an `r:` identifier names, or null. With `today`, an autopay
  * occurrence on or before it reads as paid.
  * @param {import('./records.js').Ledger} ledger

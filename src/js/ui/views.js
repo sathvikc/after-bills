@@ -31,8 +31,7 @@ function balanceSummary() {
       node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
         node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
     node('dl', { className: 'balance-metrics' },
-      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')),
-    node('p', { className: 'hold-note', 'data-hidden': 'noHoldNote', 'data-bind': 'holdNote' }));
+      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')));
 }
 
 function setupStep(key, title, text, action) {
@@ -56,7 +55,7 @@ function setupCard() {
   return panel('Set up After Bills', node('ol', { className: 'setup-steps' },
     setupStep('cash', 'Enter the cash you have now',
       'The money in the account you spend from today. Leave out credit limits and pay you have not received.', cash),
-    setupStep('income', 'Add your income', 'Add your pay as repeating income, or add it each time you are paid. Bills due before a payday early next month are held too.',
+    setupStep('income', 'Add your income', 'Add your pay as repeating income, or add it each time you are paid.',
       node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addIncome', text: 'Add income' })),
     setupStep('bills', 'Add the bills you already owe',
       'Loan payments, subscriptions and card balances, on their due dates. Choose a repeat for the ones that come back.',
