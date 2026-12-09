@@ -232,7 +232,7 @@ export function upcomingUntil(today) {
 }
 
 const emptyStates = {
-  activity: ['activity', 'No activity yet', 'Add an expense or income to start your ledger.'],
+  activity: ['activity', 'No activity yet', 'Add an expense or income to get started.'],
   income: ['activity', 'No activity yet', 'No income has been recorded.'],
   expense: ['activity', 'No activity yet', 'No expenses have been recorded.'],
   upcoming: ['upcoming', 'Nothing upcoming', 'Entries with future dates appear here.'],

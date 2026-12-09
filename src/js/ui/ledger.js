@@ -112,14 +112,14 @@ export function createLedgerView(editor, selectFilter, notify) {
   const tools = node('div', { className: 'ledger-tools' },
     node('div', { className: 'search-row' },
       node('div', { className: 'search-box' }, icon('search'),
-        node('input', { type: 'search', placeholder: 'Search ledger', 'aria-label': 'Search ledger', 'data-bind': 'search' })),
+        node('input', { type: 'search', placeholder: 'Search transactions', 'aria-label': 'Search transactions', 'data-bind': 'search' })),
       filterButton),
     node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
       node('span', { className: 'muted', text: 'Showing ' }), node('span', { 'data-bind': 'filterSummary' }),
       node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })),
 );
 
-  const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Ledger entries' },
+  const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Transactions' },
     tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty,
     node('p', { className: 'muted upcoming-hint', 'data-hidden': 'noUpcomingHint' }, 'Showing this month and next. To see later dates, ',
       node('button', { type: 'button', className: 'button inline-link', 'data-onclick': 'openFilters', text: 'choose a month' }), '.'));

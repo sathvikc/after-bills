@@ -13,8 +13,8 @@ function balanceForm() {
     node('label', { className: 'field' },
       node('span', { 'data-bind': 'openingLabel' }),
       bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.ledger.settings.currency, { signed: true }),
-      node('small', { className: 'muted', text: 'Cash you started with, before the entries in this ledger.' })),
-    node('div', { className: 'inline-actions end' }, node('button', { className: 'button primary', type: 'submit', text: 'Save ledger' })));
+      node('small', { className: 'muted', text: 'Cash you started with, before the entries you have recorded.' })),
+    node('div', { className: 'inline-actions end' }, node('button', { className: 'button primary', type: 'submit', text: 'Save' })));
 }
 
 function appearance() {
@@ -31,7 +31,7 @@ function appearance() {
 function importMessage({ entries, schedules, charts }) {
   const count = (number, one, many) => number === 1 ? `1 ${one}` : `${number} ${many}`;
 
-  return `Replaced this device's ledger with the backup: ${count(entries, 'entry', 'entries')}, ${count(schedules, 'schedule', 'schedules')}, ${count(charts, 'chart', 'charts')}.`;
+  return `Replaced this device's data with the backup: ${count(entries, 'entry', 'entries')}, ${count(schedules, 'schedule', 'schedules')}, ${count(charts, 'chart', 'charts')}.`;
 }
 
 function tagRenameForm() {
@@ -48,7 +48,7 @@ function tagRenameForm() {
 
 function localBackups() {
   return node('div', { className: 'form-stack', 'data-hidden': 'notLocalTab' },
-    node('p', { className: 'muted', text: 'Save your ledger as a JSON file, or import one to replace everything on this device with it.' }),
+    node('p', { className: 'muted', text: 'Save your data as a JSON file, or import one to replace everything on this device with it.' }),
     node('div', { className: 'backup-actions' },
       node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportLedger', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Import JSON', 'data-onclick': 'chooseBackup', 'data-disabled': 'backupBusy' })),
@@ -64,7 +64,7 @@ function gistBackups() {
       }), 'Create a secret gist on GitHub first. Anyone with its link can read it, and every backup stays in its history.'),
       field('GitHub token', node('input', {
         name: 'gistToken', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 255, 'data-bind': 'gistToken'
-      }), 'A token with only the gist scope. It is kept on this device, outside your ledger and backups. Clear both fields and save to disconnect.'),
+      }), 'A token with only the gist scope. It is kept on this device, outside your data and backups. Clear both fields and save to disconnect.'),
       node('div', { className: 'inline-actions end' },
         node('button', { type: 'submit', className: 'button primary', text: 'Save', 'data-disabled': 'backupBusy' }))),
     node('p', { className: 'muted', 'data-hidden': 'notRemote' },
@@ -77,7 +77,7 @@ function gistBackups() {
 
 function security() {
   return node('div', { className: 'panel-body form-stack' },
-    node('p', { className: 'muted', text: `Ask for ${unlockMethods()} before showing your ledger. It keeps out someone holding your unlocked device; it does not encrypt the ledger on it.` }),
+    node('p', { className: 'muted', text: `Ask for ${unlockMethods()} before showing your data. It keeps out someone holding your unlocked device; it does not encrypt the data on it.` }),
     node('p', { 'data-bind': 'lockStatus', 'data-hidden': 'lockUnsupported' }),
     node('p', { className: 'muted', 'data-hidden': 'lockSupported', text: 'This browser or device has no way to confirm it is you, so the lock is unavailable here.' }),
     node('div', { 'data-hidden': 'lockOff' },
@@ -109,7 +109,7 @@ export function settingsView(notify) {
   const group = createCleanupGroup();
 
   const layout = node('div', { className: 'stack settings-view' },
-    panel('Ledger balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Tags', tagRenameForm(), { symbol: 'tag' }), panel('Security', security(), { symbol: 'lock' }),
+    panel('Balance', balanceForm(), { symbol: 'wallet' }), appearance(), panel('Tags', tagRenameForm(), { symbol: 'tag' }), panel('Security', security(), { symbol: 'lock' }),
     panel('Backups', backups(), { symbol: 'archive' }),
     node('p', { className: 'muted app-version', text: `After Bills v${APP_VERSION}` }));
 
@@ -119,7 +119,7 @@ export function settingsView(notify) {
   const restore = async () => {
     await actions.restorePrevious();
 
-    return 'Restored the previous ledger. The one it replaced is kept, so you can switch back.';
+    return 'Restored the previous data. What it replaced is kept, so you can switch back.';
   };
 
   // An import replaces the whole ledger; its message offers Undo, which puts the replaced ledger back.
@@ -153,7 +153,7 @@ export function settingsView(notify) {
 
       try {
         await actions.changeSettings({ ...baseline, openingBalance: parseMoney(ui.openingInput, baseline.currency, { signed: true }) }, baseline);
-        notify('Ledger balance saved.');
+        notify('Opening balance saved.');
       } catch (failure) {
         notify(failure.message, { error: true });
       }

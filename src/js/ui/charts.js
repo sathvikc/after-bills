@@ -17,7 +17,7 @@ function openInLedger(tags) {
   const [year, month] = ui.chartStart.split('-');
 
   Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', ledgerYear: year, ledgerMonth: ui.chartUnit === 'month' ? month : '' });
-  location.hash = '#ledger';
+  location.hash = '#transactions';
 }
 
 /**
@@ -306,7 +306,7 @@ export function createChartsView(notify) {
         node('div', { className: 'chart-strip' }, choices,
           node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
         node('div', { className: 'chart-actions' }, views,
-          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart' }, icon('ledger'), 'Ledger'),
+          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart', 'aria-label': 'Show these transactions' }, icon('ledger'), 'List'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
         node('div', { 'data-hidden': 'noSpending' }, node('div', { className: 'chart-view' }, donut, pace, bars), rows),
         node('div', { 'data-hidden': 'hasSpending' },

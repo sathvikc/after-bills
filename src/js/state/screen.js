@@ -12,7 +12,7 @@ import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
-const titles = { home: 'Home', ledger: 'Ledger', charts: 'Charts', settings: 'Settings' };
+const titles = { home: 'Home', ledger: 'Transactions', charts: 'Charts', settings: 'Settings' };
 
 function shell() {
   const page = ui.page;
@@ -362,10 +362,10 @@ function backupReminder() {
     ui.notRemote = !remote;
     ui.noRemoteError = !ui.remoteError;
     ui.remoteStatus = remote ? `Connected. Every change is backed up to your ${remote.label}.` : '';
-    ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your ledger lives only on this device.';
+    ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your data lives only on this device.';
     ui.noPrevious = !ui.previousImport;
     ui.previousInfo = ui.previousImport
-      ? `Restore previous ledger (${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`})`
+      ? `Restore previous data (${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`})`
       : '';
   });
 }

@@ -75,7 +75,7 @@
       <div class="toolbar">
         <nav class="app-nav" aria-label="Main">
           <a href="#home" class="nav-link" data-page="home" data-aria-current="navHome" data-onclick="scrollTop">Home</a>
-          <a href="#ledger" class="nav-link" data-page="ledger" data-aria-current="navLedger" data-onclick="scrollTop">Ledger</a>
+          <a href="#transactions" class="nav-link" data-page="ledger" data-aria-current="navLedger" data-onclick="scrollTop">Transactions</a>
           <a href="#charts" class="nav-link" data-page="charts" data-aria-current="navCharts" data-onclick="scrollTop">Charts</a>
           <a href="#settings" class="nav-link" data-page="settings" data-aria-current="navSettings" data-onclick="scrollTop">Settings</a>
         </nav>
@@ -92,7 +92,7 @@
       </div>
       <p id="offline-error" class="notice" role="status" hidden data-hidden="noOfflineError" data-bind="offlineError"></p>
     </div>
-    <div id="view"><p>Opening your ledger…</p></div>
+    <div id="view"><p>Opening After Bills…</p></div>
   </main>
   <dialog id="lock-screen" class="lock-screen" aria-labelledby="lock-title">
     <div class="lock-body" data-hidden="lockHelp">
@@ -106,7 +106,7 @@
     <div class="lock-body" hidden data-hidden="noLockHelp">
       <span class="lock-symbol warning" aria-hidden="true"></span>
       <h2>Erase this device?</h2>
-      <p class="muted">Only if this device can no longer confirm it's you, for example because its passkey was deleted. This deletes the ledger, backup settings and lock on this device. You can then restore from your gist or a backup file.</p>
+      <p class="muted">Only if this device can no longer confirm it's you, for example because its passkey was deleted. This deletes your data, backup settings and lock on this device. You can then restore from your gist or a backup file.</p>
       <button type="button" class="button primary destructive lock-action" data-onclick="eraseDevice" data-disabled="lockBusy">Erase this device</button>
       <button type="button" class="button secondary lock-action" data-onclick="hideLockHelp">Back</button>
     </div>

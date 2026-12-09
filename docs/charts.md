@@ -27,14 +27,14 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 ## All tags
 
-- Every ledger starts with All tags (Every tag). It can be edited but not deleted.
+- Every new install starts with All tags (Every tag). It can be edited but not deleted.
 - Until you first save it, its order is your usual order: of two tags, the one you type first more often on expenses carrying both goes higher. Expenses with only one of the two say nothing about that pair. Pairs that never meet, or tie, fall back to how many expenses use each tag. If your habits loop (A before B, B before C, C before A), one pair has to break.
 - The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add entries. Tags you create later join at the end, in your usual order.
 - ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Other when every tag they carry is hidden. Untagged keeps only expenses with no tags, so it lists the same expenses as the Ledger's Untagged filter. Hidden tags are listed under the order with a tap to show them again.
 
 ## Views
 
-The icons left of Ledger and Edit (Share, Pace, Bars) switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
+The icons left of List and Edit (Share, Pace, Bars) switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
 
 - Share: the donut for the period on screen.
 - Pace: the chart's running total through the period, day by day for a month or month by month for a year, over the whole previous period as a fainter line. The total is everything spent, or only the picked tags on an Only picked tags chart. Tap or drag across the lines to read a day; past the last day of the current period, this period's figure stays on its last day. Months line up by day of the month, on an axis as long as the longer month: day 31 against a 28-day February reads Feb 28. A bill paid on the last day of each month lands on day 31 in one month and day 28 in another, so the last few days can look ahead or behind.
@@ -42,11 +42,11 @@ The icons left of Ledger and Edit (Share, Pace, Bars) switch how the chosen char
 - All three views use one fixed height, so switching never moves the rows.
 - When the period on screen has no spending, every view shows the empty state, even if the previous period had spending.
 
-## Charts and the Ledger
+## Charts and Transactions
 
-- Tapping a row opens the Ledger's expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
+- Tapping a row opens Transactions on the expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
 - Tapping Other ticks the tags it covers: on an every-tag chart the hidden tags; on a Picked tags + Other chart every spending tag the chart did not pick, plus Untagged. As with any row, the list can be longer than the amount, because it also holds expenses that count under a higher tag.
-- The Ledger button opens the whole chart: an Only picked tags chart ticks all its tags; the other kinds show every expense of the period.
+- The List button opens the whole chart in Transactions: an Only picked tags chart ticks all its tags; the other kinds show every expense of the period.
 
 ## Limitations
 
@@ -56,4 +56,4 @@ The icons left of Ledger and Edit (Share, Pace, Bars) switch how the chosen char
 
 ## Ideas not built
 
-- One Charts and Ledger page with a chart/table toggle, and saved one-tap filters.
+- One Charts and Transactions page with a chart/table toggle, and saved one-tap filters.

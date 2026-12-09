@@ -24,7 +24,7 @@ export const ui = state({
   page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navCharts: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
   available: '', isShort: false, cash: '', reserved: '',
-  infoAvailable: false, noInfoAvailable: true, infoCash: false, noInfoCash: true, infoReserved: false, noInfoReserved: true,
+  infoAvailable: false, infoCash: false, infoReserved: false,
   infoAvailableText: 'Cash balance minus reserved bills: what you can spend and still pay every bill due this month.',
   infoCashText: 'Your opening balance, plus income received, minus expenses recorded.', infoReservedText: '', 
   recentRows: [], hasRecent: false, billRows: [], hasBills: false,
@@ -44,7 +44,7 @@ export const ui = state({
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
   backupTab: 'local', notLocalTab: false, notGistTab: true, gistUrl: '', gistToken: '', connectedRemote: '', notRemote: true, remoteHistoryUrl: '', noBackupAttention: true, backupAttention: false,
   lastBackupAt: '', lockCredential: '', lockAfter: '0', locked: false, lockBusy: false, lockError: '', noLockError: true, lockSupported: true, lockUnsupported: false, lockOn: false, lockOff: true, lockStatus: '', lockHelp: false, noLockHelp: true,
-  backupNotice: 'Your ledger lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
+  backupNotice: 'Your data lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
 });
 
 // Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the ledger and backups.
@@ -85,7 +85,7 @@ export function refresh() {
     accept(snapshot);
     ui.storageError = '';
   }).catch(error => {
-    ui.storageError = `Could not read your ledger. ${error.message}`;
+    ui.storageError = `Could not read your data. ${error.message}`;
   }).finally(() => {
     reading = undefined;
   });
@@ -330,7 +330,7 @@ export const actions = {
   restorePrevious: async () => {
     const previous = await database.readPrevious();
 
-    requireValid(previous, 'There is no ledger from before an import on this device.');
+    requireValid(previous, 'There is no data from before an import on this device.');
     await write(current => replaceLedger(current, previous.ledger), { keepPrevious: true });
     await loadPrevious();
   },

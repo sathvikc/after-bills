@@ -12,13 +12,13 @@ const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pa
 function route() {
   const hash = location.hash.slice(1);
   const filter = hash === 'upcoming' || hash === 'recurring' ? hash : 'activity';
-  const page = hash === 'settings' || hash === 'charts' ? hash : ['ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
+  const page = hash === 'settings' || hash === 'charts' ? hash : ['transactions', 'ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
 
   return { page, filter };
 }
 
 function ledgerHash(filter) {
-  return filter === 'activity' ? '#ledger' : `#${filter}`;
+  return filter === 'activity' ? '#transactions' : `#${filter}`;
 }
 
 const pageModules = {

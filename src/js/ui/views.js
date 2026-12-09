@@ -19,30 +19,32 @@ export function bindView(root) {
   return bindDom(root, ui, { immediate: true, handlers });
 }
 
-/** An ⓘ button that shows or hides what one figure on the balance card means. `name` picks its `ui` keys. */
-function infoButton(label, name) {
-  return node('button', {
-    type: 'button', className: 'info-toggle', 'aria-label': `What ${label} means`, 'aria-controls': `info-${name}`,
-    'data-aria-expanded': `info${name}`, 'data-onclick': `toggleInfo${name}`
-  }, icon('info'));
-}
+/**
+ * An ⓘ toggletip: a button that opens what one balance figure means in a popover beside it, so the card never
+ * moves. Tapping it, tapping elsewhere or Escape closes it. `name` picks the `ui` keys for its text and state.
+ */
+function infoTip(label, name) {
+  const tip = node('p', { id: `info-${name}`, className: 'info-tip', popover: 'auto', role: 'tooltip', 'data-bind': `info${name}Text` });
 
-function infoText(name, tag = 'p') {
-  return node(tag, { id: `info-${name}`, className: 'info-text', 'data-hidden': `noInfo${name}`, 'data-bind': `info${name}Text` });
+  // The popover is the source of truth: Escape or a tap outside can close it, so the button follows its toggle event.
+  tip.addEventListener('toggle', event => { ui[`info${name}`] = event.newState === 'open'; });
+
+  return [node('button', {
+    type: 'button', className: 'info-toggle', 'aria-label': `What ${label} means`, popovertarget: `info-${name}`, 'data-aria-expanded': `info${name}`
+  }, icon('info')), tip];
 }
 
 function balanceMetric(label, key, name) {
   return node('div', { className: 'balance-metric' },
-    node('dt', {}, node('span', { text: label }), infoButton(label, name)), node('dd', { 'data-bind': key }), infoText(name, 'dd'));
+    node('dt', {}, node('span', { text: label }), ...infoTip(label, name)), node('dd', { 'data-bind': key }));
 }
 
 function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
       node('div', { className: 'balance-label-row' },
-        node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }), infoButton('Available to spend', 'Available')),
-      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
-      infoText('Available')),
+        node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }), ...infoTip('Available to spend', 'Available')),
+      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' })),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', 'cash', 'Cash'), balanceMetric('Reserved for bills', 'reserved', 'Reserved')));
 }
@@ -100,24 +102,16 @@ export function createHomeView(editor, notify) {
     panel('Activity', node('div', {},
       recent,
       node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest entries will appear here.' })), {
-      action: node('a', { href: '#ledger', className: 'quiet-link', 'aria-label': 'View ledger' }, 'View ledger', icon('chevron')),
+      action: node('a', { href: '#transactions', className: 'quiet-link', 'aria-label': 'View all transactions' }, 'View all', icon('chevron')),
       className: 'activity-panel'
     }),
     panel('Upcoming bills', node('div', {}, bills,
       node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasBills', text: 'No unpaid bills scheduled.' })), {
-      action: node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View upcoming entries' }, 'View all', icon('chevron')),
+      action: node('a', { href: '#upcoming', className: 'quiet-link', 'aria-label': 'View all upcoming bills' }, 'View all', icon('chevron')),
       className: 'preview-panel'
     }));
 
-  const toggle = name => () => {
-    ui[`info${name}`] = !ui[`info${name}`];
-    ui[`noInfo${name}`] = !ui[`info${name}`];
-  };
-
   Object.assign(ui, {
-    toggleInfoAvailable: toggle('Available'),
-    toggleInfoCash: toggle('Cash'),
-    toggleInfoReserved: toggle('Reserved'),
     addIncome: () => editor.addIncome(),
     async exportFromHome() {
       try {

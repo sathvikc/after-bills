@@ -140,13 +140,13 @@ test('Activity keeps only the chosen type, and each empty result says what to ch
 
   const none = { history: [], pending: [] };
 
-  assert.equal(ledgerListing(ledger, none, options).empty.text, 'Add an expense or income to start your ledger.');
+  assert.equal(ledgerListing(ledger, none, options).empty.text, 'Add an expense or income to get started.');
   assert.equal(ledgerListing(ledger, none, { ...options, kind: 'income' }).empty.text, 'No income has been recorded.');
   assert.equal(ledgerListing(ledger, none, { ...options, kind: 'expense' }).empty.text, 'No expenses have been recorded.');
   assert.equal(ledgerListing(ledger, none, { ...options, filter: 'upcoming' }).empty.title, 'Nothing upcoming');
   assert.equal(ledgerListing(ledger, none, { ...options, filter: 'recurring' }).empty.title, 'No recurring schedules');
   assert.equal(ledgerListing(ledger, none, options).count, 0);
-  assert.equal(ledgerListing(ledger, none, options).empty.key, 'activity|No activity yet|Add an expense or income to start your ledger.');
+  assert.equal(ledgerListing(ledger, none, options).empty.key, 'activity|No activity yet|Add an expense or income to get started.');
 
   // A search with no match asks for a different search; with a type but no search it is still the type's empty state.
   assert.equal(ledgerListing(ledger, view, { ...options, search: 'zzz' }).empty.text, 'Try a different search.');

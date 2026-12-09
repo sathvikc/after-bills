@@ -102,7 +102,7 @@ if ('serviceWorker' in navigator) {
 
   navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url), { type: 'module', updateViaCache: 'none' })
     .then(offerUpdate)
-    .catch(() => { ui.offlineError = 'Offline access could not be enabled. Your ledger can still be saved on this device.'; });
+    .catch(() => { ui.offlineError = 'Offline access could not be enabled. Your data can still be saved on this device.'; });
 } else {
   ui.offlineError = 'This browser cannot enable offline access.';
 }
