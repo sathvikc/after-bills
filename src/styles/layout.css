@@ -1,8 +1,10 @@
+/* --sticky-top is where list headings stick: under the top bar, or on phones (no top bar) under the status bar. */
+:root { --site-header: 62px; --sticky-top: calc(var(--site-header) + 1px); }
 html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   background: var(--rail);
   border-bottom: 1px solid var(--line);
 }
@@ -13,7 +15,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   gap: .75rem;
   width: 100%;
   max-width: 64rem;
-  min-height: 62px;
+  min-height: var(--site-header);
   margin: 0 auto;
   padding: .45rem clamp(1rem, 4vw, 2.5rem);
 }
@@ -70,7 +72,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
 .stack, .home-view { display: grid; gap: .9rem; min-width: 0; }
 
 @media (max-width: 640px) {
-  :root { --dock-height: calc(3.9rem + env(safe-area-inset-bottom, 0px)); }
+  :root { --dock-height: calc(3.9rem + env(safe-area-inset-bottom, 0px)); --sticky-top: env(safe-area-inset-top, 0px); }
   html { scroll-padding-top: 1rem; scroll-padding-bottom: calc(var(--dock-height) + 4.4rem); }
   .site-header { position: static; border: none; }
   .header-inner { display: block; min-height: 0; padding: 0; }

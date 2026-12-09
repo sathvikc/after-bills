@@ -237,7 +237,7 @@
 }
 /*
  * Month and day headings stick while their section scrolls: the month at the top (below the iPhone status bar),
- * the day under it. A section's heading leaves with its section, so the next one takes its place.
+ * the day under it (--sticky-top in layout.css). A section's heading leaves with its section, so the next one takes its place.
  */
 .transactions-group { --month-head: 2.4rem; }
 .list-heading {
@@ -253,7 +253,7 @@
   font-variant-numeric: tabular-nums;
 }
 .transactions-group-heading {
-  top: env(safe-area-inset-top, 0px);
+  top: var(--sticky-top);
   z-index: 2;
   height: var(--month-head);
   background: var(--subtle);
@@ -262,7 +262,7 @@
   font-weight: 680;
 }
 .day-group-heading {
-  top: calc(env(safe-area-inset-top, 0px) + var(--month-head));
+  top: calc(var(--sticky-top) + var(--month-head));
   z-index: 1;
   height: 2rem;
   background: var(--paper);
