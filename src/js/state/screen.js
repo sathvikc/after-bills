@@ -58,6 +58,7 @@ function home() {
     ui.available = formatMoney(view.available, currency);
     ui.isShort = short;
     ui.cash = formatMoney(view.cash, currency);
+    ui.infoReservedText = `Bills not yet paid through ${dateLabel(view.through, today)}, overdue ones included. They still come out of your cash.`;
     // Bills are money still to go out, signed like every other expense: cash plus this figure is the total.
     ui.reserved = view.reserved > 0n ? `-${formatMoney(view.reserved, currency)}` : formatMoney(0n, currency);
     ui.recentRows = recent;

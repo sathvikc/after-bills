@@ -6,7 +6,7 @@ import { actions, data, ui } from '../state/store.js';
 import { backUp, bankAmount, icon, node, panel, pendingRows, recordRows } from './components.js';
 
 const handlers = [
-  stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'),
+  stringAttr('aria-label'), stringAttr('aria-current'), stringAttr('href'), ariaAttr('pressed'), ariaAttr('expanded'),
   classToggle('shortfall'), classToggle('done'), classToggle('toast-error'), classToggle('negative'), on('click', 'submit', 'change')
 ];
 
@@ -19,17 +19,32 @@ export function bindView(root) {
   return bindDom(root, ui, { immediate: true, handlers });
 }
 
-function balanceMetric(label, key) {
-  return node('div', { className: 'balance-metric' }, node('dt', { text: label }), node('dd', { 'data-bind': key }));
+/** An ⓘ button that shows or hides what one figure on the balance card means. `name` picks its `ui` keys. */
+function infoButton(label, name) {
+  return node('button', {
+    type: 'button', className: 'info-toggle', 'aria-label': `What ${label} means`, 'aria-controls': `info-${name}`,
+    'data-aria-expanded': `info${name}`, 'data-onclick': `toggleInfo${name}`
+  }, icon('info'));
+}
+
+function infoText(name, tag = 'p') {
+  return node(tag, { id: `info-${name}`, className: 'info-text', 'data-hidden': `noInfo${name}`, 'data-bind': `info${name}Text` });
+}
+
+function balanceMetric(label, key, name) {
+  return node('div', { className: 'balance-metric' },
+    node('dt', {}, node('span', { text: label }), infoButton(label, name)), node('dd', { 'data-bind': key }), infoText(name, 'dd'));
 }
 
 function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
-      node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' })),
+      node('div', { className: 'balance-label-row' },
+        node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }), infoButton('Available to spend', 'Available')),
+      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
+      infoText('Available')),
     node('dl', { className: 'balance-metrics' },
-      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')));
+      balanceMetric('Cash balance', 'cash', 'Cash'), balanceMetric('Reserved for bills', 'reserved', 'Reserved')));
 }
 
 function setupStep(key, title, text, action) {
@@ -94,7 +109,15 @@ export function createHomeView(editor, notify) {
       className: 'preview-panel'
     }));
 
+  const toggle = name => () => {
+    ui[`info${name}`] = !ui[`info${name}`];
+    ui[`noInfo${name}`] = !ui[`info${name}`];
+  };
+
   Object.assign(ui, {
+    toggleInfoAvailable: toggle('Available'),
+    toggleInfoCash: toggle('Cash'),
+    toggleInfoReserved: toggle('Reserved'),
     addIncome: () => editor.addIncome(),
     async exportFromHome() {
       try {

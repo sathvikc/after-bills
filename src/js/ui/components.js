@@ -58,6 +58,7 @@ const paths = {
   dark: 'M20.9 13.5A9 9 0 0 1 10.5 3.1a9 9 0 1 0 10.4 10.4z',
   check: 'm5 12 4 4L19 6',
   warning: 'M12 8v5m0 3h.01M12 3l10 18H2z',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v6 M12 7.5h.01',
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4',
   lock: 'M6 11h12v10H6z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',
   filter: 'M4 6h16M7 12h10m-7 6h4',

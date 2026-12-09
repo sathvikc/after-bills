@@ -93,7 +93,25 @@
 }
 .balance-metric { padding-right: .75rem; }
 .balance-metric + .balance-metric { border-left: 1px solid var(--card-line); padding: 0 0 0 .95rem; }
-.balance-metric dt { color: var(--card-muted); font-size: .86rem; }
+.balance-metric dt { display: flex; align-items: center; gap: .1rem; color: var(--card-muted); font-size: .86rem; }
+.balance-label-row { display: flex; align-items: center; gap: .1rem; }
+.info-toggle {
+  display: inline-grid;
+  place-items: center;
+  /* A 44 px tap area around a 1 rem icon, pulled in by negative margins so the label line keeps its height. */
+  width: 44px;
+  height: 44px;
+  margin: -14px -14px -14px -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--card-muted);
+  cursor: pointer;
+}
+.info-toggle .icon { width: 1rem; height: 1rem; }
+.info-toggle[aria-expanded="true"] { color: var(--card-heading); }
+.info-text, .balance-metric dd.info-text { margin: .3rem 0 0; color: var(--card-muted); font-size: .8rem; font-weight: 450; line-height: 1.35; letter-spacing: 0; }
 .balance-metric dd {
   margin: .23rem 0 0;
   font-size: clamp(1.22rem, 3.2vw, 1.65rem);
