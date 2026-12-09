@@ -203,8 +203,10 @@ export function closeOnBackdrop(dialog, canClose = () => true) {
 export function field(label, control, hint) {
   const input = control.localName === 'select' ? node('span', { className: 'select-shell' }, control) : control;
 
-  return node('label', { className: 'field' }, node('span', { text: label }), input,
-    hint ? node('small', { className: 'muted', text: hint }) : null);
+  const caption = node('span', { text: label });
+  const note = hint ? node('small', { className: 'muted', text: hint }) : null;
+
+  return node('label', { className: 'field' }, caption, input, note);
 }
 
 function options(values, current) {
