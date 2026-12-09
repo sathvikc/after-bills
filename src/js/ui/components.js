@@ -164,11 +164,16 @@ export function panel(title, body, { action, className = '', symbol, attributes 
  * @returns {HTMLFieldSetElement}
  */
 export function segmentedChoice(name, label, choices, selected, { bind } = {}) {
+  const options = choices.map(([value, text, symbol]) => {
+    const input = node('input', { type: 'radio', name, value, checked: value === selected, 'data-bind': bind });
+    const caption = node('span', {}, symbol ? icon(symbol) : null, text);
+
+    return node('label', {}, input, caption);
+  });
+
   return node('fieldset', { className: 'type-field' },
     node('legend', { className: 'visually-hidden', text: label }),
-    node('div', { className: 'segmented' }, ...choices.map(([value, text, symbol]) =>
-      node('label', {}, node('input', { type: 'radio', name, value, checked: value === selected, 'data-bind': bind }),
-        node('span', {}, symbol ? icon(symbol) : null, text)))));
+    node('div', { className: 'segmented' }, ...options));
 }
 
 /**
