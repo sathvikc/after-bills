@@ -66,8 +66,6 @@
   overflow-wrap: anywhere;
 }
 .hero-amount.shortfall { color: var(--card-warning); }
-.shortfall-note { margin-top: .45rem; color: var(--card-warning); font-size: .88rem; font-weight: 650; }
-.shortfall-note a { color: inherit; text-underline-offset: .2em; }
 .quiet-link {
   display: inline-flex;
   align-items: center;

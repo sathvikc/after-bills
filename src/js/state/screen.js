@@ -47,9 +47,7 @@ function home() {
   if (!ledger || !view) return;
 
   const { currency } = ledger.settings;
-  const cutoff = dateLabel(view.through, today);
   const short = view.available < 0n;
-  const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
   const cashDone = ledger.settings.openingBalance !== 0;
   const billsDone = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
   const incomeDone = ledger.schedules.some(item => item.kind === 'income') || ledger.entries.some(entry => entry.kind === 'income');
@@ -59,11 +57,8 @@ function home() {
   batch(() => {
     ui.available = formatMoney(view.available, currency);
     ui.isShort = short;
-    ui.notShort = !short;
     ui.cash = formatMoney(view.cash, currency);
     ui.reserved = formatMoney(view.reserved, currency);
-    // The big number already shows how much is missing, so the note names the bills instead of repeating it.
-    ui.shortfallText = short ? `Not enough for ${bills === 1 ? 'the 1 bill' : `the ${bills} bills`} due by ${cutoff}. ` : '';
     ui.recentRows = recent;
     ui.hasRecent = recent.length > 0;
     ui.billRows = upcoming;

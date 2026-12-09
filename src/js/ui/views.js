@@ -27,9 +27,7 @@ function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
       node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
-      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
-      node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
-        node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
+      node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' })),
     node('dl', { className: 'balance-metrics' },
       balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')));
 }
