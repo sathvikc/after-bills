@@ -1,6 +1,6 @@
 # After Bills
 
-See what you can spend this month after your bills are covered. After Bills is a small, installable expense tracker: log income and expenses, set up repeating bills and pay, and Home tells you what you have, what to hold for bills, what you've spent this month and what's free to spend.
+See what you can spend this month after your bills are covered. After Bills is a small, installable expense tracker: log income and expenses, set up repeating bills and pay, and Home tells you how much is free to spend after every bill still due this month.
 
 There's no account, server or tracking. Your ledger stays on your device. Back it up as a file, or sync it between your devices through a secret GitHub Gist of your own.
 
@@ -8,7 +8,7 @@ There's no account, server or tracking. Your ledger stays on your device. Back i
 
 | Home | Ledger | Charts |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" alt="Home: free to spend, what you have, what to hold for bills and this month's spending, with recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend after this month's bills, cash balance and reserved bills, with recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Ledger: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
 
 | Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
@@ -22,7 +22,7 @@ Screenshots use the demo ledger from `npm run demo`.
 
 ## Features
 
-- **Free to spend**: what you have now minus every bill not yet paid through the end of this month, overdue ones too. When it goes negative, Home says how much you're short and which bills cause it. The card also shows what you've spent this month.
+- **Available to spend**: your cash balance minus every bill not yet paid through the end of this month, overdue ones too. When it goes negative, Home says how much you're short and which bills cause it.
 - **Bills before the next payday**: when your next expected repeating income lands after month end, bills due before it are held too, so bills early next month don't look free in the last days of this one. A pay date you skipped or already received doesn't count. Without repeating income, the hold stops at month end.
 - **Repeating bills and income**: weekly, every 2 weeks or monthly, with an optional end date (good for EMIs). The Recurring view lists active bills and income together in the order they're next due, each row showing its amount and how often, and the heading sets what goes out a month beside what comes in (weekly and every-2-weeks amounts are spread over the year). Paused schedules, and ones past their end date, wait below under Paused. Open a schedule to edit, pause or delete it, or to set it as paid automatically so it moves to Activity on its date without a tap (for autopay bills and fixed pay). Changes apply from today and keep past history. Editing a one-time entry uses the same sheet as Add, so picking a repeat turns it into a schedule.
 - **Change one date or the rest of the series**: open an unpaid date of a schedule and choose **This date only** or **This and later dates**, like a calendar. The second carries a new amount, description and tags on from that date; earlier dates keep theirs. A new date always moves just that one. Skip a single date from the same sheet.

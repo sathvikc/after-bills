@@ -26,13 +26,12 @@ function balanceMetric(label, key) {
 function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
-      node('h2', { id: 'balance-label', text: 'Free to spend', tabindex: '-1' }),
+      node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
       node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
       node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
         node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
     node('dl', { className: 'balance-metrics' },
-      balanceMetric('Have now', 'cash'), balanceMetric('Hold for bills', 'reserved'),
-      node('div', { className: 'balance-spent' }, node('dt', { 'data-bind': 'spentLabel' }), node('dd', { 'data-bind': 'spent' }))),
+      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')),
     node('p', { className: 'hold-note', 'data-hidden': 'noHoldNote', 'data-bind': 'holdNote' }));
 }
 
