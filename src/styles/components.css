@@ -344,6 +344,8 @@
 .item-date { white-space: nowrap; }
 /* Rows without a balance (Upcoming, Recurring) give the date line the full width. */
 .item-when:has(> .item-date:empty):has(> .item-repeat:empty) { display: none; }
+/* With no date or repeat on line 2, the tags move up beside the balance instead of leaving a gap. */
+.item-grid:has(> .item-when > .item-date:empty):has(> .item-when > .item-repeat:empty) > .item-detail { grid-column: 1; }
 .item-grid:has(> .item-side[hidden]) > .item-when { grid-column: 1 / -1; }
 .item-side { grid-column: 2; grid-row: 2; justify-self: end; font-size: .78rem; font-weight: 450; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .item-detail { grid-column: 1 / -1; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
