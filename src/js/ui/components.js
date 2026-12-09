@@ -254,7 +254,24 @@ function labelParts() {
 }
 
 /**
- * Repeat options for recorded transactions: one button per row that opens the transaction.
+ * How a schedule repeats, as every row and sheet words it: "Monthly · Autopay".
+ * @param {{frequency: string, every?: number, autopay?: boolean}} schedule
+ * @returns {string[]}
+ */
+export function repeatDetail(schedule) {
+  return [frequencyLabel(schedule), schedule.autopay && 'Autopay'].filter(Boolean);
+}
+
+/** One detail line for every list: the tags, then how the record's schedule repeats, if it has one. */
+function rowDetail(record) {
+  const schedule = record.frequency ? record : record.seriesId && data.book.schedules.find(item => item.id === record.seriesId);
+
+  return [tagDetail(record), ...schedule ? repeatDetail(schedule) : []].filter(Boolean).join(' · ');
+}
+
+/**
+ * Repeat options for recorded transactions: one button per row that opens the transaction, with the cash balance
+ * right after it under the date.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function recordRows(editor) {
@@ -262,34 +279,33 @@ export function recordRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const parts = labelParts();
-      const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
-      const amount = node('strong', { className: 'item-amount' });
-      const date = node('span', { className: 'muted item-date' });
-      const edit = button('', () => editor.editTransaction(element.row.record), { className: 'transaction-control' });
+      const parts = transactionButton(() => editor.editTransaction(element.row.record));
+      const balance = node('span', { className: 'muted item-balance' });
 
+      parts.date.after(balance);
       element.className = 'record-row';
-      edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
-      element.append(edit);
-      element.parts = { ...parts, tile, amount, date, edit };
+      element.append(parts.edit);
+      element.parts = { ...parts, balance };
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, tile, amount, date, edit } = element.parts;
+      const { name, detail, tile, amount, date, balance, edit } = element.parts;
       const income = record.kind === 'income';
       const when = dateLabel(record.settledOn, ui.today);
-      const text = [tagDetail(record), record.seriesId && 'Recurring'].filter(Boolean).join(' · ');
-      const money = `${income ? '+' : '-'}${formatMoney(record.amount, currency())}`;
+      const text = rowDetail(record);
+      const after = row.balance == null ? '' : formatMoney(row.balance, currency());
 
       element.row = row;
       recordTile(tile, record);
       name.textContent = transactionName(record);
       detail.textContent = text;
       detail.hidden = !text;
-      amount.textContent = money;
+      amount.textContent = signedMoney(record);
       amount.classList.toggle('positive', income);
       date.textContent = when;
-      edit.setAttribute('aria-label', `${transactionName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}. Edit`);
+      balance.textContent = after && `Bal ${after}`;
+      balance.hidden = !after;
+      edit.setAttribute('aria-label', `${transactionName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}${after ? `, balance after ${after}` : ''}. Edit`);
     }
   };
 }
@@ -346,8 +362,7 @@ export function pendingRows(editor) {
       const title = transactionName(record);
       const late = daysBetween(record.date, today);
       const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
-      const autopay = record.seriesId && data.book.schedules.find(schedule => schedule.id === record.seriesId)?.autopay;
-      const text = [tagDetail(record), autopay && 'Autopay'].filter(Boolean).join(' · ');
+      const text = rowDetail(record);
 
       element.row = row;
       recordTile(tile, record);
@@ -365,13 +380,9 @@ export function pendingRows(editor) {
   };
 }
 
-/** How often a schedule repeats, as words under its amount: "a month", "a week", "every 2 weeks". */
-const per = { weekly: 'a week', biweekly: 'every 2 weeks', monthly: 'a month' };
-
 /**
- * Repeat options for recurring schedules, laid out as what each one costs rather than when it is due: the amount and
- * how often on the right, the next date under the name and the tags on a line of their own. It opens the schedule
- * sheet, where it can also be paused or resumed.
+ * Repeat options for recurring schedules: an Activity-style row with how often and the tags, the amount and the
+ * next date. It opens the schedule sheet, where it can also be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function scheduleRows(editor) {
@@ -380,36 +391,29 @@ export function scheduleRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = transactionButton(() => editor.editSchedule(element.row.record));
-      const tags = node('span', { className: 'muted item-detail' });
 
-      parts.label.append(tags);
       element.className = 'record-row schedule-row';
       element.append(parts.edit);
-      element.parts = { ...parts, tags };
+      element.parts = parts;
     },
     update(row, element) {
       const schedule = row.record;
-      const { name, detail, tags, tile, amount, date, edit } = element.parts;
+      const { name, detail, tile, amount, date, edit } = element.parts;
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
       const title = transactionName(schedule);
-      const frequency = frequencyLabel(schedule);
+      const text = rowDetail(schedule);
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
-      const tagText = tagDetail(schedule);
-      const text = [when, tagText].filter(Boolean).join(', ');
 
       element.row = row;
       element.classList.toggle('stopped', ended || schedule.paused);
       recordTile(tile, schedule);
       name.textContent = title;
-      detail.textContent = when;
-      detail.hidden = !when;
-      tags.textContent = tagText;
-      tags.hidden = !tagText;
+      detail.textContent = text;
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
-      date.textContent = per[schedule.frequency] ?? (frequency === 'Yearly' ? 'a year' : frequency.toLowerCase());
-      edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
+      date.textContent = when;
+      edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${text}${when ? `, ${when}` : ''}. Edit schedule`);
     }
   };
 }

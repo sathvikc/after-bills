@@ -315,6 +315,7 @@
 .tile.round .icon { width: 1.05rem; height: 1.05rem; }
 .item-side { display: grid; justify-items: end; gap: .22rem; }
 .item-date { font-size: .76rem; font-weight: 450; white-space: nowrap; }
+.item-balance { font-size: .72rem; font-weight: 450; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .item-label { min-width: 0; }
 .item-label strong { display: block; font-size: .94rem; overflow-wrap: anywhere; }
 .item-detail { display: block; margin-top: .22rem; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }

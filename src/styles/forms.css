@@ -156,3 +156,10 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 @media (max-width: 365px) {
   .theme-choices .segmented span { flex-direction: column; gap: .15rem; }
 }
+
+/* The schedule behind a date, or the date a schedule was opened from, at the top of the sheet. */
+.schedule-card { display: grid; gap: .6rem; padding: .75rem .85rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--subtle); }
+.schedule-card p { margin: 0; line-height: 1.4; }
+.schedule-card p > .muted { display: block; font-size: .86rem; }
+.schedule-card > .button { justify-self: start; }
+.card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

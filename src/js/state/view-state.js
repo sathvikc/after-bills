@@ -189,11 +189,12 @@ const rows = new WeakMap();
  * One stable row object per record, list and day, so a keyed list skips rows that did not change
  * and still redraws date labels and late days when the day turns.
  */
-function row(prefix, record, today, next = '') {
+function row(prefix, record, today, next = '', balance = null) {
   let byPrefix = rows.get(record);
+  const kept = byPrefix?.[prefix];
 
   if (!byPrefix) rows.set(record, byPrefix = {});
-  if (byPrefix[prefix]?.today !== today || byPrefix[prefix].next !== next) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today, next };
+  if (kept?.today !== today || kept.next !== next || kept.balance !== balance) byPrefix[prefix] = { key: `${prefix}:${record.id}`, record, today, next, balance };
 
   return byPrefix[prefix];
 }
@@ -244,7 +245,7 @@ const emptyStates = {
  * Activity groups by month, Upcoming by Overdue and then each month with every date due in it, Recurring by
  * active bills and income together in the order they are next due, then stopped schedules by name.
  * @param {import('../domain/records.js').Book} book
- * @param {{pending: any[], history: any[]}} view
+ * @param {{pending: any[], history: any[], balances?: Map<string, bigint>}} view
  * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
  *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
  */
@@ -302,7 +303,7 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
 
     groups = groupByMonth(transactions).map(({ month, spent, received, transactions: items }) => ({
       key: `m:${month}`, type: 'record', title: monthLabel.format(new Date(`${month}-01`)), month, spent, received,
-      rows: items.map(transaction => row('a', transaction, today))
+      rows: items.map(transaction => row('a', transaction, today, '', view.balances?.get(transaction.id) ?? null))
     }));
   }
 

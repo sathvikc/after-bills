@@ -51,7 +51,7 @@ function home() {
   const cashDone = book.settings.openingBalance !== 0;
   const billsDone = book.schedules.some(item => item.kind === 'expense') || view.pending.some(transaction => transaction.kind === 'expense');
   const incomeDone = book.schedules.some(item => item.kind === 'income') || book.transactions.some(transaction => transaction.kind === 'income');
-  const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record }));
+  const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record, balance: view.balances.get(record.id) }));
   const upcoming = nextPerSchedule(view.pending, today).filter(transaction => transaction.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
 
   batch(() => {

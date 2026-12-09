@@ -441,3 +441,18 @@ test('a book stored with entries before 0.54.0 reads them as transactions', () =
   assert.deepEqual(upgraded.transactions, transactions);
   assert.equal(Object.hasOwn(upgraded, 'entries'), false);
 });
+
+test('each recorded transaction carries the cash balance right after it, ending at the cash balance', () => {
+  let book = { ...emptyBook(), settings: { ...emptyBook().settings, openingBalance: 1000 } };
+
+  // Each save is a new revision, so on one day the later save lists first, as in the app.
+  for (const [id, amount, date, kind] of [['rent', 600, '2026-01-02'], ['pay', 2000, '2026-01-05', 'income'], ['lunch', 50, '2026-01-05'], ['future', 300, '2026-01-20']]) {
+    book = { ...add(book, id, amount, date, kind), revision: book.revision + 1 };
+  }
+
+  const view = deriveBook(book, today);
+
+  assert.deepEqual(view.history.map(item => [item.id, view.balances.get(item.id)]), [['lunch', 2350n], ['pay', 2400n], ['rent', 400n]]);
+  assert.equal(view.balances.get(view.history[0].id), view.cash);
+  assert.equal(view.balances.has('future'), false);
+});

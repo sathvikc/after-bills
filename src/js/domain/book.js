@@ -26,10 +26,11 @@ function calculateBalances(book, transactions, through) {
 }
 
 /**
- * Balances, the reservation window, unpaid transactions in date order and recorded history newest first.
+ * Balances, the reservation window, unpaid transactions in date order, recorded history newest first, and the
+ * cash balance right after each recorded transaction, counted up from the opening balance in history order.
  * @param {import('./records.js').Book} book
  * @param {string} today
- * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Transaction[], history: import('./records.js').Transaction[]}}
+ * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Transaction[], history: import('./records.js').Transaction[], balances: Map<string, bigint>}}
  */
 export function deriveBook(book, today) {
   const window = reservationWindow(today);
@@ -41,7 +42,15 @@ export function deriveBook(book, today) {
   const history = transactions.filter(transaction => transaction.status === 'posted')
     .sort((a, b) => b.settledOn.localeCompare(a.settledOn) || b.version - a.version);
 
-  return { ...window, ...calculateBalances(book, transactions, window.through), pending, history };
+  const balances = new Map();
+  let running = BigInt(book.settings.openingBalance);
+
+  for (const transaction of history.toReversed()) {
+    running += BigInt(transaction.amount) * (transaction.kind === 'income' ? 1n : -1n);
+    balances.set(transaction.id, running);
+  }
+
+  return { ...window, ...calculateBalances(book, transactions, window.through), pending, history, balances };
 }
 
 function replaceTransaction(book, transaction) {

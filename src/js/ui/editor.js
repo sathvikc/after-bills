@@ -1,12 +1,13 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
-import { localToday } from '../domain/dates.js';
-import { moneyInput, parseMoney } from '../domain/money.js';
+import { daysBetween, localToday } from '../domain/dates.js';
+import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, starterTags, tagKey } from '../domain/records.js';
 import { descriptionSuggestions, descriptionTags, rankTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
-import { bankAmount, closeOnBackdrop, transactionName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { dateLabel } from '../state/view-state.js';
+import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, transactionName } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'),
@@ -21,7 +22,7 @@ const sheet = state({
   mode: 'transaction', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
   removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01',
   descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, everyHidden: true, today: '', firstHidden: true,
-  firstLabel: 'Already paid on the first date',
+  firstLabel: 'Already paid on the first date', autopayLabel: 'Paid automatically',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true,
   description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
   descriptionOpen: false, descriptionClosed: true, descriptionActiveId: ''
@@ -90,6 +91,14 @@ function firstField(checked = true) {
     node('input', { type: 'checkbox', name: 'recordFirst', checked, 'data-disabled': 'firstHidden' }),
     node('span', { 'data-bind': 'firstLabel' }),
     node('small', { className: 'muted', text: 'Records it in Activity now. Later dates stay in Upcoming.' }));
+}
+
+/** Shown whenever the sheet repeats, so adding a schedule and editing it offer the same choices. */
+function autopayField(checked = false) {
+  return node('label', { className: 'check-field', 'data-hidden': 'endHidden' },
+    node('input', { type: 'checkbox', name: 'autopay', checked }),
+    node('span', { 'data-bind': 'autopayLabel' }),
+    node('small', { className: 'muted', text: 'On its date it moves to Activity at this amount, without a tap. For autopay bills and fixed pay.' }));
 }
 
 /**
@@ -207,6 +216,7 @@ function deriveSheet() {
   sheet.endMin = anchor || '0001-01-01';
   sheet.firstHidden = !(mode === 'transaction' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
+  sheet.autopayLabel = kind === 'income' ? 'Received automatically' : 'Paid automatically';
   sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : repeating ? 'First date' : 'Date';
   sheet.suggestions = offered.map(({ tag, matched }) => ({ key: tagKey(tag), label: tag, matched, full: tags.length >= MAX_TAGS }));
   sheet.descriptionOptions = options.map((label, index) => ({ key: label, label, id: `description-option-${index}`, active: index === descriptionActive }));
@@ -432,7 +442,15 @@ export function createEditor(notify) {
     }
   });
 
-  function editTransaction(transaction = null, { focusAmount = false, income = false } = {}) {
+  /**
+   * Open a transaction. An unpaid date of a schedule opens the schedule's own sheet, the same one Recurring opens,
+   * with that date's actions on top; `thisDate` opens the date by itself to change only it.
+   */
+  function editTransaction(transaction = null, { focusAmount = false, income = false, thisDate = false } = {}) {
+    const series = transaction?.seriesId && data.book.schedules.find(item => item.id === transaction.seriesId);
+
+    if (series && transaction.status === 'pending' && !thisDate) return editSchedule(series, transaction);
+
     const today = localToday();
     const currency = data.book.settings.currency;
     const id = transaction?.id ?? crypto.randomUUID();
@@ -451,12 +469,12 @@ export function createEditor(notify) {
     const content = detailFields(transaction, amountField(currency, transaction?.amount, !transaction || focusAmount), timing, !transaction);
 
     // An unpaid date of a running schedule can change on its own or with every later date, like a calendar series.
-    const series = transaction?.seriesId && transaction.status === 'pending' ? runningSchedule(transaction.seriesId, today) : null;
+    const running = series && transaction.status === 'pending' ? runningSchedule(series.id, today) : null;
 
-    if (transaction?.seriesId) content.push(scheduleNote(transaction));
     // Right under the date, so the choice shows without scrolling: [amount, type, date, scope, description, tags].
-    if (series) content.splice(3, 0, scopeField(series));
-    if (repeatable) content.splice(3, 0, customField(), endField(), firstField(!transaction || recorded));
+    if (running) content.splice(3, 0, scopeField(running));
+    if (repeatable) content.splice(3, 0, customField(), endField(), autopayField(), firstField(!transaction || recorded));
+    if (series) content.unshift(scheduleCard(series, transaction, Boolean(running)));
 
     show(transaction ? `Edit ${kind}` : 'Add transaction', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: transaction?.version ?? null };
@@ -465,7 +483,8 @@ export function createEditor(notify) {
 
       if (frequency) {
         const schedule = {
-          ...input, anchor: when, ...repeatDetails(values), endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
+          ...input, anchor: when, ...repeatDetails(values), endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on',
+          autopay: values.has('autopay')
         };
 
         if (transaction) {
@@ -479,8 +498,8 @@ export function createEditor(notify) {
         return 'Recurring schedule added.';
       }
 
-      if (series && values.get('scope') === 'later') {
-        await actions.changeFromOccurrence({ ...input, date: when, scheduleVersion: series.version });
+      if (running && values.get('scope') === 'later') {
+        await actions.changeFromOccurrence({ ...input, date: when, scheduleVersion: running.version });
 
         return 'Changes saved for this and later dates.';
       }
@@ -519,15 +538,37 @@ export function createEditor(notify) {
     return schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today) ? schedule : null;
   }
 
-  function scheduleNote(transaction) {
-    const schedule = data.book.schedules.find(item => item.id === transaction.seriesId);
-    const name = schedule ? transactionName(schedule) : 'a recurring';
+  /**
+   * The schedule behind one of its dates, described like its Recurring row, with a way to its sheet. A recorded
+   * payment keeps what was actually paid; an unpaid date opened by itself changes that date, or with the scope choice
+   * every later date too.
+   */
+  function scheduleCard(schedule, transaction, scoped) {
+    const scope = transaction.status !== 'pending' ? 'This is the payment recorded on this date.'
+      : scoped ? 'Choose below whether changes apply to this date only or to later dates too.' : 'Changes here apply to this date only.';
 
-    const text = transaction.status === 'pending'
-      ? `Part of the ${name} schedule. Skip the date to leave it out.`
-      : `Recorded from the ${name} schedule.`;
+    return node('section', { className: 'schedule-card' },
+      node('p', {}, node('strong', { text: repeatDetail(schedule).join(' · ') }), node('span', { className: 'muted', text: scope })),
+      button('Edit schedule', () => editSchedule(schedule), { className: 'secondary small' }));
+  }
 
-    return node('p', { className: 'muted', text });
+  /** The date a schedule's sheet was opened from: when it is due, and paying, skipping or changing only it. */
+  function occurrenceCard(occurrence) {
+    const currency = data.book.settings.currency;
+    const today = localToday();
+    const late = daysBetween(occurrence.date, today);
+    const income = occurrence.kind === 'income';
+    const when = `${income ? 'Expected' : 'Due'} ${dateLabel(occurrence.date, today)}${late > 0 ? `, ${late} ${late === 1 ? 'day' : 'days'} late` : ''}`;
+
+    return node('section', { className: 'schedule-card', 'aria-label': 'This date' },
+      node('p', {}, node('strong', { text: `${when} · ${formatMoney(occurrence.amount, currency)}` })),
+      node('div', { className: 'card-actions' },
+        button(income ? 'Mark received' : 'Mark paid', () => {
+          dialog.close();
+          void settle(occurrence);
+        }, { className: 'primary small' }),
+        button('Skip this date', () => skip(occurrence), { className: 'secondary small' }),
+        button('Change this date', () => editTransaction(occurrence, { thisDate: true }), { className: 'ghost small' })));
   }
 
   /**
@@ -598,18 +639,17 @@ export function createEditor(notify) {
     }, { mode: 'confirm', action: 'Skip occurrence', destructive: true });
   }
 
-  function editSchedule(schedule) {
+  function editSchedule(schedule, occurrence = null) {
     const currency = data.book.settings.currency;
 
     prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor, frequency: repeatChoice(schedule) });
     const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('repeat', repeatChoices, repeatChoice(schedule), { 'data-bind': 'repeat' })));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, true);
 
-    content.splice(3, 0, customField(schedule), endField(schedule.endsOn ?? ''));
-    content.push(node('label', { className: 'check-field' },
-      node('input', { type: 'checkbox', name: 'autopay', checked: Boolean(schedule.autopay) }),
-      node('span', { text: schedule.kind === 'income' ? 'Received automatically' : 'Paid automatically' }),
-      node('small', { className: 'muted', text: 'On its date it moves to Activity at this amount, without a tap. For autopay bills and fixed pay.' })));
+    content.splice(3, 0, customField(schedule), endField(schedule.endsOn ?? ''), autopayField(Boolean(schedule.autopay)));
+
+    if (occurrence) content.unshift(occurrenceCard(occurrence));
+
     content.push(node('label', { className: 'check-field' },
       node('input', { type: 'checkbox', name: 'paused', checked: schedule.paused }),
       node('span', { text: 'Paused' }),
