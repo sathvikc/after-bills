@@ -7,7 +7,21 @@ export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utili
 const themes = ['system', 'light', 'dark'];
 const kinds = ['expense', 'income'];
 
-export const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']];
+export const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['days', 'Every … days']];
+
+/** The longest custom repeat, in days. */
+export const MAX_EVERY = 365;
+
+/**
+ * How often a schedule repeats, in words: "Monthly", or "Every 15 days" for a custom number of days.
+ * @param {{frequency: string, every?: number}} schedule
+ * @returns {string}
+ */
+export function frequencyLabel({ frequency, every }) {
+  if (frequency === 'days') return every === 1 ? 'Every day' : `Every ${every} days`;
+
+  return frequencies.find(([value]) => value === frequency)?.[1] ?? '';
+}
 
 /**
  * Record identifiers are short ASCII slugs or UUIDs.
@@ -29,7 +43,7 @@ export function requireValid(condition, message) {
 /** @typedef {{currency: string, openingBalance: number, theme: string}} Settings */
 /** @typedef {{kind: string, amount: number, description: string, tags: string[]}} EntryDetails */
 /** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
-/** @typedef {EntryDetails & {anchor: string, frequency: string, endsOn: string|null, paycheck: boolean}} ScheduleDetails */
+/** @typedef {EntryDetails & {anchor: string, frequency: string, every?: number, endsOn: string|null, paycheck: boolean, autopay?: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
 /** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Ledger */
@@ -194,13 +208,16 @@ export function scheduleDetails(value) {
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
   requireValid(frequencies.some(([frequency]) => frequency === value.frequency), 'Choose how often it repeats.');
   const { anchor, frequency, endsOn = null, paycheck = false, autopay = false } = value;
+  const every = frequency === 'days' ? value.every : undefined;
+
+  requireValid(frequency !== 'days' || (Number.isInteger(every) && every >= 1 && every <= MAX_EVERY), `Enter how many days apart, from 1 to ${MAX_EVERY}.`);
 
   requireValid(endsOn === null || (isDate(endsOn) && endsOn >= anchor), 'Choose an end date on or after the first date.');
   requireValid(paycheck === false || (paycheck === true && details.kind === 'income'), 'Only income can be a paycheck.');
   requireValid(typeof autopay === 'boolean', 'Invalid autopay setting.');
 
-  // Autopay is stored only when on, so schedules saved without it read the same.
-  return autopay ? { ...details, anchor, frequency, endsOn, paycheck, autopay } : { ...details, anchor, frequency, endsOn, paycheck };
+  // Autopay is stored only when on and the day count only for a custom repeat, so other schedules read the same.
+  return { ...details, anchor, frequency, ...every && { every }, endsOn, paycheck, ...autopay && { autopay } };
 }
 
 /**

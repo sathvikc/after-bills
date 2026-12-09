@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
 import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
+import { frequencyLabel } from '../src/js/domain/records.js';
 
 const entry = (id, kind, amount, settledOn) => ({ id, kind, amount, settledOn });
 
@@ -357,4 +358,12 @@ test('Recurring totals cover active bills and income together, with weekly and e
     ['Active', 4333n, 433333n, true, ['gym', 'pay']],
     ['Paused', undefined, undefined, false, ['tv']]
   ]);
+});
+
+test('a custom repeat costs a month its yearly total over twelve, and reads as every N days', () => {
+  assert.equal(monthlyCost({ amount: 1200, frequency: 'days', every: 15 }), 2433n);
+  assert.equal(monthlyCost({ amount: 1000, frequency: 'days', every: 1 }), 30416n);
+  assert.equal(frequencyLabel({ frequency: 'days', every: 15 }), 'Every 15 days');
+  assert.equal(frequencyLabel({ frequency: 'days', every: 1 }), 'Every day');
+  assert.equal(frequencyLabel({ frequency: 'biweekly' }), 'Every 2 weeks');
 });

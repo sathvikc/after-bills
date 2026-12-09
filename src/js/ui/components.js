@@ -3,7 +3,7 @@ import { daysBetween } from '../domain/dates.js';
 import { formatMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
-import { frequencies, tagKey } from '../domain/records.js';
+import { frequencyLabel, tagKey } from '../domain/records.js';
 import { dateLabel, entryName, tagDetail } from '../state/view-state.js';
 
 export { dateLabel, entryName, tagDetail };
@@ -392,7 +392,7 @@ export function scheduleRows(editor) {
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
       const title = entryName(schedule);
-      const frequency = frequencies.find(([value]) => value === schedule.frequency)[1];
+      const frequency = frequencyLabel(schedule);
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
       const tagText = tagDetail(schedule);
       const text = [when, tagText].filter(Boolean).join(', ');
@@ -407,7 +407,7 @@ export function scheduleRows(editor) {
       tags.hidden = !tagText;
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
-      date.textContent = per[schedule.frequency];
+      date.textContent = per[schedule.frequency] ?? frequency.toLowerCase();
       edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
     }
   };

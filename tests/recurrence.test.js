@@ -467,3 +467,38 @@ test('a change from a date already edited on its own saves that date too, and ke
   assert.equal(dec.status, 'pending');
   assert.throws(() => changeFromOccurrence(ended, { ...input, id: dec.id, expectedVersion: dec.version, scheduleVersion: ended.schedules[0].version, date: dec.date }, today), /running schedule/);
 });
+
+test('a custom repeat lands every N days from its first date and survives a backup', () => {
+  const pay = { id: 'pay', kind: 'income', amount: 240000, description: 'Pay', tags: [], anchor: '2026-01-06', frequency: 'days', every: 15 };
+  const ledger = change(emptyLedger(), pay, '2026-01-01');
+
+  assert.equal(ledger.schedules[0].every, 15);
+  assert.deepEqual(scheduledEntries(ledger, '2026-03-01').filter(entry => entry.date <= '2026-03-01').map(entry => entry.date), [
+    '2026-01-06', '2026-01-21', '2026-02-05', '2026-02-20'
+  ]);
+  assert.equal(findEntry(ledger, 'r:pay:2026-02-20').amount, 240000);
+  assert.equal(findEntry(ledger, 'r:pay:2026-02-21'), null);
+
+  // Changing the count from today keeps the dates already passed.
+  const weekly = change(ledger, { ...pay, every: 7 }, '2026-02-06');
+
+  assert.deepEqual(scheduledEntries(weekly, '2026-02-21').filter(entry => entry.date <= '2026-02-21').map(entry => entry.date), [
+    '2026-01-06', '2026-01-21', '2026-02-05', '2026-02-10', '2026-02-17'
+  ]);
+
+  const restored = parseBackup(exportBackup(ledger));
+
+  assert.equal(restored.schedules[0].every, 15);
+  assert.equal(restored.schedules[0].periods[0].every, 15);
+});
+
+test('a custom repeat needs a whole number of days from 1 to 365, and other repeats store none', () => {
+  const base = { id: 'x', kind: 'expense', amount: 100, description: '', tags: [], anchor: '2026-01-01', frequency: 'days' };
+
+  for (const every of [undefined, 0, 1.5, 366, '15']) {
+    assert.throws(() => change(emptyLedger(), { ...base, every }, '2026-01-01'), /from 1 to 365/);
+  }
+
+  assert.equal(change(emptyLedger(), { ...base, every: 1 }, '2026-01-01').schedules[0].every, 1);
+  assert.equal(Object.hasOwn(change(emptyLedger(), { ...base, frequency: 'monthly', every: 15 }, '2026-01-01').schedules[0], 'every'), false);
+});

@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
-import { frequencies, matchTagSpelling, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
+import { frequencies, matchTagSpelling, MAX_EVERY, MAX_TAGS, starterTags, tagKey } from '../domain/records.js';
 import { descriptionSuggestions, descriptionTags, rankTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
 import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
@@ -20,7 +20,7 @@ const handlers = [
 const sheet = state({
   mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
   removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01',
-  descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, today: '', firstHidden: true,
+  descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, everyHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true,
   description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
@@ -38,6 +38,21 @@ function amountField(currency, value, autofocus = value == null) {
 function dateField(name, latest) {
   return node('label', { className: 'field' }, node('span', { 'data-bind': 'dateLabel' }),
     node('input', { name, type: 'date', required: true, min: '0001-01-01', max: latest ?? '9999-12-31', 'data-bind': 'anchor' }));
+}
+
+/** The day count for a custom repeat, shown only while "Every … days" is chosen. */
+function everyField(value = 15) {
+  return node('label', { className: 'field', 'data-hidden': 'everyHidden' }, node('span', { text: 'Every how many days' }),
+    node('input', {
+      name: 'every', type: 'number', inputmode: 'numeric', min: 1, max: MAX_EVERY, step: 1, required: true, value, 'data-disabled': 'everyHidden'
+    }));
+}
+
+/** The repeat fields of a form: the frequency, plus the day count for a custom repeat. */
+function repeatDetails(values) {
+  const frequency = values.get('repeat');
+
+  return frequency === 'days' ? { frequency, every: Number(values.get('every')) } : { frequency };
 }
 
 function endField(value = '') {
@@ -164,6 +179,7 @@ function deriveSheet() {
 
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.endHidden = !repeating;
+  sheet.everyHidden = frequency !== 'days';
   sheet.endMin = anchor || '0001-01-01';
   sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
@@ -416,7 +432,7 @@ export function createEditor(notify) {
     if (entry?.seriesId) content.push(scheduleNote(entry));
     // Right under the date, so the choice shows without scrolling: [amount, type, date, scope, description, tags].
     if (series) content.splice(3, 0, scopeField(series));
-    if (repeatable) content.splice(3, 0, endField(), firstField(!entry || recorded));
+    if (repeatable) content.splice(3, 0, everyField(), endField(), firstField(!entry || recorded));
 
     show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
       const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
@@ -425,7 +441,7 @@ export function createEditor(notify) {
 
       if (frequency) {
         const schedule = {
-          ...input, anchor: when, frequency, endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
+          ...input, anchor: when, ...repeatDetails(values), endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
         };
 
         if (entry) {
@@ -561,11 +577,11 @@ export function createEditor(notify) {
   function editSchedule(schedule) {
     const currency = data.ledger.settings.currency;
 
-    prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor });
-    const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('frequency', frequencies, schedule.frequency)));
+    prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor, frequency: schedule.frequency });
+    const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('repeat', frequencies, schedule.frequency, { 'data-bind': 'repeat' })));
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, true);
 
-    content.splice(3, 0, endField(schedule.endsOn ?? ''));
+    content.splice(3, 0, everyField(schedule.every), endField(schedule.endsOn ?? ''));
     content.push(node('label', { className: 'check-field' },
       node('input', { type: 'checkbox', name: 'autopay', checked: Boolean(schedule.autopay) }),
       node('span', { text: schedule.kind === 'income' ? 'Received automatically' : 'Paid automatically' }),
@@ -582,7 +598,7 @@ export function createEditor(notify) {
     show('Edit schedule', content, async values => {
       await actions.changeSchedule({
         ...details(values, currency), id: schedule.id, expectedVersion: schedule.version,
-        anchor: values.get('anchor'), frequency: values.get('frequency'),
+        anchor: values.get('anchor'), ...repeatDetails(values),
         endsOn: values.get('endsOn') || null, paused: values.has('paused'), autopay: values.has('autopay')
       });
 

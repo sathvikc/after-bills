@@ -3,28 +3,31 @@ import { entryDetails, ledgerTags, matchTagSpelling, occurrenceId, requireValid,
 
 const intervals = { weekly: 7, biweekly: 14 };
 
-function slotAt(anchor, frequency, index) {
+/** Days between dates of a weekly, every-2-weeks or every-N-days period. */
+const stepDays = ({ frequency, every }) => frequency === 'days' ? every : intervals[frequency];
+
+function slotAt({ anchor, frequency, every }, index) {
   if (frequency === 'monthly') return anchoredMonth(anchor, index);
 
-  const days = index * intervals[frequency];
+  const days = index * stepDays({ frequency, every });
 
   if (days > daysBetween(anchor, '9999-12-31')) return null;
 
   return addDays(anchor, days);
 }
 
-function firstPossibleIndex(anchor, frequency, from) {
-  return frequency === 'monthly'
-    ? Math.max(0, monthsBetween(anchor, from))
-    : Math.max(0, Math.ceil(daysBetween(anchor, from) / intervals[frequency]));
+function firstPossibleIndex(period, from) {
+  return period.frequency === 'monthly'
+    ? Math.max(0, monthsBetween(period.anchor, from))
+    : Math.max(0, Math.ceil(daysBetween(period.anchor, from) / stepDays(period)));
 }
 
 /** Period changes use an exclusive until date. A payment schedule can also have an inclusive end date. */
 export function* occurrenceDates(period, through = null) {
-  const { anchor, frequency, from, until, endsOn } = period;
+  const { from, until, endsOn } = period;
 
-  for (let index = firstPossibleIndex(anchor, frequency, from); ; index += 1) {
-    const date = slotAt(anchor, frequency, index);
+  for (let index = firstPossibleIndex(period, from); ; index += 1) {
+    const date = slotAt(period, index);
 
     if (!date || (until && date >= until)) return;
     if (date < from) continue;
