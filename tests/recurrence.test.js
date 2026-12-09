@@ -502,3 +502,37 @@ test('a custom repeat needs a whole number of days from 1 to 365, and other repe
   assert.equal(change(emptyLedger(), { ...base, every: 1 }, '2026-01-01').schedules[0].every, 1);
   assert.equal(Object.hasOwn(change(emptyLedger(), { ...base, frequency: 'monthly', every: 15 }, '2026-01-01').schedules[0], 'every'), false);
 });
+
+test('every 3 months and yearly keep the day of the month, clamping the 31st and the 29th of February', () => {
+  const card = { id: 'card', kind: 'expense', amount: 9900, description: 'Annual fee', tags: [], anchor: '2026-01-31', frequency: 'months', every: 3 };
+  const quarterly = change(emptyLedger(), card, '2026-01-01');
+
+  assert.deepEqual(scheduledEntries(quarterly, '2027-02-01').filter(entry => entry.date <= '2027-02-01').map(entry => entry.date), [
+    '2026-01-31', '2026-04-30', '2026-07-31', '2026-10-31', '2027-01-31'
+  ]);
+
+  // Edited in the middle of the year, the schedule keeps its quarters rather than restarting from the edit.
+  const edited = change(quarterly, { ...card, amount: 12000 }, '2026-06-15');
+
+  assert.equal(findEntry(edited, 'r:card:2026-07-31').amount, 12000);
+  assert.equal(findEntry(edited, 'r:card:2026-06-30'), null);
+
+  const yearly = change(emptyLedger(), { ...card, id: 'leap', anchor: '2024-02-29', every: 12 }, '2024-01-01');
+
+  assert.deepEqual(scheduledEntries(yearly, '2028-03-01').filter(entry => entry.date <= '2028-03-01').map(entry => entry.date), [
+    '2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29'
+  ]);
+});
+
+test('every 1 or 2 weeks and every month are stored as the weekly, biweekly and monthly repeats, and counts are checked per unit', () => {
+  const base = { id: 'x', kind: 'expense', amount: 100, description: '', tags: [], anchor: '2026-01-01' };
+  const stored = input => change(emptyLedger(), { ...base, ...input }, '2026-01-01').schedules[0];
+
+  assert.deepEqual([stored({ frequency: 'weeks', every: 1 }).frequency, Object.hasOwn(stored({ frequency: 'weeks', every: 1 }), 'every')], ['weekly', false]);
+  assert.equal(stored({ frequency: 'weeks', every: 2 }).frequency, 'biweekly');
+  assert.equal(stored({ frequency: 'months', every: 1 }).frequency, 'monthly');
+  assert.deepEqual([stored({ frequency: 'weeks', every: 4 }).frequency, stored({ frequency: 'weeks', every: 4 }).every], ['weeks', 4]);
+  assert.throws(() => stored({ frequency: 'weeks', every: 53 }), /from 1 to 52 weeks/);
+  assert.throws(() => stored({ frequency: 'months', every: 121 }), /from 1 to 120 months/);
+  assert.throws(() => stored({ frequency: 'yearly' }), /how often/);
+});

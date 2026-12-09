@@ -7,20 +7,35 @@ export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utili
 const themes = ['system', 'light', 'dark'];
 const kinds = ['expense', 'income'];
 
-export const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['days', 'Every … days']];
+const fixedFrequencies = { weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly' };
 
-/** The longest custom repeat, in days. */
-export const MAX_EVERY = 365;
+/** Repeats counted in a unit, with the most of that unit allowed between dates. */
+export const repeatUnits = { days: 365, weeks: 52, months: 120 };
+
+const unitNames = { days: ['day', 'days'], weeks: ['week', 'weeks'], months: ['month', 'months'] };
 
 /**
- * How often a schedule repeats, in words: "Monthly", or "Every 15 days" for a custom number of days.
+ * How often a schedule repeats, in words: "Monthly", "Every 3 months", "Yearly" or "Every 15 days".
  * @param {{frequency: string, every?: number}} schedule
  * @returns {string}
  */
 export function frequencyLabel({ frequency, every }) {
-  if (frequency === 'days') return every === 1 ? 'Every day' : `Every ${every} days`;
+  if (fixedFrequencies[frequency]) return fixedFrequencies[frequency];
+  if (frequency === 'months' && every % 12 === 0) return every === 12 ? 'Yearly' : `Every ${every / 12} years`;
 
-  return frequencies.find(([value]) => value === frequency)?.[1] ?? '';
+  const [one, many] = unitNames[frequency] ?? [];
+
+  if (!one) return '';
+
+  return every === 1 ? `Every ${one}` : `Every ${every} ${many}`;
+}
+
+/** One way to store each repeat: every 1 or 2 weeks and every 1 month are the weekly, biweekly and monthly repeats. */
+function canonicalRepeat(frequency, every) {
+  if (frequency === 'weeks' && every <= 2) return { frequency: every === 1 ? 'weekly' : 'biweekly' };
+  if (frequency === 'months' && every === 1) return { frequency: 'monthly' };
+
+  return repeatUnits[frequency] ? { frequency, every } : { frequency };
 }
 
 /**
@@ -206,11 +221,13 @@ export function scheduleDetails(value) {
   const details = entryDetails(value);
 
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
-  requireValid(frequencies.some(([frequency]) => frequency === value.frequency), 'Choose how often it repeats.');
-  const { anchor, frequency, endsOn = null, paycheck = false, autopay = false } = value;
-  const every = frequency === 'days' ? value.every : undefined;
+  requireValid(fixedFrequencies[value.frequency] || repeatUnits[value.frequency], 'Choose how often it repeats.');
+  const { anchor, endsOn = null, paycheck = false, autopay = false } = value;
+  const most = repeatUnits[value.frequency];
 
-  requireValid(frequency !== 'days' || (Number.isInteger(every) && every >= 1 && every <= MAX_EVERY), `Enter how many days apart, from 1 to ${MAX_EVERY}.`);
+  requireValid(!most || (Number.isInteger(value.every) && value.every >= 1 && value.every <= most),
+    `Enter how often it repeats, from 1 to ${most} ${value.frequency}.`);
+  const { frequency, every } = canonicalRepeat(value.frequency, value.every);
 
   requireValid(endsOn === null || (isDate(endsOn) && endsOn >= anchor), 'Choose an end date on or after the first date.');
   requireValid(paycheck === false || (paycheck === true && details.kind === 'income'), 'Only income can be a paycheck.');

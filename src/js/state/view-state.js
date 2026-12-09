@@ -201,12 +201,14 @@ function row(prefix, record, today, next = '') {
 const perYear = { weekly: 52n, biweekly: 26n, monthly: 12n };
 
 /**
- * What a schedule costs a month on average: weekly, every-2-weeks and every-N-days amounts spread over the year.
+ * What a schedule costs a month on average: repeats that are not monthly are spread over the year.
  * @param {{amount: bigint|number, frequency: string, every?: number}} schedule
  * @returns {bigint}
  */
 export function monthlyCost({ amount, frequency, every }) {
   if (frequency === 'days') return BigInt(amount) * 365n / (12n * BigInt(every));
+  if (frequency === 'weeks') return BigInt(amount) * 52n / (12n * BigInt(every));
+  if (frequency === 'months') return BigInt(amount) / BigInt(every);
 
   return BigInt(amount) * perYear[frequency] / 12n;
 }

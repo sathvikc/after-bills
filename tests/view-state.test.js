@@ -367,3 +367,12 @@ test('a custom repeat costs a month its yearly total over twelve, and reads as e
   assert.equal(frequencyLabel({ frequency: 'days', every: 1 }), 'Every day');
   assert.equal(frequencyLabel({ frequency: 'biweekly' }), 'Every 2 weeks');
 });
+
+test('month and week repeats read in words and cost a month their share', () => {
+  assert.equal(frequencyLabel({ frequency: 'months', every: 3 }), 'Every 3 months');
+  assert.equal(frequencyLabel({ frequency: 'months', every: 12 }), 'Yearly');
+  assert.equal(frequencyLabel({ frequency: 'months', every: 24 }), 'Every 2 years');
+  assert.equal(frequencyLabel({ frequency: 'weeks', every: 4 }), 'Every 4 weeks');
+  assert.equal(monthlyCost({ amount: 9900, frequency: 'months', every: 3 }), 3300n);
+  assert.equal(monthlyCost({ amount: 1200, frequency: 'weeks', every: 4 }), 1300n);
+});

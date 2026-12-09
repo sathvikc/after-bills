@@ -407,7 +407,7 @@ export function scheduleRows(editor) {
       tags.hidden = !tagText;
       amount.textContent = signedMoney(schedule);
       amount.classList.toggle('positive', schedule.kind === 'income');
-      date.textContent = per[schedule.frequency] ?? frequency.toLowerCase();
+      date.textContent = per[schedule.frequency] ?? (frequency === 'Yearly' ? 'a year' : frequency.toLowerCase());
       edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${frequency}${text ? `, ${text}` : ''}. Edit schedule`);
     }
   };

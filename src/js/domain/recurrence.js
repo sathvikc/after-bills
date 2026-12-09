@@ -3,11 +3,16 @@ import { entryDetails, ledgerTags, matchTagSpelling, occurrenceId, requireValid,
 
 const intervals = { weekly: 7, biweekly: 14 };
 
-/** Days between dates of a weekly, every-2-weeks or every-N-days period. */
-const stepDays = ({ frequency, every }) => frequency === 'days' ? every : intervals[frequency];
+/** Days between dates of a period counted in days or weeks. */
+const stepDays = ({ frequency, every }) => frequency === 'days' ? every : frequency === 'weeks' ? every * 7 : intervals[frequency];
+
+/** Months between dates of a period counted in months, or 0 for one counted in days. */
+const stepMonths = ({ frequency, every }) => frequency === 'monthly' ? 1 : frequency === 'months' ? every : 0;
 
 function slotAt({ anchor, frequency, every }, index) {
-  if (frequency === 'monthly') return anchoredMonth(anchor, index);
+  const months = stepMonths({ frequency, every });
+
+  if (months) return anchoredMonth(anchor, index * months);
 
   const days = index * stepDays({ frequency, every });
 
@@ -17,8 +22,10 @@ function slotAt({ anchor, frequency, every }, index) {
 }
 
 function firstPossibleIndex(period, from) {
-  return period.frequency === 'monthly'
-    ? Math.max(0, monthsBetween(period.anchor, from))
+  const months = stepMonths(period);
+
+  return months
+    ? Math.max(0, Math.floor(monthsBetween(period.anchor, from) / months))
     : Math.max(0, Math.ceil(daysBetween(period.anchor, from) / stepDays(period)));
 }
 
