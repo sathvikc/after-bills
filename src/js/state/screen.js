@@ -11,6 +11,7 @@ import { data, ui } from './store.js';
 import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel, momentLabel, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const monthOnly = new Intl.DateTimeFormat(undefined, { month: 'long' });
 
 const titles = { home: 'Home', ledger: 'Ledger', charts: 'Charts', settings: 'Settings' };
 
@@ -37,7 +38,7 @@ function dashboard() {
   ui.dashboard = ledger ? deriveLedger(ledger, today) : null;
 }
 
-/** The balance card, the two previews and the setup steps. */
+/** The balance card (free to spend, have now, hold for bills, spent this month), the two previews and the setup steps. */
 function home() {
   const ledger = data.ledger;
   const view = ui.dashboard;
@@ -50,6 +51,10 @@ function home() {
   const cutoff = dateLabel(view.through, today);
   const short = view.available < 0n;
   const bills = view.pending.filter(entry => entry.kind === 'expense' && entry.date <= view.through).length;
+  const monthStart = periodStart('month', today);
+  const monthEnd = periodEnd('month', today);
+  const spent = view.history.filter(entry => entry.kind === 'expense' && entry.settledOn >= monthStart && entry.settledOn <= monthEnd)
+    .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
   const cashDone = ledger.settings.openingBalance !== 0;
   const billsDone = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
   const incomeDone = ledger.schedules.some(item => item.kind === 'income') || ledger.entries.some(entry => entry.kind === 'income');
@@ -62,6 +67,11 @@ function home() {
     ui.notShort = !short;
     ui.cash = formatMoney(view.cash, currency);
     ui.reserved = formatMoney(view.reserved, currency);
+    ui.spent = formatMoney(spent, currency);
+    ui.spentLabel = `Spent in ${monthOnly.format(new Date(`${today}T00:00`))}`;
+    // Bills are held to month end; only a payday after it stretches the hold, and then the card says so.
+    ui.holdNote = view.through > monthEnd ? `Holding bills through your next payday, ${cutoff}.` : '';
+    ui.noHoldNote = view.through <= monthEnd;
     ui.shortfallText = short ? `Short ${formatMoney(-view.available, currency)} before ${cutoff}. ${bills === 1 ? '1 bill is due' : `${bills} bills are due`}. ` : '';
     ui.recentRows = recent;
     ui.hasRecent = recent.length > 0;

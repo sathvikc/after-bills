@@ -309,8 +309,9 @@ test('an unpaid bill stays overdue and reserved until it is paid late, then the 
   const open = deriveLedger(ledger, '2026-01-25');
 
   assert.deepEqual(open.pending.map(entry => entry.date).slice(0, 2), ['2026-01-10', '2026-02-10']);
-  assert.equal(open.reserved, 8000n);
-  assert.equal(open.available, -8000n);
+  // Only the overdue January date falls in this month; February's is not held yet.
+  assert.equal(open.reserved, 4000n);
+  assert.equal(open.available, -4000n);
 
   const entry = findEntry(ledger, 'r:phone:2026-01-10');
   const late = { ...settleEntry(ledger, { id: entry.id, expectedVersion: entry.version, amount: 4000, date: '2026-01-25' }, '2026-01-25'), revision: 1 };
@@ -318,7 +319,7 @@ test('an unpaid bill stays overdue and reserved until it is paid late, then the 
 
   assert.equal(after.pending[0].date, '2026-02-10');
   assert.equal(after.cash, -4000n);
-  assert.equal(after.reserved, 4000n);
+  assert.equal(after.reserved, 0n);
   assert.equal(after.history[0].settledOn, '2026-01-25');
 });
 

@@ -96,6 +96,18 @@
 .balance-metric { padding-right: .75rem; }
 .balance-metric + .balance-metric { border-left: 1px solid var(--card-line); padding: 0 0 0 .95rem; }
 .balance-metric dt { color: var(--card-muted); font-size: .86rem; }
+.balance-spent {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: .8rem;
+  padding-top: .7rem;
+  border-top: 1px solid var(--card-line);
+}
+.balance-spent dt { color: var(--card-muted); font-size: .86rem; }
+.balance-spent dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hold-note { margin-top: -.35rem; color: var(--card-muted); font-size: .84rem; }
 .balance-metric dd {
   margin: .23rem 0 0;
   font-size: clamp(1.22rem, 3.2vw, 1.65rem);

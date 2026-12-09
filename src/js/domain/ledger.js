@@ -1,14 +1,20 @@
 import { chartDetails } from './charts.js';
-import { addDays, isDate, laterDate } from './dates.js';
+import { addDays, isDate, laterDate, periodEnd } from './dates.js';
 import { entryDetails, ledgerTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findEntry, nextPayday, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
-/** Bills are reserved through the next payday after today, so payday itself covers the following cycle. */
+/**
+ * Bills are held through the end of this month. When the next payday falls after that, they are held through it
+ * too (that day included), so bills due early next month, before the money arrives, are not counted as free.
+ * @param {import('./records.js').Ledger} ledger
+ * @param {string} today
+ * @returns {{through: string, hasPayday: boolean}}
+ */
 export function reservationWindow(ledger, today) {
   const payday = nextPayday(ledger, today);
 
-  return { through: payday ?? addDays(today, 30), hasPayday: payday !== null };
+  return { through: laterDate(periodEnd('month', today), payday ?? today), hasPayday: payday !== null };
 }
 
 function calculateBalances(ledger, entries, through) {

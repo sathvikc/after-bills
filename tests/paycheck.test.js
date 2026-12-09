@@ -16,28 +16,28 @@ function schedule(ledger, input, today) {
   return { ...changeSchedule(ledger, { ...input, expectedVersion }, today), revision: ledger.revision + 1 };
 }
 
-test('without repeating income, bills are reserved for the next 30 days', () => {
-  assert.deepEqual(reservationWindow(emptyLedger(), '2026-01-10'), { through: '2026-02-09', hasPayday: false });
+test('without repeating income, bills are held through the end of the month', () => {
+  assert.deepEqual(reservationWindow(emptyLedger(), '2026-01-10'), { through: '2026-01-31', hasPayday: false });
 
   const rent = schedule(emptyLedger(), { ...salary, kind: 'expense', category: 'Housing', paycheck: false }, '2026-01-10');
 
-  assert.deepEqual(reservationWindow(rent, '2026-01-10'), { through: '2026-02-09', hasPayday: false });
+  assert.deepEqual(reservationWindow(rent, '2026-01-10'), { through: '2026-01-31', hasPayday: false });
 });
 
-test('the next repeating income date ends the window, and on payday the window runs to the following one', () => {
+test('a payday before month end changes nothing, and from payday on the hold runs to the next one after month end', () => {
   const ledger = schedule(emptyLedger(), salary, '2026-01-01');
 
-  assert.deepEqual(reservationWindow(ledger, '2026-01-10'), { through: '2026-01-15', hasPayday: true });
+  assert.deepEqual(reservationWindow(ledger, '2026-01-10'), { through: '2026-01-31', hasPayday: true });
   assert.deepEqual(reservationWindow(ledger, '2026-01-15'), { through: '2026-02-15', hasPayday: true });
   assert.deepEqual(reservationWindow(ledger, '2026-01-16'), { through: '2026-02-15', hasPayday: true });
 });
 
 test('the window ignores unreceived paychecks and uses the schedule dates after today', () => {
   const ledger = schedule(emptyLedger(), salary, '2026-01-01');
-  const view = deriveLedger(ledger, '2026-03-02');
+  const view = deriveLedger(ledger, '2026-03-20');
 
-  assert.equal(view.pending.filter(entry => entry.date < '2026-03-02').length, 2);
-  assert.equal(view.through, '2026-03-15');
+  assert.equal(view.pending.filter(entry => entry.date < '2026-03-20').length, 3);
+  assert.equal(view.through, '2026-04-15');
 });
 
 test('the earliest active repeating income wins, with or without the old paycheck flag, and paused or ended ones fall back', () => {
@@ -45,14 +45,15 @@ test('the earliest active repeating income wins, with or without the old paychec
 
   ledger = schedule(ledger, { ...salary, id: 'contract', anchor: '2026-01-05', frequency: 'biweekly' }, '2026-01-01');
 
-  assert.equal(reservationWindow(ledger, '2026-01-06').through, '2026-01-15');
-  assert.equal(reservationWindow(ledger, '2026-01-16').through, '2026-01-19');
+  assert.equal(reservationWindow(ledger, '2026-01-06').through, '2026-01-31');
+  // Late in the month the next paydays are Feb 2 (contract) and Feb 15 (salary): the earlier one ends the hold.
+  assert.equal(reservationWindow(ledger, '2026-01-20').through, '2026-02-02');
 
   ledger = schedule(ledger, { ...salary, id: 'contract', anchor: '2026-01-05', frequency: 'biweekly', paused: true }, '2026-01-16');
-  assert.equal(reservationWindow(ledger, '2026-01-16').through, '2026-02-15');
+  assert.equal(reservationWindow(ledger, '2026-01-20').through, '2026-02-15');
 
   ledger = schedule(ledger, { ...salary, endsOn: '2026-01-31' }, '2026-01-16');
-  assert.deepEqual(reservationWindow(ledger, '2026-01-16'), { through: '2026-02-15', hasPayday: false });
+  assert.deepEqual(reservationWindow(ledger, '2026-01-20'), { through: '2026-01-31', hasPayday: false });
 
   ledger = schedule(emptyLedger(), { ...salary, paycheck: false }, '2026-01-01');
   assert.deepEqual(reservationWindow(ledger, '2026-01-20'), { through: '2026-02-15', hasPayday: true });

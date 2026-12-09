@@ -26,12 +26,14 @@ function balanceMetric(label, key) {
 function balanceSummary() {
   return node('section', { className: 'balance-summary', 'aria-labelledby': 'balance-label' },
     node('div', {},
-      node('h2', { id: 'balance-label', text: 'Available to spend', tabindex: '-1' }),
+      node('h2', { id: 'balance-label', text: 'Free to spend', tabindex: '-1' }),
       node('p', { className: 'hero-amount', 'data-bind': 'available', 'data-class-shortfall': 'isShort' }),
       node('p', { className: 'shortfall-note', 'data-hidden': 'notShort' },
         node('span', { 'data-bind': 'shortfallText' }), node('a', { href: '#upcoming', text: 'Review bills' }))),
     node('dl', { className: 'balance-metrics' },
-      balanceMetric('Cash balance', 'cash'), balanceMetric('Reserved for bills', 'reserved')));
+      balanceMetric('Have now', 'cash'), balanceMetric('Hold for bills', 'reserved'),
+      node('div', { className: 'balance-spent' }, node('dt', { 'data-bind': 'spentLabel' }), node('dd', { 'data-bind': 'spent' }))),
+    node('p', { className: 'hold-note', 'data-hidden': 'noHoldNote', 'data-bind': 'holdNote' }));
 }
 
 function setupStep(key, title, text, action) {
@@ -55,7 +57,7 @@ function setupCard() {
   return panel('Set up After Bills', node('ol', { className: 'setup-steps' },
     setupStep('cash', 'Enter the cash you have now',
       'The money in the account you spend from today. Leave out credit limits and pay you have not received.', cash),
-    setupStep('income', 'Add your income', 'Add your pay as repeating income so bills are reserved until payday, or add it each time you are paid.',
+    setupStep('income', 'Add your income', 'Add your pay as repeating income, or add it each time you are paid. Bills due before a payday early next month are held too.',
       node('button', { type: 'button', className: 'button secondary small', 'data-onclick': 'addIncome', text: 'Add income' })),
     setupStep('bills', 'Add the bills you already owe',
       'Loan payments, subscriptions and card balances, on their due dates. Choose a repeat for the ones that come back.',
