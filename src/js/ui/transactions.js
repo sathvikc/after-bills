@@ -34,9 +34,9 @@ function filterSheet() {
           node('p', { className: 'filter-label', text: 'Tags' }),
           node('details', { className: 'tag-dropdown', 'data-hidden': 'noTags' },
             node('summary', {}, node('span', { 'data-bind': 'tagChoiceLabel' })),
-            node('p', { className: 'muted', text: 'Shows entries with any chosen tag.' }),
+            node('p', { className: 'muted', text: 'Shows transactions with any chosen tag.' }),
             tags),
-          node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to entries to filter by them.' })),
+          node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to transactions to filter by them.' })),
         node('div', { className: 'sheet-actions' },
           node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearFilters', 'data-disabled': 'noFilters', text: 'Clear' }),
           node('button', { type: 'button', className: 'button primary', 'data-onclick': 'closeFilters', text: 'Done' }))))

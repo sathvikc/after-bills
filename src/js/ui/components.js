@@ -4,9 +4,9 @@ import { formatMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
-import { dateLabel, entryName, tagDetail } from '../state/view-state.js';
+import { dateLabel, transactionName, tagDetail } from '../state/view-state.js';
 
-export { dateLabel, entryName, tagDetail };
+export { dateLabel, transactionName, tagDetail };
 
 /**
  * Create an element. Text is assigned as text, never parsed as HTML.
@@ -254,7 +254,7 @@ function labelParts() {
 }
 
 /**
- * Repeat options for recorded entries: one button per row that opens the entry.
+ * Repeat options for recorded transactions: one button per row that opens the transaction.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function recordRows(editor) {
@@ -266,7 +266,7 @@ export function recordRows(editor) {
       const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const amount = node('strong', { className: 'item-amount' });
       const date = node('span', { className: 'muted item-date' });
-      const edit = button('', () => editor.editEntry(element.row.record), { className: 'entry-control' });
+      const edit = button('', () => editor.editTransaction(element.row.record), { className: 'transaction-control' });
 
       element.className = 'record-row';
       edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
@@ -283,13 +283,13 @@ export function recordRows(editor) {
 
       element.row = row;
       recordTile(tile, record);
-      name.textContent = entryName(record);
+      name.textContent = transactionName(record);
       detail.textContent = text;
       detail.hidden = !text;
       amount.textContent = money;
       amount.classList.toggle('positive', income);
       date.textContent = when;
-      edit.setAttribute('aria-label', `${entryName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}. Edit`);
+      edit.setAttribute('aria-label', `${transactionName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}. Edit`);
     }
   };
 }
@@ -298,12 +298,12 @@ export function recordRows(editor) {
 const signedMoney = record => `${record.kind === 'income' ? '+' : '-'}${formatMoney(record.amount, currency())}`;
 
 /** The Activity row shape: one button holding the icon, title, tags line, and amount over a date. */
-function entryButton(handler) {
+function transactionButton(handler) {
   const parts = labelParts();
   const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
   const amount = node('strong', { className: 'item-amount' });
   const date = node('span', { className: 'muted item-date' });
-  const edit = button('', handler, { className: 'entry-control' });
+  const edit = button('', handler, { className: 'transaction-control' });
 
   edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
 
@@ -311,7 +311,7 @@ function entryButton(handler) {
 }
 
 /**
- * Repeat options for unpaid entries, on Home and in Upcoming: an Activity-style row that opens the entry (Skip date
+ * Repeat options for unpaid transactions, on Home and in Upcoming: an Activity-style row that opens the transaction (Skip date
  * lives in its sheet), and a round check that marks it paid or received in one tap.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
@@ -320,7 +320,7 @@ export function pendingRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const parts = entryButton(() => editor.editEntry(element.row.record));
+      const parts = transactionButton(() => editor.editTransaction(element.row.record));
       // The icon is the check, like a to-do circle: it sits where every row's icon sits, so the layout matches Activity.
       const mark = node('span', { className: 'tile round', 'aria-hidden': 'true' });
       const settle = node('button', { type: 'button', className: 'button settle-tile' }, mark, node('span', { className: 'settle-mark', 'aria-hidden': 'true' }, icon('check')));
@@ -343,7 +343,7 @@ export function pendingRows(editor) {
       const { name, detail, tile, amount, date, edit, settle, mark } = element.parts;
       const income = record.kind === 'income';
       const today = ui.today;
-      const title = entryName(record);
+      const title = transactionName(record);
       const late = daysBetween(record.date, today);
       const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
       const autopay = record.seriesId && data.book.schedules.find(schedule => schedule.id === record.seriesId)?.autopay;
@@ -379,7 +379,7 @@ export function scheduleRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const parts = entryButton(() => editor.editSchedule(element.row.record));
+      const parts = transactionButton(() => editor.editSchedule(element.row.record));
       const tags = node('span', { className: 'muted item-detail' });
 
       parts.label.append(tags);
@@ -392,7 +392,7 @@ export function scheduleRows(editor) {
       const { name, detail, tags, tile, amount, date, edit } = element.parts;
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
-      const title = entryName(schedule);
+      const title = transactionName(schedule);
       const frequency = frequencyLabel(schedule);
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
       const tagText = tagDetail(schedule);

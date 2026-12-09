@@ -3,9 +3,9 @@ import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
 import { periodEnd } from '../src/js/domain/dates.js';
-import { changeSettings, deriveBook, saveEntry, settleEntry, skipEntry } from '../src/js/domain/book.js';
+import { changeSettings, deriveBook, saveTransaction, settleTransaction, skipTransaction } from '../src/js/domain/book.js';
 import { emptyBook } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, findTransaction } from '../src/js/domain/recurrence.js';
 
 /** What the store does after each write: one more revision, so record versions keep moving. */
 const commit = (book, next) => ({ ...next, revision: book.revision + 1 });
@@ -17,12 +17,12 @@ const schedule = (book, input, today) => {
 };
 
 const settle = (book, id, date, amount) => {
-  const entry = findEntry(book, id, date);
+  const transaction = findTransaction(book, id, date);
 
-  return commit(book, settleEntry(book, { id, expectedVersion: entry.version, amount: amount ?? entry.amount, date }, date));
+  return commit(book, settleTransaction(book, { id, expectedVersion: transaction.version, amount: amount ?? transaction.amount, date }, date));
 };
 
-const addEntry = (book, input, today) => commit(book, saveEntry(book, {
+const addTransaction = (book, input, today) => commit(book, saveTransaction(book, {
   expectedVersion: null, kind: 'expense', description: '', tags: [], date: today, ...input
 }, today));
 
@@ -35,12 +35,12 @@ const view = (book, today) => {
 /** Check the numbers that must hold on every day from the pending list itself, whatever the story says. */
 function assertConsistent(book, today) {
   const state = deriveBook(book, today);
-  const due = state.pending.filter(entry => entry.kind === 'expense' && entry.date <= state.through).reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+  const due = state.pending.filter(transaction => transaction.kind === 'expense' && transaction.date <= state.through).reduce((sum, transaction) => sum + BigInt(transaction.amount), 0n);
 
   assert.equal(state.reserved, due, `reserved on ${today}`);
   assert.equal(state.available, state.cash - state.reserved, `available on ${today}`);
   assert.equal(state.through, periodEnd('month', today), `bills are held to month end on ${today}`);
-  assert.equal(new Set(state.pending.map(entry => entry.id)).size, state.pending.length, `no repeated occurrence on ${today}`);
+  assert.equal(new Set(state.pending.map(transaction => transaction.id)).size, state.pending.length, `no repeated occurrence on ${today}`);
 }
 
 function monthStory() {
@@ -98,8 +98,8 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
   book = settle(book, 'r:rent:2026-02-01', '2026-02-01');
   check('2026-02-01', { cash: 420_000n, reserved: 30_000n, available: 390_000n, through: '2026-02-28' });
 
-  assert.equal(findEntry(book, 'r:card:2026-02-31'), null);
-  assert.equal(findEntry(book, 'r:card:2026-02-28').amount, 30_000);
+  assert.equal(findTransaction(book, 'r:card:2026-02-31'), null);
+  assert.equal(findTransaction(book, 'r:card:2026-02-28').amount, 30_000);
   check('2026-02-12', { cash: 420_000n, reserved: 30_000n, available: 390_000n, through: '2026-02-28' });
   book = settle(book, 'r:pay:2026-02-13', '2026-02-13');
   check('2026-02-13', { cash: 570_000n, reserved: 30_000n, available: 540_000n, through: '2026-02-28' });
@@ -118,7 +118,7 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
 
   // The 31st is back in March, with no drift from February.
   assert.equal(view(book, '2026-03-01').next, '2026-03-13');
-  assert.equal(findEntry(book, 'r:card:2026-03-31').status, 'pending');
+  assert.equal(findTransaction(book, 'r:card:2026-03-31').status, 'pending');
   assert.equal(deriveBook(book, '2026-03-01').history.length, 10);
 });
 
@@ -146,21 +146,21 @@ test('a bill nobody paid on its day keeps cutting what is available until it is 
   });
 
   // The paid card bill keeps the day it was due and the day it was paid.
-  const card = findEntry(book, 'r:card:2026-01-31');
+  const card = findTransaction(book, 'r:card:2026-01-31');
 
   assert.deepEqual([card.date, card.settledOn, card.amount], ['2026-01-31', '2026-02-03', 31_250]);
 });
 
 test('a skipped card bill is not reserved and the month after it is unaffected', () => {
   let book = monthStory();
-  const card = findEntry(book, 'r:card:2026-01-31');
+  const card = findTransaction(book, 'r:card:2026-01-31');
 
-  book = commit(book, skipEntry(book, { id: card.id, expectedVersion: card.version }));
+  book = commit(book, skipTransaction(book, { id: card.id, expectedVersion: card.version }));
   book = settle(book, 'r:rent:2026-01-01', '2026-01-01');
 
   // With the card skipped and rent paid, nothing is left to hold in January.
   assert.equal(view(book, '2026-01-30').reserved, 0n);
-  assert.equal(findEntry(book, 'r:card:2026-02-28').status, 'pending');
+  assert.equal(findTransaction(book, 'r:card:2026-02-28').status, 'pending');
 });
 
 function twoDevices() {
@@ -169,7 +169,7 @@ function twoDevices() {
 
   a = commit(a, changeSettings(a, { ...a.settings, openingBalance: 100_000, theme: 'dark' }, a.settings));
   a = schedule(a, { id: 'rent', kind: 'expense', amount: 80_000, description: 'Rent', tags: ['Housing'], anchor: '2026-01-01', frequency: 'monthly' }, setup);
-  a = addEntry(a, { id: 'coffee', amount: 450, description: 'Coffee', tags: ['Food'] }, '2026-01-02');
+  a = addTransaction(a, { id: 'coffee', amount: 450, description: 'Coffee', tags: ['Food'] }, '2026-01-02');
   a = commit(a, saveChart(a, { id: 'food', name: 'Food', tags: ['Food'] }));
 
   // B starts empty and takes A's first backup, as on a new phone.
@@ -192,18 +192,18 @@ test('a second device starts as a copy of the first from its backup', () => {
 test('after each import the receiving device equals the sender, and what only it had is gone', () => {
   let { a, b } = twoDevices();
 
-  a = addEntry(a, { id: 'lunch-a', amount: 1200, description: 'Lunch', tags: ['Food'] }, '2026-01-05');
+  a = addTransaction(a, { id: 'lunch-a', amount: 1200, description: 'Lunch', tags: ['Food'] }, '2026-01-05');
   a = settle(a, 'r:rent:2026-01-01', '2026-01-03');
   a = schedule(a, { id: 'gym', kind: 'expense', amount: 3000, description: 'Gym', tags: ['Health'], anchor: '2026-01-10', frequency: 'monthly' }, '2026-01-05');
 
-  b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
-  b = addEntry(b, { id: 'taxi-b', amount: 2500, description: 'Taxi', tags: ['Transport'] }, '2026-01-06');
+  b = addTransaction(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
+  b = addTransaction(b, { id: 'taxi-b', amount: 2500, description: 'Taxi', tags: ['Transport'] }, '2026-01-06');
   b = commit(b, saveChart(b, { id: 'travel', name: 'Travel', tags: ['Transport'] }));
 
   b = importInto(b, a);
 
   assert.equal(exportBackup(b), exportBackup(a));
-  assert.deepEqual(ids(b.entries), ['coffee', 'lunch-a', 'r:rent:2026-01-01']);
+  assert.deepEqual(ids(b.transactions), ['coffee', 'lunch-a', 'r:rent:2026-01-01']);
   assert.deepEqual(ids(b.schedules), ['gym', 'rent']);
   assert.deepEqual(ids(b.charts), ['all-tags', 'food']);
 
@@ -216,13 +216,13 @@ test('after each import the receiving device equals the sender, and what only it
   a = importInto(a, b);
 
   assert.equal(exportBackup(a), exportBackup(b));
-  assert.equal(a.entries.some(entry => entry.id === 'taxi-b'), false);
+  assert.equal(a.transactions.some(transaction => transaction.id === 'taxi-b'), false);
 });
 
 test('importing the same backup again, on either device, changes nothing', () => {
   let { a, b } = twoDevices();
 
-  b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
+  b = addTransaction(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
   const fromB = parseBackup(exportBackup(b));
 
   a = commit(a, replaceBook(a, fromB));
@@ -233,17 +233,17 @@ test('importing the same backup again, on either device, changes nothing', () =>
 
 test('when both devices edited the coffee, the importing device takes the sender amount and keeps one coffee', () => {
   let { a, b } = twoDevices();
-  const onA = findEntry(a, 'coffee');
-  const onB = findEntry(b, 'coffee');
+  const onA = findTransaction(a, 'coffee');
+  const onB = findTransaction(b, 'coffee');
 
-  a = commit(a, saveEntry(a, { ...onA, expectedVersion: onA.version, amount: 500 }, '2026-01-03'));
-  b = commit(b, saveEntry(b, { ...onB, expectedVersion: onB.version, amount: 475 }, '2026-01-03'));
+  a = commit(a, saveTransaction(a, { ...onA, expectedVersion: onA.version, amount: 500 }, '2026-01-03'));
+  b = commit(b, saveTransaction(b, { ...onB, expectedVersion: onB.version, amount: 475 }, '2026-01-03'));
 
   const imported = replaceBook(b, parseBackup(exportBackup(a)));
 
-  assert.equal(imported.entries.filter(entry => entry.id === 'coffee').length, 1);
-  assert.equal(findEntry(imported, 'coffee').amount, 500);
-  assert.equal(findEntry(replaceBook(a, parseBackup(exportBackup(b))), 'coffee').amount, 475);
+  assert.equal(imported.transactions.filter(transaction => transaction.id === 'coffee').length, 1);
+  assert.equal(findTransaction(imported, 'coffee').amount, 500);
+  assert.equal(findTransaction(replaceBook(a, parseBackup(exportBackup(b))), 'coffee').amount, 475);
 });
 
 test('both devices paying the same rent day end up with the sender payment only, so cash matches', () => {
@@ -254,21 +254,21 @@ test('both devices paying the same rent day end up with the sender payment only,
 
   const imported = replaceBook(b, parseBackup(exportBackup(a)));
 
-  assert.equal(imported.entries.filter(entry => entry.id === 'r:rent:2026-01-01').length, 1);
-  assert.equal(findEntry(imported, 'r:rent:2026-01-01').amount, 80_000);
+  assert.equal(imported.transactions.filter(transaction => transaction.id === 'r:rent:2026-01-01').length, 1);
+  assert.equal(findTransaction(imported, 'r:rent:2026-01-01').amount, 80_000);
   assert.equal(deriveBook(imported, '2026-01-10').cash, deriveBook(a, '2026-01-10').cash);
 });
 
 test('a skip made on one device replaces a payment made on the other, and the sender state wins whole', () => {
   let { a, b } = twoDevices();
-  const feb = findEntry(a, 'r:rent:2026-02-01');
+  const feb = findTransaction(a, 'r:rent:2026-02-01');
 
-  a = commit(a, skipEntry(a, { id: feb.id, expectedVersion: feb.version }));
+  a = commit(a, skipTransaction(a, { id: feb.id, expectedVersion: feb.version }));
   b = settle(b, 'r:rent:2026-01-01', '2026-01-03');
   b = importInto(b, a);
 
-  assert.equal(findEntry(b, 'r:rent:2026-02-01').status, 'skipped');
-  assert.equal(findEntry(b, 'r:rent:2026-01-01').status, 'pending');
+  assert.equal(findTransaction(b, 'r:rent:2026-02-01').status, 'skipped');
+  assert.equal(findTransaction(b, 'r:rent:2026-01-01').status, 'pending');
   assert.equal(deriveBook(b, '2026-01-10').cash, deriveBook(a, '2026-01-10').cash);
 });
 
@@ -277,10 +277,10 @@ test('a book with another currency and its own records becomes the sender book, 
   let other = emptyBook();
 
   other = commit(other, changeSettings(other, { ...other.settings, currency: 'EUR' }, other.settings));
-  other = addEntry(other, { id: 'tea', amount: 300 }, '2026-01-02');
+  other = addTransaction(other, { id: 'tea', amount: 300 }, '2026-01-02');
   other = importInto(other, a);
 
   assert.equal(other.settings.currency, a.settings.currency);
   assert.equal(exportBackup(other), exportBackup(a));
-  assert.equal(other.entries.some(entry => entry.id === 'tea'), false);
+  assert.equal(other.transactions.some(transaction => transaction.id === 'tea'), false);
 });

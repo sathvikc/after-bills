@@ -4,17 +4,17 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 ## Tags
 
-- An entry has up to 10 tags of up to 24 characters each. Tags replace categories: use them for the kind of spending (Groceries), the place (Costco) or anything else you want to total.
+- A transaction has up to 10 tags of up to 24 characters each. Tags replace categories: use them for the kind of spending (Groceries), the place (Costco) or anything else you want to total.
 - Matching ignores case and a leading `#`: `#groceries` and `Groceries` are the same tag.
-- Settings > Tags renames a tag on every entry, schedule and chart at once. Renaming onto a tag already in use merges the two under that tag's spelling. Importing a backup made before the rename brings back all of that backup's data, old tag names included.
-- The order you type an entry's tags in never decides where it counts on a chart. Only the chart's own order does.
-- Entry rows show every tag. The one exception is an entry with no description: it is named after its first tag, so that tag is not repeated under the name.
+- Settings > Tags renames a tag on every transaction, schedule and chart at once. Renaming onto a tag already in use merges the two under that tag's spelling. Importing a backup made before the rename brings back all of that backup's data, old tag names included.
+- The order you type a transaction's tags in never decides where it counts on a chart. Only the chart's own order does.
+- Transaction rows show every tag. The one exception is a transaction with no description: it is named after its first tag, so that tag is not repeated under the name.
 
 ## What a chart counts
 
 - Only posted expenses, by the date they were paid, inside the month or calendar year on screen. Upcoming bills and income are not charted; the summary above the donut shows received, spent and left for the same period.
 - Every expense counts once, in full, toward exactly one row. Amounts are never split between tags, so the rows add up to what you spent.
-- The row is the expense's tag that sits highest in the chart's order. Example: with `#Groceries` above `#Whole Foods`, an entry tagged "Whole Foods, Groceries" counts toward Groceries.
+- The row is the expense's tag that sits highest in the chart's order. Example: with `#Groceries` above `#Whole Foods`, a transaction tagged "Whole Foods, Groceries" counts toward Groceries.
 - Tags used only on income (Salary, Bonus) are not offered in charts, since they can never hold an amount.
 
 ## The three kinds of chart
@@ -29,7 +29,7 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 
 - Every new install starts with All tags (Every tag). It can be edited but not deleted.
 - Until you first save it, its order is your usual order: of two tags, the one you type first more often on expenses carrying both goes higher. Expenses with only one of the two say nothing about that pair. Pairs that never meet, or tie, fall back to how many expenses use each tag. If your habits loop (A before B, B before C, C before A), one pair has to break.
-- The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add entries. Tags you create later join at the end, in your usual order.
+- The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add transactions. Tags you create later join at the end, in your usual order.
 - ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Other when every tag they carry is hidden. Untagged keeps only expenses with no tags, so it lists the same expenses as the Transactions Untagged filter. Hidden tags are listed under the order with a tap to show them again.
 
 ## Views

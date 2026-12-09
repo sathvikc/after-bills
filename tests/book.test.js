@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
-import { changeSettings, deleteEntry, deriveBook, renameTag, saveEntry, settleEntry, undoSettle } from '../src/js/domain/book.js';
+import { changeSettings, deleteTransaction, deriveBook, renameTag, saveTransaction, settleTransaction, undoSettle } from '../src/js/domain/book.js';
 import { formatMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
-import { emptyBook } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
+import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
+import { changeSchedule, deleteSchedule, findTransaction } from '../src/js/domain/recurrence.js';
 import { withTags } from '../src/js/state/view-state.js';
 
 const today = '2026-01-10';
 const details = { kind: 'expense', description: '', category: '', amount: 100 };
 
 function add(book, id, amount, date, kind = 'expense') {
-  return saveEntry(book, { ...details, id, amount, date, kind, expectedVersion: null }, today);
+  return saveTransaction(book, { ...details, id, amount, date, kind, expectedVersion: null }, today);
 }
 
 test('cash carries income, holds bills to the end of the month, and exposes a shortfall', () => {
@@ -33,7 +33,7 @@ test('cash carries income, holds bills to the end of the month, and exposes a sh
   assert.equal(later.cash, 800n);
   assert.equal(later.reserved, 2000n);
   assert.equal(later.available, -1200n);
-  assert.deepEqual(later.pending.filter(entry => !entry.seriesId).map(entry => entry.id), ['overdue-tomorrow', 'on-payday', 'later']);
+  assert.deepEqual(later.pending.filter(transaction => !transaction.seriesId).map(transaction => transaction.id), ['overdue-tomorrow', 'on-payday', 'later']);
   assert.equal(deriveBook(book, '2026-01-16').through, '2026-01-31');
 });
 
@@ -51,37 +51,37 @@ test('settlement records the actual amount and date once, releasing the entire e
 
   book.settings.openingBalance = 500;
   book = add(book, 'electricity', 200, '2026-01-11');
-  const bill = findEntry(book, 'electricity');
+  const bill = findTransaction(book, 'electricity');
   const input = { id: bill.id, expectedVersion: bill.version, amount: 160, date: today };
 
   assert.equal(deriveBook(book, today).available, 300n);
-  assert.throws(() => settleEntry(book, { ...input, date: '2026-01-11' }, today), /on or before today/);
-  const paid = settleEntry(book, input, today);
+  assert.throws(() => settleTransaction(book, { ...input, date: '2026-01-11' }, today), /on or before today/);
+  const paid = settleTransaction(book, input, today);
 
-  assert.equal(settleEntry(paid, { ...input, amount: 250 }, today), paid);
-  assert.equal(paid.entries.length, 1);
-  assert.equal(paid.entries[0].date, '2026-01-11');
-  assert.equal(paid.entries[0].settledOn, today);
+  assert.equal(settleTransaction(paid, { ...input, amount: 250 }, today), paid);
+  assert.equal(paid.transactions.length, 1);
+  assert.equal(paid.transactions[0].date, '2026-01-11');
+  assert.equal(paid.transactions[0].settledOn, today);
   assert.equal(deriveBook(paid, today).available, 340n);
   assert.equal(deriveBook(paid, today).reserved, 0n);
 });
 
 test('rescheduling an unpaid bill into the past keeps it unpaid and edits reject a stale version', () => {
   let book = add(emptyBook(), 'due', 200, '2026-01-11');
-  const bill = findEntry(book, 'due');
+  const bill = findTransaction(book, 'due');
   const input = { ...bill, expectedVersion: bill.version, date: '2026-01-09' };
 
-  book = saveEntry({ ...book, revision: 1 }, input, today);
-  assert.equal(findEntry(book, 'due').status, 'pending');
-  assert.throws(() => saveEntry(book, input, today), /changed in another tab/);
+  book = saveTransaction({ ...book, revision: 1 }, input, today);
+  assert.equal(findTransaction(book, 'due').status, 'pending');
+  assert.throws(() => saveTransaction(book, input, today), /changed in another tab/);
 });
 
 test('future income counts only after receipt', () => {
   const book = add(emptyBook(), 'salary', 500, '2026-01-11', 'income');
-  const salary = findEntry(book, 'salary');
+  const salary = findTransaction(book, 'salary');
 
   assert.equal(deriveBook(book, '2026-01-12').cash, 0n);
-  const received = settleEntry(book, { id: salary.id, expectedVersion: salary.version, amount: 450, date: today }, today);
+  const received = settleTransaction(book, { id: salary.id, expectedVersion: salary.version, amount: 450, date: today }, today);
 
   assert.equal(deriveBook(received, today).cash, 450n);
 });
@@ -100,9 +100,9 @@ test('currency settings and exact minor units', () => {
   const changed = changeSettings(book, { ...book.settings, currency: 'JPY' }, book.settings);
 
   assert.equal(changed.settings.currency, 'JPY');
-  const withEntries = add(book, 'coffee', 100, today);
+  const withTransactions = add(book, 'coffee', 100, today);
 
-  assert.throws(() => changeSettings(withEntries, changed.settings, book.settings), /before recording amounts/);
+  assert.throws(() => changeSettings(withTransactions, changed.settings, book.settings), /before recording amounts/);
 });
 
 test('an opening balance edit rejects a concurrent change to currency', () => {
@@ -113,52 +113,52 @@ test('an opening balance edit rejects a concurrent change to currency', () => {
   assert.throws(() => changeSettings(changed, { ...expected, openingBalance: 500 }, expected), /currency changed/);
 });
 
-test('deleting a one-time entry restores cash or reservations and ignores a committed retry', () => {
+test('deleting a one-time transaction restores cash or reservations and ignores a committed retry', () => {
   let book = emptyBook();
 
   book.settings = { ...book.settings, openingBalance: 1000 };
   book = { ...add(book, 'typo', 700, '2026-01-09'), revision: 1 };
   book = { ...add(book, 'bill', 300, '2026-01-20'), revision: 2 };
   assert.equal(deriveBook(book, today).available, 0n);
-  const typo = findEntry(book, 'typo');
+  const typo = findTransaction(book, 'typo');
 
-  book = { ...deleteEntry(book, { id: 'typo', expectedVersion: typo.version }), revision: 3 };
-  const bill = findEntry(book, 'bill');
+  book = { ...deleteTransaction(book, { id: 'typo', expectedVersion: typo.version }), revision: 3 };
+  const bill = findTransaction(book, 'bill');
 
-  book = { ...deleteEntry(book, { id: 'bill', expectedVersion: bill.version }), revision: 4 };
+  book = { ...deleteTransaction(book, { id: 'bill', expectedVersion: bill.version }), revision: 4 };
   assert.deepEqual(deriveBook(book, today), { ...deriveBook(emptyBook(), today), cash: 1000n, available: 1000n });
-  assert.equal(deleteEntry(book, { id: 'typo', expectedVersion: typo.version }), book);
+  assert.equal(deleteTransaction(book, { id: 'typo', expectedVersion: typo.version }), book);
 });
 
 test('deleting checks the version and leaves recurring occurrences to Skip', () => {
   let book = { ...add(emptyBook(), 'lunch', 100, today), revision: 1 };
 
-  assert.throws(() => deleteEntry(book, { id: 'lunch', expectedVersion: 99 }), /changed in another tab/);
+  assert.throws(() => deleteTransaction(book, { id: 'lunch', expectedVersion: 99 }), /changed in another tab/);
   book = { ...changeSchedule(book, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-15', frequency: 'monthly', expectedVersion: null }, today), revision: 2 };
-  const gym = findEntry(book, 'r:gym:2026-01-15');
+  const gym = findTransaction(book, 'r:gym:2026-01-15');
 
-  assert.throws(() => deleteEntry(book, { id: gym.id, expectedVersion: gym.version }), /recurring/);
+  assert.throws(() => deleteTransaction(book, { id: gym.id, expectedVersion: gym.version }), /recurring/);
 });
 
-test('deleting a schedule removes unpaid occurrences and keeps recorded payments as one-time entries', () => {
+test('deleting a schedule removes unpaid occurrences and keeps recorded payments as one-time transactions', () => {
   let book = emptyBook();
 
   book.settings = { ...book.settings, openingBalance: 1000 };
   const gym = { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: 'Health', anchor: '2026-01-05', frequency: 'weekly', expectedVersion: null };
 
   book = { ...changeSchedule(book, gym, '2026-01-05'), revision: 1 };
-  const first = findEntry(book, 'r:gym:2026-01-05');
+  const first = findTransaction(book, 'r:gym:2026-01-05');
 
-  book = { ...settleEntry(book, { id: first.id, expectedVersion: first.version, amount: 50, date: '2026-01-05' }, today), revision: 2 };
-  const edited = findEntry(book, 'r:gym:2026-01-12');
+  book = { ...settleTransaction(book, { id: first.id, expectedVersion: first.version, amount: 50, date: '2026-01-05' }, today), revision: 2 };
+  const edited = findTransaction(book, 'r:gym:2026-01-12');
 
-  book = { ...saveEntry(book, { ...edited, expectedVersion: edited.version, amount: 60 }, today), revision: 3 };
+  book = { ...saveTransaction(book, { ...edited, expectedVersion: edited.version, amount: 60 }, today), revision: 3 };
   const schedule = book.schedules[0];
 
   book = { ...deleteSchedule(book, { id: 'gym', expectedVersion: schedule.version }), revision: 4 };
   assert.deepEqual(book.schedules, []);
 
-  assert.deepEqual(book.entries.map(({ id, seriesId, occurrenceOn, settledOn, description }) => ({ id, seriesId, occurrenceOn, settledOn, description })),
+  assert.deepEqual(book.transactions.map(({ id, seriesId, occurrenceOn, settledOn, description }) => ({ id, seriesId, occurrenceOn, settledOn, description })),
     [{ id: 'gym-2026-01-05', seriesId: null, occurrenceOn: null, settledOn: '2026-01-05', description: 'Gym' }]);
 
   const view = deriveBook(book, today);
@@ -176,35 +176,35 @@ test('undoing a payment restores the bill exactly as it was before it was settle
   book.settings = { ...book.settings, openingBalance: 1000 };
   book = { ...changeSchedule(book, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-12', frequency: 'weekly', expectedVersion: null }, today), revision: 1 };
   book = { ...add(book, 'phone', 30, '2026-01-14'), revision: 2 };
-  const edited = findEntry(book, 'r:gym:2026-01-19');
+  const edited = findTransaction(book, 'r:gym:2026-01-19');
 
-  book = { ...saveEntry(book, { ...edited, expectedVersion: edited.version, amount: 70 }, today), revision: 3 };
+  book = { ...saveTransaction(book, { ...edited, expectedVersion: edited.version, amount: 70 }, today), revision: 3 };
   const before = deriveBook(book, today);
 
   for (const id of ['r:gym:2026-01-12', 'phone', 'r:gym:2026-01-19']) {
-    const previous = findEntry(book, id);
-    const stored = book.entries.some(entry => entry.id === id);
-    const paid = { ...settleEntry(book, { id, expectedVersion: previous.version, amount: previous.amount, date: today }, today), revision: book.revision + 1 };
-    const posted = findEntry(paid, id);
+    const previous = findTransaction(book, id);
+    const stored = book.transactions.some(transaction => transaction.id === id);
+    const paid = { ...settleTransaction(book, { id, expectedVersion: previous.version, amount: previous.amount, date: today }, today), revision: book.revision + 1 };
+    const posted = findTransaction(paid, id);
 
     assert.equal(posted.status, 'posted');
     const undone = { ...undoSettle(paid, { id, expectedVersion: posted.version, previous, stored }), revision: paid.revision + 1 };
     const after = deriveBook(undone, today);
 
     assert.deepEqual([after.cash, after.reserved], [before.cash, before.reserved]);
-    assert.deepEqual({ ...findEntry(undone, id), version: 0 }, { ...previous, version: 0 });
+    assert.deepEqual({ ...findTransaction(undone, id), version: 0 }, { ...previous, version: 0 });
     assert.equal(undoSettle(undone, { id, expectedVersion: posted.version, previous, stored }), undone);
   }
 });
 
 test('undoing a payment refuses a payment that changed in another tab', () => {
   let book = { ...add(emptyBook(), 'phone', 30, '2026-01-14'), revision: 1 };
-  const previous = findEntry(book, 'phone');
+  const previous = findTransaction(book, 'phone');
 
-  book = { ...settleEntry(book, { id: 'phone', expectedVersion: previous.version, amount: 30, date: today }, today), revision: 2 };
-  const posted = findEntry(book, 'phone');
+  book = { ...settleTransaction(book, { id: 'phone', expectedVersion: previous.version, amount: 30, date: today }, today), revision: 2 };
+  const posted = findTransaction(book, 'phone');
 
-  book = { ...saveEntry(book, { ...posted, expectedVersion: posted.version, amount: 35, date: today }, today), revision: 3 };
+  book = { ...saveTransaction(book, { ...posted, expectedVersion: posted.version, amount: 35, date: today }, today), revision: 3 };
   assert.throws(() => undoSettle(book, { id: 'phone', expectedVersion: posted.version, previous, stored: true }), /changed in another tab/);
 });
 
@@ -232,9 +232,9 @@ test('history lists the latest settlement first and the later saved payment firs
   book = add(book, 'third', 100, '2026-01-13');
 
   const pay = (id, date) => {
-    const entry = findEntry(book, id);
+    const transaction = findTransaction(book, id);
 
-    book = settleEntry(book, { id, expectedVersion: entry.version, amount: 100, date }, today);
+    book = settleTransaction(book, { id, expectedVersion: transaction.version, amount: 100, date }, today);
     book = { ...book, revision: book.revision + 1 };
   };
 
@@ -242,7 +242,7 @@ test('history lists the latest settlement first and the later saved payment firs
   pay('second', '2026-01-09');
   pay('third', '2026-01-08');
 
-  assert.deepEqual(deriveBook(book, today).history.map(entry => entry.id), ['second', 'third', 'first']);
+  assert.deepEqual(deriveBook(book, today).history.map(transaction => transaction.id), ['second', 'third', 'first']);
 });
 
 test('saving settings that match what the form opened with changes nothing, even after another tab edited them', () => {
@@ -275,8 +275,8 @@ test('paydays change nothing: bills are held to the end of the month', () => {
   assert.equal(deriveBook(book, '2026-01-17').reserved, 88000n);
   assert.equal(deriveBook(book, '2026-01-31').through, '2026-01-31');
 
-  const rent = findEntry(book, 'rent');
-  const settled = settleEntry(book, { id: 'rent', expectedVersion: rent.version, amount: 80000, date: '2026-01-16' }, '2026-01-16');
+  const rent = findTransaction(book, 'rent');
+  const settled = settleTransaction(book, { id: 'rent', expectedVersion: rent.version, amount: 80000, date: '2026-01-16' }, '2026-01-16');
 
   assert.equal(deriveBook(settled, '2026-01-17').reserved, 8000n);
 });
@@ -296,12 +296,12 @@ test('a book that starts overdrawn reports the shortfall exactly', () => {
 
 test('totals beyond the safe integer range stay exact', () => {
   const max = 999_999_999_999;
-  const entry = index => ({
+  const transaction = index => ({
     id: `big-${index}`, kind: 'income', amount: max, description: '', tags: [], date: '2026-01-09', status: 'posted',
     settledOn: '2026-01-09', seriesId: null, occurrenceOn: null, version: 1
   });
 
-  const book = { ...emptyBook(), entries: Array.from({ length: 10_000 }, (_, index) => entry(index)) };
+  const book = { ...emptyBook(), transactions: Array.from({ length: 10_000 }, (_, index) => transaction(index)) };
   const view = deriveBook(book, today);
 
   assert.equal(view.cash, BigInt(max) * 10_000n);
@@ -311,23 +311,23 @@ test('totals beyond the safe integer range stay exact', () => {
 
 test('a bill that two tabs edit is saved once and the second save is refused without losing the first', () => {
   const base = add(emptyBook(), 'bill', 200, '2026-01-20');
-  const opened = findEntry(base, 'bill');
-  const first = saveEntry({ ...base, revision: 1 }, { ...opened, expectedVersion: opened.version, amount: 250 }, today);
+  const opened = findTransaction(base, 'bill');
+  const first = saveTransaction({ ...base, revision: 1 }, { ...opened, expectedVersion: opened.version, amount: 250 }, today);
   const second = { ...opened, expectedVersion: opened.version, amount: 999 };
 
-  assert.throws(() => saveEntry({ ...first, revision: 2 }, second, today), /changed in another tab/);
-  assert.equal(findEntry(first, 'bill').amount, 250);
-  assert.equal(first.entries.length, 1);
+  assert.throws(() => saveTransaction({ ...first, revision: 2 }, second, today), /changed in another tab/);
+  assert.equal(findTransaction(first, 'bill').amount, 250);
+  assert.equal(first.transactions.length, 1);
 });
 
 test('a bill paid in one tab cannot be edited or paid again from a stale form in another', () => {
   const base = { ...add(emptyBook(), 'bill', 200, '2026-01-12'), revision: 1 };
-  const opened = findEntry(base, 'bill');
-  const paid = { ...settleEntry(base, { id: 'bill', expectedVersion: opened.version, amount: 190, date: today }, today), revision: 2 };
+  const opened = findTransaction(base, 'bill');
+  const paid = { ...settleTransaction(base, { id: 'bill', expectedVersion: opened.version, amount: 190, date: today }, today), revision: 2 };
 
-  assert.throws(() => saveEntry(paid, { ...opened, expectedVersion: opened.version, amount: 300 }, today), /changed in another tab/);
-  assert.equal(settleEntry(paid, { id: 'bill', expectedVersion: opened.version, amount: 300, date: today }, today), paid);
-  assert.equal(findEntry(paid, 'bill').amount, 190);
+  assert.throws(() => saveTransaction(paid, { ...opened, expectedVersion: opened.version, amount: 300 }, today), /changed in another tab/);
+  assert.equal(settleTransaction(paid, { id: 'bill', expectedVersion: opened.version, amount: 300, date: today }, today), paid);
+  assert.equal(findTransaction(paid, 'bill').amount, 190);
 });
 
 test('settings saved from two stale forms: the second is refused only when it touches what the first changed', () => {
@@ -351,85 +351,93 @@ test('the currency cannot change once an amount exists, from a stale form either
   assert.equal(changeSettings(emptyBook(), { ...opened, currency: 'EUR' }, opened).settings.currency, 'EUR');
 });
 
-test('a new entry dated today posts at once, a future one waits, and a posted one cannot move into the future', () => {
+test('a new transaction dated today posts at once, a future one waits, and a posted one cannot move into the future', () => {
   const posted = add(emptyBook(), 'now', 500, today);
   const waiting = add(posted, 'later', 700, '2026-01-11');
 
-  assert.equal(findEntry(waiting, 'now').status, 'posted');
-  assert.equal(findEntry(waiting, 'later').status, 'pending');
+  assert.equal(findTransaction(waiting, 'now').status, 'posted');
+  assert.equal(findTransaction(waiting, 'later').status, 'pending');
   assert.equal(deriveBook(waiting, today).cash, -500n);
 
-  const entry = findEntry(waiting, 'now');
+  const transaction = findTransaction(waiting, 'now');
 
-  assert.throws(() => saveEntry({ ...waiting, revision: 1 }, { ...entry, expectedVersion: entry.version, date: '2026-01-11' }, today), /future date/);
-  assert.throws(() => saveEntry({ ...waiting, revision: 1 }, { ...entry, expectedVersion: entry.version, kind: 'income' }, today), /type of an existing entry/);
-  assert.throws(() => saveEntry(waiting, { ...details, id: 'bad', expectedVersion: null, date: '2026-02-30' }, today), /valid date/);
-  assert.throws(() => saveEntry(waiting, { ...details, id: 'now', expectedVersion: null, date: today }, today), /changed in another tab/);
+  assert.throws(() => saveTransaction({ ...waiting, revision: 1 }, { ...transaction, expectedVersion: transaction.version, date: '2026-01-11' }, today), /future date/);
+  assert.throws(() => saveTransaction({ ...waiting, revision: 1 }, { ...transaction, expectedVersion: transaction.version, kind: 'income' }, today), /type of an existing transaction/);
+  assert.throws(() => saveTransaction(waiting, { ...details, id: 'bad', expectedVersion: null, date: '2026-02-30' }, today), /valid date/);
+  assert.throws(() => saveTransaction(waiting, { ...details, id: 'now', expectedVersion: null, date: today }, today), /changed in another tab/);
 });
 
 test('editing the date of a recorded payment moves it in history but not the day it was due', () => {
   let book = add(emptyBook(), 'bill', 500, '2026-01-12');
-  const bill = findEntry(book, 'bill');
+  const bill = findTransaction(book, 'bill');
 
-  book = { ...settleEntry(book, { id: 'bill', expectedVersion: bill.version, amount: 500, date: '2026-01-10' }, today), revision: 1 };
-  const paid = findEntry(book, 'bill');
+  book = { ...settleTransaction(book, { id: 'bill', expectedVersion: bill.version, amount: 500, date: '2026-01-10' }, today), revision: 1 };
+  const paid = findTransaction(book, 'bill');
 
-  book = saveEntry(book, { ...paid, expectedVersion: paid.version, date: '2026-01-08' }, today);
+  book = saveTransaction(book, { ...paid, expectedVersion: paid.version, date: '2026-01-08' }, today);
 
-  assert.deepEqual([findEntry(book, 'bill').date, findEntry(book, 'bill').settledOn], ['2026-01-12', '2026-01-08']);
+  assert.deepEqual([findTransaction(book, 'bill').date, findTransaction(book, 'bill').settledOn], ['2026-01-12', '2026-01-08']);
 });
 
 test('a payment needs a real positive amount and a date that has come', () => {
   const book = add(emptyBook(), 'bill', 500, '2026-01-12');
-  const { version } = findEntry(book, 'bill');
+  const { version } = findTransaction(book, 'bill');
 
   for (const amount of [0, -5, 1.5, 1_000_000_000_000, '5']) {
-    assert.throws(() => settleEntry(book, { id: 'bill', expectedVersion: version, amount, date: today }, today), /valid actual amount/, String(amount));
+    assert.throws(() => settleTransaction(book, { id: 'bill', expectedVersion: version, amount, date: today }, today), /valid actual amount/, String(amount));
   }
 
   for (const date of ['2026-01-11', '2026-02-30', '']) {
-    assert.throws(() => settleEntry(book, { id: 'bill', expectedVersion: version, amount: 500, date }, today), /on or before today/, date);
+    assert.throws(() => settleTransaction(book, { id: 'bill', expectedVersion: version, amount: 500, date }, today), /on or before today/, date);
   }
 
-  assert.throws(() => settleEntry(book, { id: 'ghost', expectedVersion: null, amount: 500, date: today }, today), /no longer available/);
+  assert.throws(() => settleTransaction(book, { id: 'ghost', expectedVersion: null, amount: 500, date: today }, today), /no longer available/);
 });
 
 test('renaming a tag to exactly the longest allowed name works, and one more character is refused', () => {
   const book = add(emptyBook(), 'a', 100, today);
-  const tagged = saveEntry(book, { ...findEntry(book, 'a'), expectedVersion: findEntry(book, 'a').version, tags: ['Car'] }, today);
+  const tagged = saveTransaction(book, { ...findTransaction(book, 'a'), expectedVersion: findTransaction(book, 'a').version, tags: ['Car'] }, today);
   const name = 'x'.repeat(24);
 
-  assert.deepEqual(renameTag(tagged, { from: 'car', to: name }).entries[0].tags, [name]);
+  assert.deepEqual(renameTag(tagged, { from: 'car', to: name }).transactions[0].tags, [name]);
   assert.throws(() => renameTag(tagged, { from: 'car', to: `${name}x` }), /at most 24/);
 });
 
-test('renaming into a tag an entry already has leaves it once, and a full ten-tag entry stays whole', () => {
+test('renaming into a tag an transaction already has leaves it once, and a full ten-tag transaction stays whole', () => {
   const tags = Array.from({ length: 10 }, (_, index) => `t${index}`);
-  let book = saveEntry(emptyBook(), { ...details, id: 'full', expectedVersion: null, date: today, tags }, today);
+  let book = saveTransaction(emptyBook(), { ...details, id: 'full', expectedVersion: null, date: today, tags }, today);
 
   book = renameTag(book, { from: 't3', to: 'T7' });
-  assert.deepEqual(book.entries[0].tags, ['t0', 't1', 't2', 't7', 't4', 't5', 't6', 't8', 't9']);
+  assert.deepEqual(book.transactions[0].tags, ['t0', 't1', 't2', 't7', 't4', 't5', 't6', 't8', 't9']);
 
   book = renameTag(book, { from: 't0', to: 'brand-new' });
-  assert.equal(book.entries[0].tags.length, 9);
-  assert.equal(book.entries[0].tags[0], 'brand-new');
+  assert.equal(book.transactions[0].tags.length, 9);
+  assert.equal(book.transactions[0].tags[0], 'brand-new');
 });
 
 test('renaming a tag in a chart that lists both tags leaves one row', () => {
-  let book = saveEntry(emptyBook(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Dining', 'Takeout'] }, today);
+  let book = saveTransaction(emptyBook(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Dining', 'Takeout'] }, today);
 
   book = { ...book, charts: [...book.charts, { id: 'eat', name: 'Eating out', tags: ['Dining', 'Takeout', 'Cafe'], rest: 'other' }] };
   book = renameTag(book, { from: 'Takeout', to: 'dining' });
 
   assert.deepEqual(book.charts.find(chart => chart.id === 'eat').tags, ['Dining', 'Cafe']);
-  assert.deepEqual(book.entries[0].tags, ['Dining']);
+  assert.deepEqual(book.transactions[0].tags, ['Dining']);
 });
 
-test('after a rename the Transactions tag filter finds the entries under the new name and none under the old', () => {
-  let book = saveEntry(emptyBook(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Gas'] }, today);
+test('after a rename the Transactions tag filter finds the transactions under the new name and none under the old', () => {
+  let book = saveTransaction(emptyBook(), { ...details, id: 'a', expectedVersion: null, date: today, tags: ['Gas'] }, today);
 
   book = renameTag(book, { from: 'Gas', to: 'Fuel' });
 
-  assert.deepEqual(withTags(book.entries, ['fuel']).map(entry => entry.id), ['a']);
-  assert.deepEqual(withTags(book.entries, ['gas']), []);
+  assert.deepEqual(withTags(book.transactions, ['fuel']).map(transaction => transaction.id), ['a']);
+  assert.deepEqual(withTags(book.transactions, ['gas']), []);
+});
+
+test('a book stored with entries before 0.54.0 reads them as transactions', () => {
+  const { transactions, ...rest } = add(emptyBook(), 'lunch', 100, today);
+  const upgraded = upgradeBook({ ...rest, entries: transactions });
+
+  assert.deepEqual(upgraded.transactions, transactions);
+  assert.equal(Object.hasOwn(upgraded, 'entries'), false);
 });

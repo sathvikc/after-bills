@@ -266,7 +266,7 @@
 .empty-icon { margin-bottom: .3rem; }
 
 .item-list { list-style: none; padding: 0; }
-.button.entry-control {
+.button.transaction-control {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -277,7 +277,7 @@
 /* Unpaid rows: the Activity row, with its icon as a to-do circle that marks it paid. The button sits over the
    row's own icon spot (kept as a placeholder), so the layout matches Activity exactly. */
 .pending-row { position: relative; }
-.pending-row .entry-control > .tile { visibility: hidden; }
+.pending-row .transaction-control > .tile { visibility: hidden; }
 .button.settle-tile { position: absolute; top: 50%; left: 1.1rem; width: 2.35rem; min-height: 0; height: 2.35rem; padding: 0; border: 0; border-radius: 50%; background: none; transform: translateY(-50%); }
 /* 44 px touch target around the icon. */
 .button.settle-tile::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
@@ -290,15 +290,15 @@
 @media (hover: hover) {
   .settle-tile:hover .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
   .settle-tile:hover .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
-  .entry-control:hover { background: var(--subtle); }
+  .transaction-control:hover { background: var(--subtle); }
 }
-.pending-row.settling .entry-control { opacity: .45; transition: opacity .25s; }
-@media (prefers-reduced-motion: reduce) { .pending-row.settling .entry-control { transition: none; } }
+.pending-row.settling .transaction-control { opacity: .45; transition: opacity .25s; }
+@media (prefers-reduced-motion: reduce) { .pending-row.settling .transaction-control { transition: none; } }
 .item-date.late { color: var(--danger); font-weight: 650; }
 /* Paused or ended schedules recede. */
-.schedule-row.stopped .entry-control { opacity: .62; }
+.schedule-row.stopped .transaction-control { opacity: .62; }
 .schedule-row .item-detail + .item-detail { margin-top: .1rem; }
-.button.entry-control {
+.button.transaction-control {
   width: 100%;
   min-height: 62px;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -310,7 +310,7 @@
   text-align: left;
   white-space: normal;
 }
-.entry-control:focus-visible { outline-offset: -3px; }
+.transaction-control:focus-visible { outline-offset: -3px; }
 .tile.round { width: 2.35rem; height: 2.35rem; border-radius: 50%; }
 .tile.round .icon { width: 1.05rem; height: 1.05rem; }
 .item-side { display: grid; justify-items: end; gap: .22rem; }
@@ -352,9 +352,9 @@
   .setup-step { padding: .75rem; }
   .transactions-tools { padding: .75rem; }
   .transactions-group > h2 { padding-inline: .75rem; }
-  .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
+  .button.transaction-control { padding: .61rem .75rem; gap: .45rem .55rem; }
   .button.settle-tile { left: .75rem; width: 2.1rem; height: 2.1rem; }
-  .entry-control .tile { width: 2.1rem; height: 2.1rem; }
+  .transaction-control .tile { width: 2.1rem; height: 2.1rem; }
   .empty-state { padding-top: 1.2rem; padding-bottom: 1.3rem; }
 }
 

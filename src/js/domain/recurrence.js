@@ -1,5 +1,5 @@
 import { addDays, anchoredMonth, daysBetween, isDate, laterDate, monthsBetween } from './dates.js';
-import { entryDetails, bookTags, matchTagSpelling, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
+import { transactionDetails, bookTags, matchTagSpelling, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
 
 const intervals = { weekly: 7, biweekly: 14 };
 
@@ -53,7 +53,7 @@ function occurrence(schedule, period, date, today) {
   const paid = Boolean(period.autopay && today && date <= today);
 
   return {
-    ...entryDetails(period),
+    ...transactionDetails(period),
     id: occurrenceId(schedule.id, date),
     date,
     status: paid ? 'posted' : 'pending',
@@ -68,8 +68,8 @@ function occurrence(schedule, period, date, today) {
  * Expand upcoming periods through the horizon and include one occurrence beyond it per active schedule.
  * With `today`, autopay occurrences on or before it read as paid.
  */
-export function scheduledEntries(book, through, today = null) {
-  const stored = new Set(book.entries.map(entry => entry.id));
+export function scheduledTransactions(book, through, today = null) {
+  const stored = new Set(book.transactions.map(transaction => transaction.id));
   const generated = [];
 
   for (const schedule of book.schedules) {
@@ -84,19 +84,19 @@ export function scheduledEntries(book, through, today = null) {
     }
   }
 
-  return [...book.entries, ...generated];
+  return [...book.transactions, ...generated];
 }
 
 /**
- * A stored entry, or the generated occurrence an `r:` identifier names, or null. With `today`, an autopay
+ * A stored transaction, or the generated occurrence an `r:` identifier names, or null. With `today`, an autopay
  * occurrence on or before it reads as paid.
  * @param {import('./records.js').Book} book
  * @param {string} id
  * @param {string|null} [today]
- * @returns {import('./records.js').Entry|null}
+ * @returns {import('./records.js').Transaction|null}
  */
-export function findEntry(book, id, today = null) {
-  const stored = book.entries.find(entry => entry.id === id);
+export function findTransaction(book, id, today = null) {
+  const stored = book.transactions.find(transaction => transaction.id === id);
 
   if (stored) return stored;
 
@@ -135,7 +135,7 @@ function firstOccurrence(schedule, today) {
   requireValid(anchor <= today, 'Only a first date on or before today can be recorded as paid.');
 
   return {
-    ...entryDetails(schedule), id: occurrenceId(id, anchor), date: anchor, status: 'posted', settledOn: anchor,
+    ...transactionDetails(schedule), id: occurrenceId(id, anchor), date: anchor, status: 'posted', settledOn: anchor,
     seriesId: id, occurrenceOn: anchor, version
   };
 }
@@ -163,16 +163,16 @@ export function changeSchedule(book, input, today) {
   if (!paused) periods.push({ ...details, from: laterDate(from, details.anchor), until: null, version });
 
   const schedule = { ...details, id, paused, periods, version };
-  const entries = input.recordFirst && !existing ? [...book.entries, firstOccurrence(schedule, today)] : book.entries;
+  const transactions = input.recordFirst && !existing ? [...book.transactions, firstOccurrence(schedule, today)] : book.transactions;
 
   return {
     ...book,
-    entries,
+    transactions,
     schedules: [...book.schedules.filter(item => item.id !== id), schedule]
   };
 }
 
-/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time entries. */
+/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time transactions. */
 export function deleteSchedule(book, { id, expectedVersion }) {
   const schedule = book.schedules.find(item => item.id === id);
 
@@ -180,19 +180,19 @@ export function deleteSchedule(book, { id, expectedVersion }) {
 
   requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
   const version = book.revision + 1;
-  const ids = new Set(book.entries.map(entry => entry.id));
+  const ids = new Set(book.transactions.map(transaction => transaction.id));
 
-  const entries = book.entries.flatMap(entry => {
-    if (entry.seriesId !== id) return [entry];
-    if (entry.status !== 'posted') return [];
+  const transactions = book.transactions.flatMap(transaction => {
+    if (transaction.seriesId !== id) return [transaction];
+    if (transaction.status !== 'posted') return [];
 
-    const detached = `${id.slice(0, 69)}-${entry.occurrenceOn}`;
+    const detached = `${id.slice(0, 69)}-${transaction.occurrenceOn}`;
 
     requireValid(!ids.has(detached), 'This schedule could not be deleted. Export a backup and try again.');
     ids.add(detached);
 
-    return [{ ...entry, id: detached, seriesId: null, occurrenceOn: null, version }];
+    return [{ ...transaction, id: detached, seriesId: null, occurrenceOn: null, version }];
   });
 
-  return { ...book, entries, schedules: book.schedules.filter(item => item !== schedule) };
+  return { ...book, transactions, schedules: book.schedules.filter(item => item !== schedule) };
 }

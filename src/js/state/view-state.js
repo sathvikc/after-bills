@@ -16,23 +16,23 @@ export function searchRecords(records, query) {
   ].some(value => value?.toLocaleLowerCase().includes(search))) : records;
 }
 
-/** Group recorded entries, already sorted newest first, by the month they were settled. */
-export function groupByMonth(entries) {
+/** Group recorded transactions, already sorted newest first, by the month they were settled. */
+export function groupByMonth(transactions) {
   const groups = [];
 
-  for (const entry of entries) {
-    const month = entry.settledOn.slice(0, 7);
+  for (const transaction of transactions) {
+    const month = transaction.settledOn.slice(0, 7);
     let group = groups.at(-1);
 
     if (group?.month !== month) {
-      group = { month, spent: 0n, received: 0n, entries: [] };
+      group = { month, spent: 0n, received: 0n, transactions: [] };
       groups.push(group);
     }
 
-    group.entries.push(entry);
+    group.transactions.push(transaction);
 
-    if (entry.kind === 'income') group.received += BigInt(entry.amount);
-    else group.spent += BigInt(entry.amount);
+    if (transaction.kind === 'income') group.received += BigInt(transaction.amount);
+    else group.spent += BigInt(transaction.amount);
   }
 
   return groups;
@@ -74,15 +74,15 @@ export function momentLabel(at) {
 
 /**
  * The description, then the first tag, then the type.
- * @param {{description: string, kind: string, tags?: string[]}} entry
+ * @param {{description: string, kind: string, tags?: string[]}} transaction
  * @returns {string}
  */
-export function entryName(entry) {
-  return entry.description || entry.tags?.[0] || (entry.kind === 'income' ? 'Income' : 'Expense');
+export function transactionName(transaction) {
+  return transaction.description || transaction.tags?.[0] || (transaction.kind === 'income' ? 'Income' : 'Expense');
 }
 
 /**
- * Tags as "#Groceries · #Amazon". An entry with no description is named after its first tag, so that one is left out.
+ * Tags as "#Groceries · #Amazon". An transaction with no description is named after its first tag, so that one is left out.
  * @param {{description: string, kind: string, tags?: string[]}} record
  * @returns {string}
  */
@@ -163,7 +163,7 @@ export function withTags(records, tags) {
 }
 
 /**
- * Unpaid entries as a person reads them: every overdue and one-time entry, but only the next date of
+ * Unpaid transactions as a person reads them: every overdue and one-time transaction, but only the next date of
  * each schedule, so a weekly bill does not fill the list. Input is in date order.
  * @template {{date: string, seriesId: string|null}} T
  * @param {T[]} pending
@@ -173,11 +173,11 @@ export function withTags(records, tags) {
 export function nextPerSchedule(pending, today) {
   const seen = new Set();
 
-  return pending.filter(entry => {
-    if (entry.date < today || !entry.seriesId) return true;
-    if (seen.has(entry.seriesId)) return false;
+  return pending.filter(transaction => {
+    if (transaction.date < today || !transaction.seriesId) return true;
+    if (seen.has(transaction.seriesId)) return false;
 
-    seen.add(entry.seriesId);
+    seen.add(transaction.seriesId);
 
     return true;
   });
@@ -235,8 +235,8 @@ const emptyStates = {
   activity: ['activity', 'No activity yet', 'Add an expense or income to get started.'],
   income: ['activity', 'No activity yet', 'No income has been recorded.'],
   expense: ['activity', 'No activity yet', 'No expenses have been recorded.'],
-  upcoming: ['upcoming', 'Nothing upcoming', 'Entries with future dates appear here.'],
-  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add an entry.']
+  upcoming: ['upcoming', 'Nothing upcoming', 'Transactions with future dates appear here.'],
+  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add an transaction.']
 };
 
 /**
@@ -254,32 +254,32 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
   if (filter === 'upcoming') {
     // Without a chosen year or month, Upcoming covers what is overdue, this month and next month.
     const until = upcomingUntil(today);
-    const inPeriod = view.pending.filter(entry => period ? entry.date.startsWith(period) : entry.date < until);
+    const inPeriod = view.pending.filter(transaction => period ? transaction.date.startsWith(period) : transaction.date < until);
     const items = searchRecords(withTags(inPeriod, tags), search);
-    const group = (key, title, entries) => ({ key, type: 'pending', title, ...totals(entries), rows: entries.map(entry => row('u', entry, today)) });
+    const group = (key, title, transactions) => ({ key, type: 'pending', title, ...totals(transactions), rows: transactions.map(transaction => row('u', transaction, today)) });
     const months = new Map();
 
-    for (const entry of items) {
-      if (entry.date < today) continue;
+    for (const transaction of items) {
+      if (transaction.date < today) continue;
 
-      const month = entry.date.slice(0, 7);
+      const month = transaction.date.slice(0, 7);
 
       if (!months.has(month)) months.set(month, []);
 
-      months.get(month).push(entry);
+      months.get(month).push(transaction);
     }
 
     groups = [
-      group('u:overdue', 'Overdue', items.filter(entry => entry.date < today)),
-      ...[...months].map(([month, entries]) => group(`u:${month}`, monthLabel.format(new Date(`${month}-01`)), entries))
+      group('u:overdue', 'Overdue', items.filter(transaction => transaction.date < today)),
+      ...[...months].map(([month, transactions]) => group(`u:${month}`, monthLabel.format(new Date(`${month}-01`)), transactions))
     ];
   } else if (filter === 'recurring') {
-    const schedules = [...searchRecords(withTags(book.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));
+    const schedules = [...searchRecords(withTags(book.schedules, tags), search)].sort((a, b) => transactionName(a).localeCompare(transactionName(b)));
     // The next unpaid date of each schedule, overdue ones included.
     const next = new Map();
 
-    for (const entry of view.pending) {
-      if (entry.seriesId && !(next.get(entry.seriesId) <= entry.date)) next.set(entry.seriesId, entry.date);
+    for (const transaction of view.pending) {
+      if (transaction.seriesId && !(next.get(transaction.seriesId) <= transaction.date)) next.set(transaction.seriesId, transaction.date);
     }
 
     // Active schedules come in the order they are next due; one with no unpaid date left goes last. Stopped ones stay A to Z.
@@ -297,12 +297,12 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
       group('h:stopped', 'Paused', schedules.filter(schedule => !running.includes(schedule)), false)
     ];
   } else {
-    const history = view.history.filter(entry => entry.settledOn.startsWith(period) && (kind === 'all' || entry.kind === kind));
-    const entries = searchRecords(withTags(history, tags), search);
+    const history = view.history.filter(transaction => transaction.settledOn.startsWith(period) && (kind === 'all' || transaction.kind === kind));
+    const transactions = searchRecords(withTags(history, tags), search);
 
-    groups = groupByMonth(entries).map(({ month, spent, received, entries: items }) => ({
+    groups = groupByMonth(transactions).map(({ month, spent, received, transactions: items }) => ({
       key: `m:${month}`, type: 'record', title: monthLabel.format(new Date(`${month}-01`)), month, spent, received,
-      rows: items.map(entry => row('a', entry, today))
+      rows: items.map(transaction => row('a', transaction, today))
     }));
   }
 
@@ -311,7 +311,7 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
   const filtered = Boolean(search.trim() || tags.length || (period && filter !== 'recurring'));
 
   const empty = count ? null : filtered
-    ? ['search', 'No matching entries', tags.length || period ? 'Try a different search or filter.' : 'Try a different search.']
+    ? ['search', 'No matching transactions', tags.length || period ? 'Try a different search or filter.' : 'Try a different search.']
     : emptyStates[filter === 'activity' && kind !== 'all' ? kind : filter];
 
   return { count, groups, empty: empty && { key: empty.join('|'), symbol: empty[0], title: empty[1], text: empty[2] } };

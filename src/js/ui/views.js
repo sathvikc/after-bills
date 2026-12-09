@@ -101,7 +101,7 @@ export function createHomeView(editor, notify) {
     setupCard(),
     panel('Activity', node('div', {},
       recent,
-      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest entries will appear here.' })), {
+      node('p', { className: 'muted panel-body preview-empty', 'data-hidden': 'hasRecent', text: 'Your latest transactions will appear here.' })), {
       action: node('a', { href: '#transactions', className: 'quiet-link', 'aria-label': 'View all transactions' }, 'View all', icon('chevron')),
       className: 'activity-panel'
     }),
@@ -122,7 +122,7 @@ export function createHomeView(editor, notify) {
         notify(failure.message, { error: true });
       }
     },
-    addBill: () => editor.editEntry(),
+    addBill: () => editor.editTransaction(),
     hideSetup() {
       ui.setupHidden = true;
       layout.querySelector('#balance-label').focus();

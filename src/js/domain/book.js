@@ -1,7 +1,7 @@
 import { chartDetails } from './charts.js';
 import { addDays, isDate, laterDate, periodEnd } from './dates.js';
-import { entryDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
-import { changeSchedule, findEntry, scheduledEntries } from './recurrence.js';
+import { transactionDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
+import { changeSchedule, findTransaction, scheduledTransactions } from './recurrence.js';
 import { isMoney } from './money.js';
 
 /**
@@ -13,66 +13,66 @@ export function reservationWindow(today) {
   return { through: periodEnd('month', today) };
 }
 
-function calculateBalances(book, entries, through) {
+function calculateBalances(book, transactions, through) {
   let cash = BigInt(book.settings.openingBalance);
   let reserved = 0n;
 
-  for (const entry of entries) {
-    if (entry.status === 'posted') cash += BigInt(entry.amount) * (entry.kind === 'income' ? 1n : -1n);
-    if (entry.status === 'pending' && entry.kind === 'expense' && entry.date <= through) reserved += BigInt(entry.amount);
+  for (const transaction of transactions) {
+    if (transaction.status === 'posted') cash += BigInt(transaction.amount) * (transaction.kind === 'income' ? 1n : -1n);
+    if (transaction.status === 'pending' && transaction.kind === 'expense' && transaction.date <= through) reserved += BigInt(transaction.amount);
   }
 
   return { cash, reserved, available: cash - reserved };
 }
 
 /**
- * Balances, the reservation window, unpaid entries in date order and recorded history newest first.
+ * Balances, the reservation window, unpaid transactions in date order and recorded history newest first.
  * @param {import('./records.js').Book} book
  * @param {string} today
- * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Entry[], history: import('./records.js').Entry[]}}
+ * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Transaction[], history: import('./records.js').Transaction[]}}
  */
 export function deriveBook(book, today) {
   const window = reservationWindow(today);
-  const entries = scheduledEntries(book, laterDate(window.through, addDays(today, 90)), today);
+  const transactions = scheduledTransactions(book, laterDate(window.through, addDays(today, 90)), today);
 
-  const pending = entries.filter(entry => entry.status === 'pending')
+  const pending = transactions.filter(transaction => transaction.status === 'pending')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
-  const history = entries.filter(entry => entry.status === 'posted')
+  const history = transactions.filter(transaction => transaction.status === 'posted')
     .sort((a, b) => b.settledOn.localeCompare(a.settledOn) || b.version - a.version);
 
-  return { ...window, ...calculateBalances(book, entries, window.through), pending, history };
+  return { ...window, ...calculateBalances(book, transactions, window.through), pending, history };
 }
 
-function replaceEntry(book, entry) {
+function replaceTransaction(book, transaction) {
   return {
     ...book,
-    entries: [...book.entries.filter(item => item.id !== entry.id), { ...entry, version: book.revision + 1 }]
+    transactions: [...book.transactions.filter(item => item.id !== transaction.id), { ...transaction, version: book.revision + 1 }]
   };
 }
 
-function checkVersion(entry, expectedVersion) {
-  requireValid((entry?.version ?? null) === expectedVersion, 'This entry changed in another tab. Reopen it and try again.');
+function checkVersion(transaction, expectedVersion) {
+  requireValid((transaction?.version ?? null) === expectedVersion, 'This transaction changed in another tab. Reopen it and try again.');
 }
 
-/** Manual entries on or before today post immediately. An existing bill stays pending until settled. */
-export function saveEntry(book, input, today) {
-  const existing = findEntry(book, input.id, today);
+/** Manual transactions on or before today post immediately. An existing bill stays pending until settled. */
+export function saveTransaction(book, input, today) {
+  const existing = findTransaction(book, input.id, today);
 
   checkVersion(existing, input.expectedVersion);
-  requireValid(existing || validId(input.id), 'Invalid entry identifier.');
+  requireValid(existing || validId(input.id), 'Invalid transaction identifier.');
   requireValid(!existing || existing.status !== 'skipped', 'This occurrence has been skipped.');
   requireValid(isDate(input.date), 'Enter a valid date.');
-  const others = { ...book, entries: book.entries.filter(entry => entry.id !== input.id) };
-  const details = entryDetails(input);
+  const others = { ...book, transactions: book.transactions.filter(transaction => transaction.id !== input.id) };
+  const details = transactionDetails(input);
 
   details.tags = matchTagSpelling(details.tags, bookTags(others));
 
-  requireValid(!existing || existing.kind === details.kind, 'The type of an existing entry cannot change.');
-  requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded entry cannot be moved to a future date.');
+  requireValid(!existing || existing.kind === details.kind, 'The type of an existing transaction cannot change.');
+  requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded transaction cannot be moved to a future date.');
   const status = existing?.status ?? (input.date > today ? 'pending' : 'posted');
 
-  return replaceEntry(book, {
+  return replaceTransaction(book, {
     ...details,
     id: input.id,
     date: existing?.status === 'posted' ? existing.date : input.date,
@@ -83,32 +83,32 @@ export function saveEntry(book, input, today) {
   });
 }
 
-/** A settlement replaces one pending entry. A committed retry returns the same book. */
-export function settleEntry(book, { id, expectedVersion, amount, date }, today) {
-  const entry = findEntry(book, id, today);
+/** A settlement replaces one pending transaction. A committed retry returns the same book. */
+export function settleTransaction(book, { id, expectedVersion, amount, date }, today) {
+  const transaction = findTransaction(book, id, today);
 
-  if (entry?.status === 'posted') return book;
+  if (transaction?.status === 'posted') return book;
 
-  checkVersion(entry, expectedVersion);
-  requireValid(entry?.status === 'pending', 'This scheduled entry is no longer available.');
+  checkVersion(transaction, expectedVersion);
+  requireValid(transaction?.status === 'pending', 'This scheduled transaction is no longer available.');
   requireValid(isMoney(amount), 'Enter a valid actual amount.');
   requireValid(isDate(date) && date <= today, 'Enter an actual date on or before today.');
 
-  return replaceEntry(book, { ...entry, status: 'posted', amount, settledOn: date });
+  return replaceTransaction(book, { ...transaction, status: 'posted', amount, settledOn: date });
 }
 
 /** Put back the pending bill a payment replaced. A committed retry returns the same book. */
 export function undoSettle(book, { id, expectedVersion, previous, stored }) {
-  const entry = book.entries.find(item => item.id === id);
+  const transaction = book.transactions.find(item => item.id === id);
 
-  if (entry?.status === 'pending' || (!entry && !stored)) return book;
+  if (transaction?.status === 'pending' || (!transaction && !stored)) return book;
 
-  checkVersion(entry, expectedVersion);
-  requireValid(entry.status === 'posted' && previous?.id === id && previous.status === 'pending', 'This payment can no longer be undone.');
+  checkVersion(transaction, expectedVersion);
+  requireValid(transaction.status === 'posted' && previous?.id === id && previous.status === 'pending', 'This payment can no longer be undone.');
 
-  if (stored) return replaceEntry(book, previous);
+  if (stored) return replaceTransaction(book, previous);
 
-  return { ...book, entries: book.entries.filter(item => item.id !== id) };
+  return { ...book, transactions: book.transactions.filter(item => item.id !== id) };
 }
 
 /**
@@ -117,43 +117,43 @@ export function undoSettle(book, { id, expectedVersion, previous, stored }) {
  * @param {{id: string, expectedVersion: number|null}} input
  * @returns {import('./records.js').Book}
  */
-export function skipEntry(book, { id, expectedVersion }) {
-  const entry = findEntry(book, id);
+export function skipTransaction(book, { id, expectedVersion }) {
+  const transaction = findTransaction(book, id);
 
-  if (entry?.status === 'skipped') return book;
+  if (transaction?.status === 'skipped') return book;
 
-  checkVersion(entry, expectedVersion);
-  requireValid(entry?.status === 'pending' && entry.seriesId, 'Only an unpaid or unreceived recurring entry can be skipped.');
+  checkVersion(transaction, expectedVersion);
+  requireValid(transaction?.status === 'pending' && transaction.seriesId, 'Only an unpaid or unreceived recurring transaction can be skipped.');
 
-  return replaceEntry(book, { ...entry, status: 'skipped' });
+  return replaceTransaction(book, { ...transaction, status: 'skipped' });
 }
 
-/** Remove a one-time entry. Recurring occurrences are skipped or removed with their schedule. */
-export function deleteEntry(book, { id, expectedVersion }) {
-  const entry = book.entries.find(item => item.id === id);
+/** Remove a one-time transaction. Recurring occurrences are skipped or removed with their schedule. */
+export function deleteTransaction(book, { id, expectedVersion }) {
+  const transaction = book.transactions.find(item => item.id === id);
 
-  if (!entry && !findEntry(book, id)) return book;
+  if (!transaction && !findTransaction(book, id)) return book;
 
-  requireValid(!entry?.seriesId && entry, 'A recurring entry cannot be deleted. Skip it or delete its schedule.');
-  checkVersion(entry, expectedVersion);
+  requireValid(!transaction?.seriesId && transaction, 'A recurring transaction cannot be deleted. Skip it or delete its schedule.');
+  checkVersion(transaction, expectedVersion);
 
-  return { ...book, entries: book.entries.filter(item => item.id !== id) };
+  return { ...book, transactions: book.transactions.filter(item => item.id !== id) };
 }
 
 /**
- * Turn a one-time entry into a repeating schedule in one change: the entry is removed and the schedule
+ * Turn a one-time transaction into a repeating schedule in one change: the transaction is removed and the schedule
  * starts on the given first date, recording that date as paid when the input asks for it.
  * @param {import('./records.js').Book} book
- * @param {{id: string, expectedVersion: number}} entry
+ * @param {{id: string, expectedVersion: number}} transaction
  * @param {any} schedule Input for changeSchedule, with a new ID.
  * @param {string} today
  * @returns {import('./records.js').Book}
  */
-export function repeatEntry(book, entry, schedule, today) {
-  requireValid(book.entries.some(item => item.id === entry.id), 'This entry was deleted in another tab.');
+export function repeatTransaction(book, transaction, schedule, today) {
+  requireValid(book.transactions.some(item => item.id === transaction.id), 'This transaction was deleted in another tab.');
   requireValid(schedule.expectedVersion === null, 'Invalid schedule.');
 
-  return changeSchedule(deleteEntry(book, entry), schedule, today);
+  return changeSchedule(deleteTransaction(book, transaction), schedule, today);
 }
 
 /**
@@ -168,27 +168,27 @@ export function repeatEntry(book, entry, schedule, today) {
  * @returns {import('./records.js').Book}
  */
 export function changeFromOccurrence(book, input, today) {
-  const entry = findEntry(book, input.id, today);
+  const transaction = findTransaction(book, input.id, today);
 
-  checkVersion(entry, input.expectedVersion);
-  requireValid(entry?.status === 'pending' && entry.seriesId, 'This date is no longer unpaid. Reopen it and try again.');
+  checkVersion(transaction, input.expectedVersion);
+  requireValid(transaction?.status === 'pending' && transaction.seriesId, 'This date is no longer unpaid. Reopen it and try again.');
   requireValid(isDate(input.date), 'Enter a valid date.');
 
-  const schedule = book.schedules.find(item => item.id === entry.seriesId);
+  const schedule = book.schedules.find(item => item.id === transaction.seriesId);
 
   requireValid(schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today), 'Only a running schedule can change from this date on.');
   requireValid(schedule.version === input.scheduleVersion, 'This schedule changed in another tab. Reopen it and try again.');
-  requireValid(entry.kind === input.kind, 'The type of an existing entry cannot change.');
+  requireValid(transaction.kind === input.kind, 'The type of an existing transaction cannot change.');
 
   const { id, paused, periods, version, ...current } = schedule;
-  const from = laterDate(today, entry.occurrenceOn);
+  const from = laterDate(today, transaction.occurrenceOn);
   const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
   const changed = changeSchedule(book, { ...current, ...details, id, expectedVersion: version, from }, today);
-  const stored = book.entries.some(item => item.id === entry.id);
+  const stored = book.transactions.some(item => item.id === transaction.id);
 
-  if (!stored && entry.occurrenceOn >= from && input.date === entry.occurrenceOn) return changed;
+  if (!stored && transaction.occurrenceOn >= from && input.date === transaction.occurrenceOn) return changed;
 
-  return saveEntry(changed, { ...details, id: entry.id, date: input.date, expectedVersion: findEntry(changed, entry.id, today).version }, today);
+  return saveTransaction(changed, { ...details, id: transaction.id, date: input.date, expectedVersion: findTransaction(changed, transaction.id, today).version }, today);
 }
 
 /**
@@ -212,7 +212,7 @@ export function changeSettings(book, input, expected) {
     requireValid(book.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
   }
   if (changed.includes('currency')) {
-    requireValid(book.entries.length === 0 && book.schedules.length === 0 &&
+    requireValid(book.transactions.length === 0 && book.schedules.length === 0 &&
       book.settings.openingBalance === 0, 'Currency can change only before recording amounts.');
   }
 
@@ -222,7 +222,7 @@ export function changeSettings(book, input, expected) {
 }
 
 /**
- * Rename a tag on every entry, schedule and chart. Renaming onto a tag already in use merges the two under the
+ * Rename a tag on every transaction, schedule and chart. Renaming onto a tag already in use merges the two under the
  * existing spelling; a change of case alone respells the tag. Changed records get a new version, so a form
  * still open on one of them is refused instead of saving the old name back.
  * @param {import('./records.js').Book} book
@@ -247,7 +247,7 @@ export function renameTag(book, { from, to }) {
 
   return {
     ...book,
-    entries: book.entries.map(record),
+    transactions: book.transactions.map(record),
     schedules: book.schedules.map(schedule => {
       const periods = schedule.periods.map(record);
       const changed = carries(schedule.tags) || periods.some((period, index) => period !== schedule.periods[index]);

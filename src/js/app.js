@@ -43,7 +43,7 @@ void refresh().then(async () => {
     boot: ms(bootAt),
     bookRead: ms(dataAt),
     firstFrame: ms(performance.now()),
-    entries: data.book?.entries.length ?? null,
+    transactions: data.book?.transactions.length ?? null,
     files
   }].slice(-10);
 });

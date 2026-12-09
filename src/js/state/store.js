@@ -3,7 +3,7 @@ import { persist } from 'lume-js/addons';
 import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
-import { changeFromOccurrence, changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/book.js';
+import { changeFromOccurrence, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -97,10 +97,10 @@ export function refresh() {
 async function loadPrevious() {
   const previous = await database.readPrevious().catch(() => null);
 
-  const kept = previous && (previous.book.entries.length > 0 || previous.book.schedules.length > 0);
+  const kept = previous && (previous.book.transactions.length > 0 || previous.book.schedules.length > 0);
 
   // An empty book kept by a first import is nothing to go back to.
-  ui.previousImport = kept ? { entries: previous.book.entries.length, savedAt: previous.savedAt } : null;
+  ui.previousImport = kept ? { transactions: previous.book.transactions.length, savedAt: previous.savedAt } : null;
 }
 
 /**
@@ -168,7 +168,7 @@ function syncRemote({ automatic = true, look = false } = {}) {
 
       const book = await database.read();
       const content = exportBackup(book);
-      const hasRecords = book.entries.length > 0 || book.schedules.length > 0;
+      const hasRecords = book.transactions.length > 0 || book.schedules.length > 0;
 
       for (const [name, settings] of Object.entries(saved)) {
         const remote = remotes[name];
@@ -269,7 +269,7 @@ async function importText(text, { keepPrevious = true } = {}) {
     await loadPrevious();
   }
 
-  return { replaced, entries: book.entries.length, schedules: book.schedules.length, charts: book.charts.length };
+  return { replaced, transactions: book.transactions.length, schedules: book.schedules.length, charts: book.charts.length };
 }
 
 let persistence;
@@ -308,14 +308,14 @@ function currencyWrite(input, operation) {
 }
 
 export const actions = {
-  saveEntry: input => currencyWrite(input, saveEntry),
-  settleEntry: input => currencyWrite(input, settleEntry),
-  skipEntry: input => write(book => skipEntry(book, input)),
+  saveTransaction: input => currencyWrite(input, saveTransaction),
+  settleTransaction: input => currencyWrite(input, settleTransaction),
+  skipTransaction: input => write(book => skipTransaction(book, input)),
   undoSettle: input => write(book => undoSettle(book, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
   changeFromOccurrence: input => currencyWrite(input, changeFromOccurrence),
-  repeatEntry: (entry, schedule) => currencyWrite(schedule, (book, input, today) => repeatEntry(book, entry, input, today)),
-  deleteEntry: input => write(book => deleteEntry(book, input)),
+  repeatTransaction: (transaction, schedule) => currencyWrite(schedule, (book, input, today) => repeatTransaction(book, transaction, input, today)),
+  deleteTransaction: input => write(book => deleteTransaction(book, input)),
   deleteSchedule: input => write(book => deleteSchedule(book, input)),
   changeSettings: (input, expected) => write(book => changeSettings(book, input, expected)),
   saveChart: input => write(book => saveChart(book, input)),
@@ -323,7 +323,7 @@ export const actions = {
   renameTag: input => write(book => renameTag(book, input)),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.
-   * @returns {Promise<{replaced: boolean, entries: number, schedules: number, charts: number}>}
+   * @returns {Promise<{replaced: boolean, transactions: number, schedules: number, charts: number}>}
    */
   importBackup: text => importText(text),
   /** Put back the book from before the last import; the book it replaces is kept in turn, so this can be undone too. */
@@ -379,7 +379,7 @@ export const actions = {
     ui.connectedRemote = name;
     ui.remoteHistoryUrl = remote.historyUrl(settings);
 
-    if (text !== null && !same && !book.entries.length && !book.schedules.length) {
+    if (text !== null && !same && !book.transactions.length && !book.schedules.length) {
       // This device has nothing to lose, so it takes the backup at once.
       await takeRemote(name, { text, version }, { keepPrevious: true });
 

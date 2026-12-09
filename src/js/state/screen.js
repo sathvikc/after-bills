@@ -49,10 +49,10 @@ function home() {
   const { currency } = book.settings;
   const short = view.available < 0n;
   const cashDone = book.settings.openingBalance !== 0;
-  const billsDone = book.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
-  const incomeDone = book.schedules.some(item => item.kind === 'income') || book.entries.some(entry => entry.kind === 'income');
+  const billsDone = book.schedules.some(item => item.kind === 'expense') || view.pending.some(transaction => transaction.kind === 'expense');
+  const incomeDone = book.schedules.some(item => item.kind === 'income') || book.transactions.some(transaction => transaction.kind === 'income');
   const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record }));
-  const upcoming = nextPerSchedule(view.pending, today).filter(entry => entry.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
+  const upcoming = nextPerSchedule(view.pending, today).filter(transaction => transaction.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
 
   batch(() => {
     ui.available = formatMoney(view.available, currency);
@@ -166,8 +166,8 @@ function chartsScreen() {
   const charts = book.charts;
   const { chartUnit: unit, chartStart: start, today } = ui;
   const latest = periodStart(unit, today);
-  // The jump list runs from now back to the first posted entry, and always holds the period on screen.
-  const first = view.history.reduce((date, entry) => entry.settledOn && entry.settledOn < date ? entry.settledOn : date, start < today ? start : today);
+  // The jump list runs from now back to the first posted transaction, and always holds the period on screen.
+  const first = view.history.reduce((date, transaction) => transaction.settledOn && transaction.settledOn < date ? transaction.settledOn : date, start < today ? start : today);
   const earliest = periodStart(unit, first);
   const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
   const { currency } = book.settings;
@@ -202,7 +202,7 @@ function chartsScreen() {
   ];
   // What the chart totals: everything spent, or only the picked tags when the rest is hidden.
   const totalOf = part => hidden ? part.slices.reduce((sum, slice) => sum + slice.amount, 0) : part.spent;
-  const breakdownOf = (range, entries = view.history) => spendingBreakdown(entries, chart ?? { tags: [], rest: 'other' }, range, allTags);
+  const breakdownOf = (range, transactions = view.history) => spendingBreakdown(transactions, chart ?? { tags: [], rest: 'other' }, range, allTags);
   const shown = rowsOf(breakdown);
 
   const largest = Math.max(...shown.map(row => row.amount));
@@ -258,10 +258,10 @@ function pace(unit, start, today, breakdownOf, totalOf, currency) {
 
     return list;
   };
-  // Each step's running total, counting only entries inside the period so a step looks at a short list.
+  // Each step's running total, counting only transactions inside the period so a step looks at a short list.
   const running = (from, upTo) => {
     const end = periodEnd(unit, from);
-    const inPeriod = ui.dashboard.history.filter(entry => entry.settledOn && entry.settledOn >= from && entry.settledOn <= end);
+    const inPeriod = ui.dashboard.history.filter(transaction => transaction.settledOn && transaction.settledOn >= from && transaction.settledOn <= end);
     let sum = 0;
 
     return steps(from).filter(day => day <= upTo).map(day => {
@@ -303,7 +303,7 @@ function pace(unit, start, today, breakdownOf, totalOf, currency) {
 function bars(unit, start, today, breakdownOf, totalOf, rowsOf, currency) {
   const end = periodEnd(unit, start);
   const daily = unit === 'month';
-  const inPeriod = ui.dashboard.history.filter(entry => entry.settledOn && entry.settledOn >= start && entry.settledOn <= end);
+  const inPeriod = ui.dashboard.history.filter(transaction => transaction.settledOn && transaction.settledOn >= start && transaction.settledOn <= end);
   const steps = [];
 
   for (let from = start; from <= end; from = daily ? addDays(from, 1) : stepPeriod('month', from, 1)) {
@@ -354,7 +354,7 @@ function backupReminder() {
     // A paused or failed sync shows on Home at once, not after the two-week reminder.
     ui.noBackupAttention = !remote || !ui.remoteError;
     ui.backupAttention = !ui.noBackupAttention;
-    ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, book.entries.length > 0 || book.schedules.length > 0);
+    ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, book.transactions.length > 0 || book.schedules.length > 0);
     ui.backupTitle = !ui.noBackupAttention ? `Your ${remote.label} backup needs attention` : !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
     ui.backupInfo = ui.lastBackupAt ? `Last backup ${momentLabel(ui.lastBackupAt)}.` : lastExportOn ? `Last backup ${fullDateLabel(lastExportOn)}.` : 'Not backed up yet on this device.';
     ui.notLocalTab = ui.backupTab !== 'local';
@@ -365,7 +365,7 @@ function backupReminder() {
     ui.backupNotice = !ui.noBackupAttention ? ui.remoteError : remote ? `Back up to your ${remote.label} to keep a copy off this device.` : 'Your data lives only on this device.';
     ui.noPrevious = !ui.previousImport;
     ui.previousInfo = ui.previousImport
-      ? `Restore previous data (${ui.previousImport.entries === 1 ? '1 entry' : `${ui.previousImport.entries} entries`})`
+      ? `Restore previous data (${ui.previousImport.transactions === 1 ? '1 transaction' : `${ui.previousImport.transactions} transactions`})`
       : '';
   });
 }

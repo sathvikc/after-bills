@@ -5,20 +5,20 @@ import { APP_SHELL, APP_VERSION } from '../src/js/shell.js';
 
 async function filesUnder(directory, optional = false) {
   const files = [];
-  let entries;
+  let transactions;
 
   try {
-    entries = await readdir(directory, { withFileTypes: true });
+    transactions = await readdir(directory, { withFileTypes: true });
   } catch (error) {
     if (optional && error.code === 'ENOENT') return files;
 
     throw error;
   }
 
-  for (const entry of entries) {
-    const path = `${directory}/${entry.name}`;
+  for (const transaction of transactions) {
+    const path = `${directory}/${transaction.name}`;
 
-    files.push(...(entry.isDirectory() ? await filesUnder(path) : [path]));
+    files.push(...(transaction.isDirectory() ? await filesUnder(path) : [path]));
   }
 
   return files;
@@ -34,7 +34,7 @@ const shipped = ['index.html', 'manifest.webmanifest', 'sw.js', ...assetFiles.fl
 
 const shell = new Set(APP_SHELL);
 
-assert.equal(shell.size, APP_SHELL.length, 'Remove duplicate cache entries.');
+assert.equal(shell.size, APP_SHELL.length, 'Remove duplicate cache transactions.');
 assert(shell.has('./'), 'Precache the scope root.');
 for (const file of shipped) assert(shell.has(`./${file}`), `Missing offline asset: ${file}`);
 

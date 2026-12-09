@@ -45,7 +45,7 @@ function lazyEditor(notify) {
   });
 
   return {
-    editEntry: open('editEntry'), addIncome: open('addIncome'), settle: open('settle'), skip: open('skip'), editSchedule: open('editSchedule'),
+    editTransaction: open('editTransaction'), addIncome: open('addIncome'), settle: open('settle'), skip: open('skip'), editSchedule: open('editSchedule'),
     preload: () => void load().catch(() => {})
   };
 }
@@ -108,7 +108,7 @@ export function mountApp() {
   let warmed = false;
 
   Object.assign(ui, route(), {
-    addEntry: () => editor.editEntry(),
+    addTransaction: () => editor.editTransaction(),
     retryStorage: refresh,
     skipToContent(event) {
       event.preventDefault();

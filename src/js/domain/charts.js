@@ -83,20 +83,20 @@ export function deleteChart(book, id) {
 
 /**
  * The tags used on expenses, most used first. Charts count only spending, so an income-only tag never gets a row.
- * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
+ * @param {{transactions: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
  * @returns {string[]}
  */
 export function spendingTags(book) {
   const spending = records => records.filter(record => record.kind === 'expense');
 
-  return bookTags({ entries: spending(book.entries), schedules: spending(book.schedules) });
+  return bookTags({ transactions: spending(book.transactions), schedules: spending(book.schedules) });
 }
 
 /**
  * The order tags count in when you have not set one: for each pair of tags, the one you usually type first on
- * entries that carry both goes higher. Entries with only one of the two say nothing about that pair. Pairs that
- * never meet, ties and loops fall back to how many entries use each tag. Only expenses take part.
- * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
+ * transactions that carry both goes higher. Transactions with only one of the two say nothing about that pair. Pairs that
+ * never meet, ties and loops fall back to how many transactions use each tag. Only expenses take part.
+ * @param {{transactions: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
  * @returns {string[]}
  */
 export function usualTagOrder(book) {
@@ -105,7 +105,7 @@ export function usualTagOrder(book) {
   // votes[a][b] > 0: a is typed before b more often than after it.
   const votes = tags.map(() => new Int32Array(tags.length));
 
-  for (const record of [...book.entries, ...book.schedules].filter(item => item.kind === 'expense')) {
+  for (const record of [...book.transactions, ...book.schedules].filter(item => item.kind === 'expense')) {
     const order = [...new Set((record.tags ?? []).map(tag => index.get(tagKey(tag))))];
 
     for (let i = 0; i < order.length; i++) {
@@ -150,10 +150,10 @@ export function chartOrder({ tags, rest, hidden = [] }, allTags) {
 
 /**
  * A function giving the tag each expense counts toward on a chart: whichever of its tags comes first in the
- * chart's order (chartOrder), never the order the entry was tagged in. Undefined means it falls outside the chart.
+ * chart's order (chartOrder), never the order the transaction was tagged in. Undefined means it falls outside the chart.
  * @param {{tags: string[], rest: string}} chart
  * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
- * @returns {(entry: {tags?: string[]}) => string|undefined}
+ * @returns {(transaction: {tags?: string[]}) => string|undefined}
  */
 export function chartCounter(chart, allTags = []) {
   const rank = new Map(chartOrder(chart, allTags).map((tag, index) => [tagKey(tag), index]));
@@ -161,16 +161,16 @@ export function chartCounter(chart, allTags = []) {
   // A tag missing from allTags still gets a row on an every-tag chart, after all the known ones, unless it is hidden.
   const place = tag => rank.get(tagKey(tag)) ?? (chart.rest === 'tags' && !hidden.has(tagKey(tag)) ? rank.size : undefined);
 
-  return entry => (entry.tags ?? []).filter(tag => place(tag) !== undefined).sort((a, b) => place(a) - place(b))[0];
+  return transaction => (transaction.tags ?? []).filter(tag => place(tag) !== undefined).sort((a, b) => place(a) - place(b))[0];
 }
 
 /**
  * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
- * carries (the chart's order, not the entry's). With rest 'tags', an expense carrying none of them counts
+ * carries (the chart's order, not the transaction's). With rest 'tags', an expense carrying none of them counts
  * toward its highest tag in chartOrder. On such a chart an expense with no tags is Untagged; everything else left
  * over is Other (on an every-tag chart, expenses whose only tags are hidden). Slices, Untagged and Other add up to
  * what was spent. Charts of picked tags count untagged expenses in Other.
- * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
+ * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted transactions.
  * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
@@ -184,30 +184,30 @@ export function spendingBreakdown(history, chart, range, allTags = []) {
   let untagged = 0;
   let other = 0;
 
-  for (const entry of history) {
-    if (!entry.settledOn || entry.settledOn < range.from || entry.settledOn > range.to) continue;
+  for (const transaction of history) {
+    if (!transaction.settledOn || transaction.settledOn < range.from || transaction.settledOn > range.to) continue;
 
-    if (entry.kind === 'income') {
-      received += entry.amount;
+    if (transaction.kind === 'income') {
+      received += transaction.amount;
       continue;
     }
 
-    spent += entry.amount;
-    const tag = countedTag(entry);
+    spent += transaction.amount;
+    const tag = countedTag(transaction);
 
-    if (tag === undefined && chart.rest === 'tags' && !entry.tags?.length) {
-      untagged += entry.amount;
+    if (tag === undefined && chart.rest === 'tags' && !transaction.tags?.length) {
+      untagged += transaction.amount;
       continue;
     }
 
     if (tag === undefined) {
-      other += entry.amount;
+      other += transaction.amount;
       continue;
     }
 
     if (!slices.has(tagKey(tag))) slices.set(tagKey(tag), { tag, amount: 0 });
 
-    slices.get(tagKey(tag)).amount += entry.amount;
+    slices.get(tagKey(tag)).amount += transaction.amount;
   }
 
   return { spent, received, slices: [...slices.values()], untagged, other };

@@ -10,9 +10,9 @@ There's no account, server or tracking. Your data stays on your device. Back it 
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/home-light.png" alt="Home: available to spend after this month's bills, cash balance and reserved bills, with recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/transactions-light.png" alt="Transactions: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
 
-| Add an entry | Upcoming (dark theme) | Filters (dark theme) |
+| Add a transaction | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/add-sheet-light.png" alt="Add entry sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay: grouped by month with each month's totals, each with a check to mark it paid" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
+| <img src="docs/screenshots/add-sheet-light.png" alt="Add transaction sheet with an amount typed bank-style and tag suggestions" width="240"> | <img src="docs/screenshots/upcoming-dark.png" alt="Upcoming bills and pay: grouped by month with each month's totals, each with a check to mark it paid" width="240"> | <img src="docs/screenshots/filters-dark.png" alt="Filter sheet narrowing Activity to 2026 expenses tagged Car or EMI" width="240"> |
 
 | Settings | Gist sync (dark theme) | App lock |
 | :---: | :---: | :---: |
@@ -23,12 +23,12 @@ Screenshots use the demo data from `npm run demo`.
 ## Features
 
 - **Available to spend**: your cash balance minus every bill not yet paid through the end of this month, overdue ones too. When it goes negative, the figure turns red.
-- **Repeating bills and income**: weekly, every 2 weeks, monthly, every 3 or 6 months, yearly, or a custom count of days, weeks or months, with an optional end date (good for EMIs). The Recurring view lists active bills and income together in the order they're next due, each row showing its amount and how often, and the heading sets what goes out a month beside what comes in (weekly and every-2-weeks amounts are spread over the year). Paused schedules, and ones past their end date, wait below under Paused. Open a schedule to edit, pause or delete it, or to set it as paid automatically so it moves to Activity on its date without a tap (for autopay bills and fixed pay). Changes apply from today and keep past history. Editing a one-time entry uses the same sheet as Add, so picking a repeat turns it into a schedule.
+- **Repeating bills and income**: weekly, every 2 weeks, monthly, every 3 or 6 months, yearly, or a custom count of days, weeks or months, with an optional end date (good for EMIs). The Recurring view lists active bills and income together in the order they're next due, each row showing its amount and how often, and the heading sets what goes out a month beside what comes in (weekly and every-2-weeks amounts are spread over the year). Paused schedules, and ones past their end date, wait below under Paused. Open a schedule to edit, pause or delete it, or to set it as paid automatically so it moves to Activity on its date without a tap (for autopay bills and fixed pay). Changes apply from today and keep past history. Editing a one-time transaction uses the same sheet as Add, so picking a repeat turns it into a schedule.
 - **Change one date or the rest of the series**: open an unpaid date of a schedule and choose **This date only** or **This and later dates**, like a calendar. The second carries a new amount, description and tags on from that date; earlier dates keep theirs. A new date always moves just that one. Skip a single date from the same sheet.
 - **One-tap Mark paid / Mark received**: tap the round check on a bill on Home or in Upcoming, with Undo and Change amount in the confirmation. Upcoming lists Overdue first, then each month with every date due in it and that month's totals. It shows this month and next until you pick a year or month in Filters.
-- **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
+- **Tags instead of categories**: up to 10 per transaction, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Suggestions that learn from what you record**: the description box lists descriptions you've used before as you type, most used first, so a repeat is a tap and spelled the same every time. Tag suggestions start with your most used tags for expenses or income, then move the tags you usually pair with the ones you've picked to the front. Once a description matches one you've used, the tags it carried before are marked with an accent border. Nothing is added until you tap it.
-- **Transactions** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, Untagged finds entries to tag later, and All tags clears the choice in one tap). Activity groups by month with spent and received totals that follow the filters.
+- **Transactions** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (a transaction shows when it has any of them, Untagged finds transactions to tag later, and All tags clears the choice in one tap). Activity groups by month with spent and received totals that follow the filters.
 - **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in Transactions. Rules and limits: [docs/charts.md](docs/charts.md).
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backups and sync**: save a JSON file, or connect a GitHub Gist to back up after every change and keep several devices in step. Home reminds you when you haven't backed up for two weeks.
@@ -37,11 +37,11 @@ Screenshots use the demo data from `npm run demo`.
 - **Light, dark or system theme.**
 - **Works offline** and installs like an app on your phone or computer.
 
-### Why you type each entry
+### Why you type each transaction
 
-After Bills doesn't import bank statements or scan receipts, by design. Typing an amount yourself makes you notice it, the way paying in cash does, while card statements and automatic imports turn spending into numbers you only skim. A few seconds per entry is the point: it keeps you aware of where the money goes.
+After Bills doesn't import bank statements or scan receipts, by design. Typing an amount yourself makes you notice it, the way paying in cash does, while card statements and automatic imports turn spending into numbers you only skim. A few seconds per transaction is the point: it keeps you aware of where the money goes.
 
-Behavioral economists call this the *pain of paying* (Prelec and Loewenstein, 1998): spending feels real when you see the money leave, and that small sting is what holds it back. Take the sting away and people spend more. In one study, bidders paying by credit card offered up to twice as much for the same basketball tickets as those paying in cash (Prelec and Simester, 2001). Writing the amount down brings some of it back: people who wrote out the amount they paid remembered their spending better, and spent less afterwards (Soman, 2001). Typing an entry is that writing step.
+Behavioral economists call this the *pain of paying* (Prelec and Loewenstein, 1998): spending feels real when you see the money leave, and that small sting is what holds it back. Take the sting away and people spend more. In one study, bidders paying by credit card offered up to twice as much for the same basketball tickets as those paying in cash (Prelec and Simester, 2001). Writing the amount down brings some of it back: people who wrote out the amount they paid remembered their spending better, and spent less afterwards (Soman, 2001). Typing a transaction is that writing step.
 
 ## Install
 
@@ -57,7 +57,7 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 
 - Your data lives in the browser's storage (IndexedDB) on each device. The app asks the browser not to clear it; browsers decide, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
-- A backup holds all your data (entries, schedules, charts and settings) and when it was made. Its format is version 9; app versions before 0.52.0 can't read it, and older backups still import, with categories turned into tags. Update every device before syncing through a gist: an older version shows an error on a newer backup and leaves both copies alone.
+- A backup holds all your data (transactions, schedules, charts and settings) and when it was made. Its format is version 9; app versions before 0.54.0 can't read it, and older backups still import, with categories turned into tags. Update every device before syncing through a gist: an older version shows an error on a newer backup and leaves both copies alone.
 
 ### Backups
 

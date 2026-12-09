@@ -47,7 +47,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
 .nav-link .icon { width: 1.16rem; height: 1.16rem; }
 .nav-link:hover { background: var(--subtle); }
 .nav-link[aria-current] { background: var(--selection); color: var(--accent); }
-#add-entry {
+#add-transaction {
   position: fixed;
   z-index: 4;
   right: max(1.25rem, env(safe-area-inset-right, 0px));
@@ -57,8 +57,8 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   border-radius: 999px;
   box-shadow: var(--shadow-float);
 }
-#add-entry:active:not(:disabled) { box-shadow: var(--shadow-float-pressed); }
-#add-entry > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
+#add-transaction:active:not(:disabled) { box-shadow: var(--shadow-float-pressed); }
+#add-transaction > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
 
 #main {
   width: 100%;
@@ -90,7 +90,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   .app-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .14rem; }
   .nav-link { flex-direction: column; gap: .15rem; min-height: 48px; padding: .17rem .13rem; font-size: .7rem; }
   .nav-link .icon { width: 1.24rem; height: 1.24rem; }
-  #add-entry {
+  #add-transaction {
     right: max(1rem, env(safe-area-inset-right, 0px));
     bottom: calc(var(--dock-height) + .77rem);
   }

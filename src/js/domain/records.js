@@ -56,19 +56,19 @@ export function requireValid(condition, message) {
 }
 
 /** @typedef {{currency: string, openingBalance: number, theme: string}} Settings */
-/** @typedef {{kind: string, amount: number, description: string, tags: string[]}} EntryDetails */
-/** @typedef {EntryDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Entry */
-/** @typedef {EntryDetails & {anchor: string, frequency: string, every?: number, endsOn: string|null, paycheck: boolean, autopay?: boolean}} ScheduleDetails */
+/** @typedef {{kind: string, amount: number, description: string, tags: string[]}} TransactionDetails */
+/** @typedef {TransactionDetails & {id: string, date: string, status: string, settledOn: string|null, seriesId: string|null, occurrenceOn: string|null, version: number}} Transaction */
+/** @typedef {TransactionDetails & {anchor: string, frequency: string, every?: number, endsOn: string|null, paycheck: boolean, autopay?: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
-/** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Book */
+/** @typedef {{revision: number, settings: Settings, transactions: Transaction[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Book */
 
 /** @returns {Book} */
 export function emptyBook() {
   return {
     revision: 0,
     settings: { currency: 'USD', openingBalance: 0, theme: 'system' },
-    entries: [],
+    transactions: [],
     schedules: [],
     charts: [{ ...ALL_TAGS_CHART, tags: [] }]
   };
@@ -103,7 +103,7 @@ export const tagKey = tag => tag.toLocaleLowerCase();
  * Trim each tag, drop a leading "#", collapse inner spaces and keep the first spelling of each tag.
  * Records stored before tags existed have none.
  * @param {unknown} value
- * @param {{truncate?: boolean, limit?: number}} [options] Charts pass a larger limit than an entry's.
+ * @param {{truncate?: boolean, limit?: number}} [options] Charts pass a larger limit than an transaction's.
  * @returns {string[]}
  */
 export function normalizeTags(value = [], { truncate = false, limit = MAX_TAGS } = {}) {
@@ -133,7 +133,7 @@ export function normalizeTags(value = [], { truncate = false, limit = MAX_TAGS }
 export function bookTags(book) {
   const counts = new Map();
 
-  for (const record of [...book.entries, ...book.schedules]) {
+  for (const record of [...book.transactions, ...book.schedules]) {
     for (const tag of record.tags ?? []) {
       const known = counts.get(tagKey(tag));
 
@@ -158,7 +158,7 @@ export function matchTagSpelling(tags, known) {
 
 /**
  * Categories became tags: a record saved with one carries it as its first tag ("Installments (EMI)"
- * as "EMI"), keeping at most the tag limit. "Other" is dropped, since untagged entries are the other ones.
+ * as "EMI"), keeping at most the tag limit. "Other" is dropped, since untagged transactions are the other ones.
  * @param {{category?: string, tags?: string[]}} value
  * @returns {string[]}
  */
@@ -169,11 +169,11 @@ function tagsWithCategory({ category = '', tags = [] }) {
 }
 
 /**
- * Validate the fields shared by entries and schedules. A legacy category is folded into the tags.
+ * Validate the fields shared by transactions and schedules. A legacy category is folded into the tags.
  * @param {any} value
- * @returns {EntryDetails}
+ * @returns {TransactionDetails}
  */
-export function entryDetails(value) {
+export function transactionDetails(value) {
   requireValid(value && kinds.includes(value.kind), 'Choose Expense or Income.');
   requireValid(isMoney(value.amount), 'Enter a valid positive amount.');
   requireValid(typeof value.description === 'string' && value.description.length <= 120, 'Use at most 120 characters for the description.');
@@ -189,17 +189,20 @@ export function entryDetails(value) {
  * @param {Book} book
  * @returns {Book}
  */
-export function upgradeBook(stored) {
+export function upgradeBook(saved) {
+  // Books stored before 0.54.0 hold their transactions as `entries`.
+  const { entries, ...renamed } = saved;
+  const stored = entries ? { ...renamed, transactions: entries } : saved;
   const charts = upgradeCharts(stored.charts);
   const book = charts === stored.charts ? stored : { ...stored, charts };
   const legacy = record => record && Object.hasOwn(record, 'category');
 
-  if (!book.entries.some(legacy) && !book.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return book;
+  if (!book.transactions.some(legacy) && !book.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return book;
 
   const fold = ({ category, ...record }) => ({ ...record, tags: tagsWithCategory({ category, tags: record.tags }) });
   const folded = {
     ...book,
-    entries: book.entries.map(fold),
+    transactions: book.transactions.map(fold),
     schedules: book.schedules.map(schedule => ({ ...fold(schedule), periods: schedule.periods.map(fold) }))
   };
   const known = bookTags(folded);
@@ -207,7 +210,7 @@ export function upgradeBook(stored) {
 
   return {
     ...folded,
-    entries: folded.entries.map(spell),
+    transactions: folded.transactions.map(spell),
     schedules: folded.schedules.map(schedule => ({ ...spell(schedule), periods: schedule.periods.map(spell) }))
   };
 }
@@ -218,7 +221,7 @@ export function upgradeBook(stored) {
  * @returns {ScheduleDetails}
  */
 export function scheduleDetails(value) {
-  const details = entryDetails(value);
+  const details = transactionDetails(value);
 
   requireValid(isDate(value.anchor), 'Enter a valid first date.');
   requireValid(fixedFrequencies[value.frequency] || repeatUnits[value.frequency], 'Choose how often it repeats.');

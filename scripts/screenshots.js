@@ -19,7 +19,7 @@ const shots = [
   { name: 'home-light', scheme: 'light', setup: `location.hash = '#home'` },
   { name: 'transactions-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', transactionsYear: '', transactionsMonth: '' }); location.hash = '#transactions'` },
   { name: 'charts-light', scheme: 'light', setup: `Object.assign(ui, { chartId: 'all-tags', chartView: 'share', chartUnit: 'month', chartStart: ui.today.slice(0, 8) + '01' }); location.hash = '#charts'` },
-  { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-entry').click()`, type: '4820' },
+  { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-transaction').click()`, type: '4820' },
   { name: 'upcoming-dark', scheme: 'dark', setup: `Object.assign(ui, { tags: [], search: '' }); location.hash = '#upcoming'` },
   {
     name: 'filters-dark',
@@ -68,7 +68,7 @@ try {
     const counts = await actions.importBackup(${JSON.stringify(demo)});
     ui.setupHidden = true;
     ui.lastExportOn = ui.today;
-    return 'Imported ' + counts.entries + ' entries';
+    return 'Imported ' + counts.transactions + ' transactions';
   })()`));
 
   for (const shot of shots) {

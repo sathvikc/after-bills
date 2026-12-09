@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { exportBackup } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
 import { localToday } from '../src/js/domain/dates.js';
-import { changeSettings, saveEntry } from '../src/js/domain/book.js';
+import { changeSettings, saveTransaction } from '../src/js/domain/book.js';
 import { emptyBook } from '../src/js/domain/records.js';
 import { changeSchedule } from '../src/js/domain/recurrence.js';
 
@@ -29,11 +29,11 @@ let count = 0;
 
 book = changeSettings(book, { ...book.settings, openingBalance: 284_015 }, book.settings);
 
-/** Record one posted entry; dates after today are skipped so history never runs into the future. */
+/** Record one posted transaction; dates after today are skipped so history never runs into the future. */
 function add(kind, amount, description, date, tags = []) {
   if (date > today) return;
 
-  book = saveEntry(book, { id: `demo-${++count}`, expectedVersion: null, currency: 'USD', kind, amount, description, date, tags }, today);
+  book = saveTransaction(book, { id: `demo-${++count}`, expectedVersion: null, currency: 'USD', kind, amount, description, date, tags }, today);
 }
 
 const day = (month, value) => `${month}-${String(value).padStart(2, '0')}`;
@@ -166,7 +166,7 @@ const out = process.argv[2];
 
 if (out) {
   await writeFile(out, json);
-  console.log(`Wrote ${book.entries.length} entries, ${book.schedules.length} schedules and ${book.charts.length} charts (${months[0]} to ${months.at(-1)}) to ${out}.`);
+  console.log(`Wrote ${book.transactions.length} transactions, ${book.schedules.length} schedules and ${book.charts.length} charts (${months[0]} to ${months.at(-1)}) to ${out}.`);
 } else {
   process.stdout.write(json);
 }

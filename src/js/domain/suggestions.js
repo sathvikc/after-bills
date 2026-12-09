@@ -88,7 +88,7 @@ function suggestionIndex(book) {
     }
   };
 
-  for (const entry of book.entries) read(entry);
+  for (const transaction of book.transactions) read(transaction);
   for (const schedule of book.schedules) read(schedule);
 
   const descriptions = {};

@@ -13,7 +13,7 @@ function balanceForm() {
     node('label', { className: 'field' },
       node('span', { 'data-bind': 'openingLabel' }),
       bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.book.settings.currency, { signed: true }),
-      node('small', { className: 'muted', text: 'Cash you started with, before the entries you have recorded.' })),
+      node('small', { className: 'muted', text: 'Cash you started with, before the transactions you have recorded.' })),
     node('div', { className: 'inline-actions end' }, node('button', { className: 'button primary', type: 'submit', text: 'Save' })));
 }
 
@@ -28,15 +28,15 @@ function appearance() {
 }
 
 /** Say what an import put on this device. */
-function importMessage({ entries, schedules, charts }) {
+function importMessage({ transactions, schedules, charts }) {
   const count = (number, one, many) => number === 1 ? `1 ${one}` : `${number} ${many}`;
 
-  return `Replaced this device's data with the backup: ${count(entries, 'entry', 'entries')}, ${count(schedules, 'schedule', 'schedules')}, ${count(charts, 'chart', 'charts')}.`;
+  return `Replaced this device's data with the backup: ${count(transactions, 'transaction', 'transactions')}, ${count(schedules, 'schedule', 'schedules')}, ${count(charts, 'chart', 'charts')}.`;
 }
 
 function tagRenameForm() {
   return node('form', { className: 'panel-body form-stack', 'data-onsubmit': 'renameTag' },
-    node('p', { className: 'muted', text: 'Changes the tag on every entry, schedule and chart. Renaming it to a tag you already use joins the two.' }),
+    node('p', { className: 'muted', text: 'Changes the tag on every transaction, schedule and chart. Renaming it to a tag you already use joins the two.' }),
     node('label', { className: 'field' },
       node('span', { text: 'Tag' }),
       node('span', { className: 'select-shell' }, node('select', { name: 'renameFrom', required: true, 'data-bind': 'renameFrom', 'data-disabled': 'noTagsToRename' }))),

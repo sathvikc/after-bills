@@ -133,7 +133,7 @@ function chartSheet(notify) {
     save(event) {
       event.preventDefault();
       const everyTag = draft.rest === 'tags';
-      // Showing every tag, the whole order on screen is saved, so it never shifts as you add entries.
+      // Showing every tag, the whole order on screen is saved, so it never shifts as you add transactions.
       const chart = { id: draft.id, name: draft.name, tags: everyTag ? draft.pickedRows.map(row => row.tag) : draft.picked, rest: draft.rest, hidden: everyTag ? draft.hidden : [] };
 
       run(async () => {
@@ -406,7 +406,7 @@ export function createChartsView(notify) {
 
       // Other has no tag to tick, so it is not a link.
       open.disabled = !row.filterTags;
-      open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}${row.filterTags ? '. Show entries' : ''}`);
+      open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}${row.filterTags ? '. Show transactions' : ''}`);
       element.style.setProperty('--swatch', row.color);
       element.querySelector('.chart-bar span').style.width = row.width;
       element.querySelector('.chart-row-name').textContent = row.label;

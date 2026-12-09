@@ -1,6 +1,6 @@
 import { chartDetails } from './charts.js';
 import { daysBetween, isDate } from './dates.js';
-import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
+import { transactionDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
 const VERSION = 9;
@@ -53,13 +53,13 @@ export function exportBackup(book, at) {
     }))
   }));
 
-  const entries = book.entries.map(entry => ({ ...omitVersion(entry), tags: entry.tags ?? [] }));
+  const transactions = book.transactions.map(transaction => ({ ...omitVersion(transaction), tags: transaction.tags ?? [] }));
 
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
     ...at ? { exportedAt: at.toISOString() } : {},
-    book: { settings: settingsDetails(book.settings), entries, schedules, charts: (book.charts ?? []).map(chartDetails) }
+    book: { settings: settingsDetails(book.settings), transactions, schedules, charts: (book.charts ?? []).map(chartDetails) }
   }, null, 2);
 }
 
@@ -67,7 +67,7 @@ export function exportBackup(book, at) {
  * Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them.
  * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts,
  * version 8 says what each chart does with spending outside its tags (older charts sum it into Other), and
- * version 9 renames the top-level record from `ledger` to `book`.
+ * version 9 renames the top-level record from `ledger` to `book` and its `entries` to `transactions`.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -102,9 +102,9 @@ function backupSchedule(value, version) {
   return { ...details, id: value.id, paused: value.paused, periods };
 }
 
-function backupEntry(value, scheduleIds, version) {
+function backupTransaction(value, scheduleIds, version) {
   requireValid(version < 5 || value?.tags !== undefined, invalid);
-  const fields = entryDetails(value);
+  const fields = transactionDetails(value);
   const { id, date, status, settledOn, seriesId, occurrenceOn } = value;
 
   requireValid(isDate(date) && ['pending', 'posted', 'skipped'].includes(status) &&
@@ -138,30 +138,32 @@ export function parseBackup(text) {
   }
 
   requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
-  // Backups before version 9 keep their records under the old name.
-  const book = backup.version < 9 ? backup.ledger : backup.book;
+  // Backups before version 9 keep their records under the old names: `ledger`, holding `entries`.
+  const old = backup.version < 9;
+  const book = old ? backup.ledger : backup.book;
+  const records = old ? book?.entries : book?.transactions;
 
-  requireValid(Array.isArray(book?.entries) && Array.isArray(book.schedules), invalid);
+  requireValid(Array.isArray(records) && Array.isArray(book.schedules), invalid);
   const settings = settingsDetails(book.settings);
   const schedules = book.schedules.map(schedule => backupSchedule(schedule, backup.version));
   const scheduleIds = uniqueIds(schedules);
-  const entries = book.entries.map(entry => backupEntry(entry, scheduleIds, backup.version));
+  const transactions = records.map(transaction => backupTransaction(transaction, scheduleIds, backup.version));
 
-  uniqueIds(entries);
+  uniqueIds(transactions);
   requireValid(backup.version < 7 || Array.isArray(book.charts), invalid);
   const charts = (book.charts ?? []).map(chartDetails);
 
   uniqueIds(charts);
 
-  return { settings, entries, schedules, charts };
+  return { settings, transactions, schedules, charts };
 }
 
 /**
- * The book an import leaves: the backup's settings, entries, schedules and charts exactly as they were exported,
+ * The book an import leaves: the backup's settings, transactions, schedules and charts exactly as they were exported,
  * in place of this device's. Every record takes the next revision as its version, so a form opened before the
  * import is refused instead of writing over it. When the book already matches the backup, it is returned as is.
  * @param {import('./records.js').Book} book
- * @param {{settings: object, entries: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a book.
+ * @param {{settings: object, transactions: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a book.
  * @returns {import('./records.js').Book}
  */
 export function replaceBook(book, backup) {
@@ -170,7 +172,7 @@ export function replaceBook(book, backup) {
   const next = {
     ...book,
     settings: settingsDetails(backup.settings),
-    entries: backup.entries.map(entry => ({ ...entry, version })),
+    transactions: backup.transactions.map(transaction => ({ ...transaction, version })),
     charts: backup.charts ?? [],
     schedules: backup.schedules.map(schedule => ({
       ...schedule, version, periods: schedule.periods.map(period => ({ ...period, version }))

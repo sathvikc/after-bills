@@ -45,7 +45,7 @@ test('showing every tag counts in the chart order: listed tags first, then every
   const allTags = ['Transport', 'Car', 'dining', 'Work', 'Housing', 'Salary'];
   const all = spendingBreakdown(history, ALL_TAGS_CHART, december, allTags);
 
-  // The car wash is tagged Transport, Car: Transport is used more, so it counts there whatever the entry's order.
+  // The car wash is tagged Transport, Car: Transport is used more, so it counts there whatever the transaction's order.
   assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
   assert.equal(all.untagged, 500);
   assert.equal(all.other, 0);
@@ -168,16 +168,16 @@ test('a chart that hides the rest survives a backup', () => {
   assert.deepEqual(parseBackup(exportBackup(source)).charts, source.charts);
 });
 
-test('unmoved tags follow the order you usually type them in, judged only on entries carrying both', () => {
-  const entry = tags => ({ kind: 'expense', tags });
+test('unmoved tags follow the order you usually type them in, judged only on transactions carrying both', () => {
+  const transaction = tags => ({ kind: 'expense', tags });
   const book = {
     schedules: [],
-    entries: [
+    transactions: [
       ...Array(3).fill(['Whole Foods', 'Groceries']), ...Array(7).fill(['Groceries', 'Whole Foods']),
-      // Single-tag entries make Whole Foods the most used, but say nothing about the pair.
+      // Single-tag transactions make Whole Foods the most used, but say nothing about the pair.
       ...Array(20).fill(['Whole Foods']),
       ['Costco', 'Groceries'], ['Costco', 'Groceries', 'Household']
-    ].map(entry)
+    ].map(transaction)
   };
   const order = usualTagOrder(book);
 
@@ -186,18 +186,18 @@ test('unmoved tags follow the order you usually type them in, judged only on ent
   assert.equal(chartCounter(ALL_TAGS_CHART, order)({ tags: ['Whole Foods', 'Groceries'] }), 'Groceries');
 
   // A loop (A before B, B before C, C before A) still gives every tag one place.
-  const loop = usualTagOrder({ schedules: [], entries: [['A', 'B'], ['B', 'C'], ['C', 'A']].map(entry) });
+  const loop = usualTagOrder({ schedules: [], transactions: [['A', 'B'], ['B', 'C'], ['C', 'A']].map(transaction) });
 
   assert.deepEqual([...loop].sort(), ['A', 'B', 'C']);
-  assert.deepEqual(usualTagOrder({ schedules: [], entries: [] }), []);
+  assert.deepEqual(usualTagOrder({ schedules: [], transactions: [] }), []);
 });
 
 test('a pair keeps its usual order even when the other tag beats more tags', () => {
-  const entries = [
+  const transactions = [
     ...Array(2).fill(['Whole Foods', 'Groceries']), ['Groceries', 'Whole Foods'],
     ['Groceries', 'India'], ['Groceries', 'Trader Joes'], ['Groceries', 'Household']
   ].map(tags => ({ kind: 'expense', tags }));
-  const order = usualTagOrder({ schedules: [], entries });
+  const order = usualTagOrder({ schedules: [], transactions });
 
   assert.ok(order.indexOf('Whole Foods') < order.indexOf('Groceries'));
 });
@@ -227,7 +227,7 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
 });
 
 test('charts list only tags used on expenses', () => {
-  const book = { schedules: [{ kind: 'income', tags: ['Salary'] }], entries: [
+  const book = { schedules: [{ kind: 'income', tags: ['Salary'] }], transactions: [
     { kind: 'income', tags: ['Salary', 'Bonus'] }, { kind: 'income', tags: ['Groceries'] }, { kind: 'expense', tags: ['Groceries', 'Costco'] }
   ] };
 
@@ -272,10 +272,10 @@ test('saving and deleting charts work on a book stored before charts existed', (
   assert.throws(() => deleteChart(saved, 'missing'), /already deleted/);
 });
 
-test('entries and schedules saved before tags existed are ignored by the usual tag order and counter', () => {
+test('transactions and schedules saved before tags existed are ignored by the usual tag order and counter', () => {
   const book = {
     schedules: [{ kind: 'expense' }],
-    entries: [{ kind: 'expense' }, { kind: 'expense', tags: ['A', 'B'] }, { kind: 'income', tags: ['Salary'] }]
+    transactions: [{ kind: 'expense' }, { kind: 'expense', tags: ['A', 'B'] }, { kind: 'income', tags: ['Salary'] }]
   };
 
   assert.deepEqual(usualTagOrder(book), ['A', 'B']);
@@ -294,13 +294,13 @@ test('a tag the book list has not seen still counts on an every-tag chart unless
 });
 
 test('when tag pairs loop, the tag that wins the most remaining pairs goes first', () => {
-  const entry = tags => ({ kind: 'expense', tags });
+  const transaction = tags => ({ kind: 'expense', tags });
 
   // A before B, B before C and C before A loop. C also comes before D and E, so it beats A and B
   // even though A is used more often.
   const book = {
     schedules: [],
-    entries: [['A', 'B'], ['B', 'C'], ['C', 'A'], ['C', 'D'], ['C', 'E'], ['A'], ['A'], ['A']].map(entry)
+    transactions: [['A', 'B'], ['B', 'C'], ['C', 'A'], ['C', 'D'], ['C', 'E'], ['A'], ['A'], ['A']].map(transaction)
   };
 
   assert.deepEqual(usualTagOrder(book), ['C', 'A', 'B', 'D', 'E']);
@@ -329,8 +329,8 @@ const everyChart = [
 ];
 
 test('on every kind of chart the rows, Untagged and Other add up to what was spent, and each expense counts once', () => {
-  const allTags = usualTagOrder({ entries: mixed, schedules: [] });
-  const total = mixed.filter(entry => entry.kind === 'expense' && entry.settledOn.startsWith('2026-12')).reduce((sum, entry) => sum + entry.amount, 0);
+  const allTags = usualTagOrder({ transactions: mixed, schedules: [] });
+  const total = mixed.filter(transaction => transaction.kind === 'expense' && transaction.settledOn.startsWith('2026-12')).reduce((sum, transaction) => sum + transaction.amount, 0);
 
   for (const chart of everyChart) {
     const result = spendingBreakdown(mixed, chart, december, allTags);
@@ -360,10 +360,10 @@ test('an expense whose only tags are hidden is Other, not Untagged', () => {
   assert.deepEqual([result.untagged, result.other, result.slices], [0, 700, []]);
 });
 
-test('a tag used only on income never gets a row, even when an expense shares the entry with it', () => {
-  const book = { entries: [posted('p', 'income', 5000, '2026-12-01', ['Salary', 'Bonus']), posted('x', 'expense', 100, '2026-12-02', ['Food'])], schedules: [] };
+test('a tag used only on income never gets a row, even when an expense shares the transaction with it', () => {
+  const book = { transactions: [posted('p', 'income', 5000, '2026-12-01', ['Salary', 'Bonus']), posted('x', 'expense', 100, '2026-12-02', ['Food'])], schedules: [] };
   const tags = usualTagOrder(book);
-  const result = spendingBreakdown(book.entries, { tags: [], rest: 'tags' }, december, tags);
+  const result = spendingBreakdown(book.transactions, { tags: [], rest: 'tags' }, december, tags);
 
   assert.deepEqual(tags, ['Food']);
   assert.deepEqual(result.slices.map(slice => slice.tag), ['Food']);
@@ -372,7 +372,7 @@ test('a tag used only on income never gets a row, even when an expense shares th
 
 test('a chart over an empty book or an empty month has no rows and no totals', () => {
   assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0 });
-  assert.deepEqual(usualTagOrder({ entries: [], schedules: [] }), []);
+  assert.deepEqual(usualTagOrder({ transactions: [], schedules: [] }), []);
 
   const quiet = spendingBreakdown(mixed, { tags: ['Rent'], rest: 'other' }, { from: '2026-10-01', to: '2026-10-31' }, []);
 
@@ -390,35 +390,35 @@ test('expenses on the first and last day of a period count in it, and the days e
   assert.equal(spendingBreakdown(edge, { tags: ['T'], rest: 'other' }, { from: periodStart('year', '2026-12-31'), to: periodEnd('year', '2026-01-01') }).spent, 111);
 });
 
-test('the usual tag order does not depend on the order the entries were added in', () => {
-  const entries = [
+test('the usual tag order does not depend on the order the transactions were added in', () => {
+  const transactions = [
     posted('1', 'expense', 1, '2026-12-01', ['A', 'B']), posted('2', 'expense', 1, '2026-12-01', ['B', 'C']),
     posted('3', 'expense', 1, '2026-12-01', ['C', 'A']), posted('4', 'expense', 1, '2026-12-01', ['D']),
     posted('5', 'expense', 1, '2026-12-01', ['D']), posted('6', 'expense', 1, '2026-12-01', ['E'])
   ];
 
-  const forward = usualTagOrder({ entries, schedules: [] });
+  const forward = usualTagOrder({ transactions, schedules: [] });
 
-  assert.deepEqual(usualTagOrder({ entries: [...entries].reverse(), schedules: [] }), forward);
-  assert.deepEqual(usualTagOrder({ entries: [entries[2], entries[4], entries[0], entries[5], entries[1], entries[3]], schedules: [] }), forward);
+  assert.deepEqual(usualTagOrder({ transactions: [...transactions].reverse(), schedules: [] }), forward);
+  assert.deepEqual(usualTagOrder({ transactions: [transactions[2], transactions[4], transactions[0], transactions[5], transactions[1], transactions[3]], schedules: [] }), forward);
   assert.deepEqual([...forward].sort(), ['A', 'B', 'C', 'D', 'E']);
   assert.equal(forward[0], 'D');
 });
 
 test('two tags used equally often and never together fall back to alphabetical order', () => {
-  const entries = [posted('1', 'expense', 1, '2026-12-01', ['Zoo']), posted('2', 'expense', 1, '2026-12-01', ['Art'])];
+  const transactions = [posted('1', 'expense', 1, '2026-12-01', ['Zoo']), posted('2', 'expense', 1, '2026-12-01', ['Art'])];
 
-  assert.deepEqual(usualTagOrder({ entries, schedules: [] }), ['Art', 'Zoo']);
-  assert.deepEqual(usualTagOrder({ entries: [...entries].reverse(), schedules: [] }), ['Art', 'Zoo']);
+  assert.deepEqual(usualTagOrder({ transactions, schedules: [] }), ['Art', 'Zoo']);
+  assert.deepEqual(usualTagOrder({ transactions: [...transactions].reverse(), schedules: [] }), ['Art', 'Zoo']);
 });
 
 test('two tags always typed in the same order keep it however the counts fall', () => {
-  const entries = [
+  const transactions = [
     posted('1', 'expense', 1, '2026-12-01', ['Rare', 'Common']),
     ...Array.from({ length: 4 }, (_, index) => posted(`c${index}`, 'expense', 1, '2026-12-01', ['Common']))
   ];
 
-  assert.deepEqual(usualTagOrder({ entries, schedules: [] }), ['Rare', 'Common']);
+  assert.deepEqual(usualTagOrder({ transactions, schedules: [] }), ['Rare', 'Common']);
 });
 
 test('two fresh devices both start with All tags, so importing one backup into the other leaves one and changes nothing', () => {

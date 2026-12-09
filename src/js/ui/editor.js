@@ -6,7 +6,7 @@ import { moneyInput, parseMoney } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, starterTags, tagKey } from '../domain/records.js';
 import { descriptionSuggestions, descriptionTags, rankTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
-import { bankAmount, closeOnBackdrop, entryName, field, icon, node, segmentedChoice, selection } from './components.js';
+import { bankAmount, closeOnBackdrop, transactionName, field, icon, node, segmentedChoice, selection } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'),
@@ -14,11 +14,11 @@ const handlers = [
 ];
 
 /**
- * What the open sheet shows. `mode` is entry, schedule or confirm; the effect in createEditor derives
+ * What the open sheet shows. `mode` is transaction, schedule or confirm; the effect in createEditor derives
  * labels and visibility from it and from the type, repeat, date and tags the user picks.
  */
 const sheet = state({
-  mode: 'entry', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
+  mode: 'transaction', recorded: false, title: '', saveLabel: 'Save', destructive: false, removeLabel: '', noRemove: true,
   removeIconOnly: false, error: '', noError: true, busy: false, kind: 'expense', repeat: '', anchor: '', endMin: '0001-01-01',
   descriptionHint: 'e.g. Weekly shop', dateLabel: 'Date', endHidden: true, everyHidden: true, today: '', firstHidden: true,
   firstLabel: 'Already paid on the first date',
@@ -104,14 +104,14 @@ function tagField() {
         'data-bind': 'tagText', 'data-onkeydown': 'tagKeydown'
       }),
       node('small', { className: 'muted', text: 'Name the place, the kind of spending or both, like Groceries, Amazon or Gas. Enter or a comma adds a tag.' })),
-    node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this entry' }),
+    node('ul', { className: 'tag-chips', 'aria-label': 'Tags on this transaction' }),
     node('div', { className: 'tag-suggestions', role: 'group', 'aria-label': 'Tags you have used', 'data-hidden': 'noSuggestions' }),
     node('input', { type: 'hidden', name: 'tags', 'data-bind': 'tagsJson' }));
 }
 
 function detailFields(record, amount, timing, changeKind) {
   const type = changeKind
-    ? segmentedChoice('kind', 'Entry type', [['expense', 'Expense'], ['income', 'Income']], sheet.kind, { bind: 'kind' })
+    ? segmentedChoice('kind', 'Transaction type', [['expense', 'Expense'], ['income', 'Income']], sheet.kind, { bind: 'kind' })
     : node('input', { type: 'hidden', name: 'kind', value: sheet.kind });
 
   return [amount, type, timing,
@@ -205,7 +205,7 @@ function deriveSheet() {
   sheet.endHidden = !repeating;
   sheet.everyHidden = frequency !== 'custom';
   sheet.endMin = anchor || '0001-01-01';
-  sheet.firstHidden = !(mode === 'entry' && frequency && anchor && anchor <= today);
+  sheet.firstHidden = !(mode === 'transaction' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
   sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on') : repeating ? 'First date' : 'Date';
   sheet.suggestions = offered.map(({ tag, matched }) => ({ key: tagKey(tag), label: tag, matched, full: tags.length >= MAX_TAGS }));
@@ -216,11 +216,11 @@ function deriveSheet() {
   sheet.noSuggestions = !offered.length;
   sheet.tagsJson = JSON.stringify([...tags, ...tagText.split(',')]);
 
-  if (mode !== 'confirm') sheet.saveLabel = repeating ? 'Save schedule' : 'Save entry';
+  if (mode !== 'confirm') sheet.saveLabel = repeating ? 'Save schedule' : 'Save transaction';
 }
 
 /**
- * The shared entry and schedule sheet, plus one-tap settling.
+ * The shared transaction and schedule sheet, plus one-tap settling.
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
 export function createEditor(notify) {
@@ -371,7 +371,7 @@ export function createEditor(notify) {
   }
 
   /** `removal` fills the sheet's left action, used to delete or skip the record being edited. */
-  function show(label, content, onSubmit, { mode = 'entry', action, destructive = false, removal } = {}) {
+  function show(label, content, onSubmit, { mode = 'transaction', action, destructive = false, removal } = {}) {
     Object.assign(sheet, {
       mode, title: label, destructive, noRemove: !removal, removeLabel: removal?.label ?? '', removeIconOnly: removal?.label === 'Delete',
       error: '', noError: true
@@ -395,7 +395,7 @@ export function createEditor(notify) {
     dialog.scrollTop = 0;
   }
 
-  /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
+  /** Reset the sheet's inputs for a record; schedules and new transactions carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
       recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, [], kind), tags: [...(record?.tags ?? [])], tagText: '',
@@ -432,34 +432,34 @@ export function createEditor(notify) {
     }
   });
 
-  function editEntry(entry = null, { focusAmount = false, income = false } = {}) {
+  function editTransaction(transaction = null, { focusAmount = false, income = false } = {}) {
     const today = localToday();
     const currency = data.book.settings.currency;
-    const id = entry?.id ?? crypto.randomUUID();
-    const kind = entry?.kind ?? (income ? 'income' : 'expense');
-    const recorded = entry?.status === 'posted';
+    const id = transaction?.id ?? crypto.randomUUID();
+    const kind = transaction?.kind ?? (income ? 'income' : 'expense');
+    const recorded = transaction?.status === 'posted';
 
-    prepare(entry, { kind, recorded, anchor: (recorded ? entry?.settledOn : entry?.date) ?? today, frequency: income ? 'monthly' : '' });
+    prepare(transaction, { kind, recorded, anchor: (recorded ? transaction?.settledOn : transaction?.date) ?? today, frequency: income ? 'monthly' : '' });
     const date = dateField('date', recorded ? today : undefined);
-    // A new or one-time entry gets the whole Add sheet, so choosing a repeat turns it into a schedule.
-    const repeatable = !entry?.seriesId;
+    // A new or one-time transaction gets the whole Add sheet, so choosing a repeat turns it into a schedule.
+    const repeatable = !transaction?.seriesId;
 
     const timing = repeatable
       ? node('div', { className: 'timing-grid' }, date, field('Repeat', selection('repeat', [['', 'One time'], ...repeatChoices], sheet.repeat, { 'data-bind': 'repeat' })))
       : date;
 
-    const content = detailFields(entry, amountField(currency, entry?.amount, !entry || focusAmount), timing, !entry);
+    const content = detailFields(transaction, amountField(currency, transaction?.amount, !transaction || focusAmount), timing, !transaction);
 
     // An unpaid date of a running schedule can change on its own or with every later date, like a calendar series.
-    const series = entry?.seriesId && entry.status === 'pending' ? runningSchedule(entry.seriesId, today) : null;
+    const series = transaction?.seriesId && transaction.status === 'pending' ? runningSchedule(transaction.seriesId, today) : null;
 
-    if (entry?.seriesId) content.push(scheduleNote(entry));
+    if (transaction?.seriesId) content.push(scheduleNote(transaction));
     // Right under the date, so the choice shows without scrolling: [amount, type, date, scope, description, tags].
     if (series) content.splice(3, 0, scopeField(series));
-    if (repeatable) content.splice(3, 0, customField(), endField(), firstField(!entry || recorded));
+    if (repeatable) content.splice(3, 0, customField(), endField(), firstField(!transaction || recorded));
 
-    show(entry ? `Edit ${kind}` : 'Add entry', content, async values => {
-      const input = { ...details(values, currency), id, expectedVersion: entry?.version ?? null };
+    show(transaction ? `Edit ${kind}` : 'Add transaction', content, async values => {
+      const input = { ...details(values, currency), id, expectedVersion: transaction?.version ?? null };
       const frequency = values.get('repeat');
       const when = values.get('date');
 
@@ -468,8 +468,8 @@ export function createEditor(notify) {
           ...input, anchor: when, ...repeatDetails(values), endsOn: values.get('endsOn') || null, recordFirst: values.get('recordFirst') === 'on'
         };
 
-        if (entry) {
-          await actions.repeatEntry({ id, expectedVersion: entry.version }, { ...schedule, id: crypto.randomUUID(), expectedVersion: null });
+        if (transaction) {
+          await actions.repeatTransaction({ id, expectedVersion: transaction.version }, { ...schedule, id: crypto.randomUUID(), expectedVersion: null });
 
           return 'Changed to a recurring schedule.';
         }
@@ -485,30 +485,30 @@ export function createEditor(notify) {
         return 'Changes saved for this and later dates.';
       }
 
-      const book = await actions.saveEntry({ ...input, date: when });
+      const book = await actions.saveTransaction({ ...input, date: when });
 
-      if (entry) return 'Changes saved.';
+      if (transaction) return 'Changes saved.';
 
-      const saved = book.entries.find(item => item.id === id);
+      const saved = book.transactions.find(item => item.id === id);
 
       if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
 
       return input.kind === 'income' ? 'Income added.' : 'Expense added.';
-    }, { removal: entry ? entryRemoval(entry) : undefined });
+    }, { removal: transaction ? transactionRemoval(transaction) : undefined });
   }
 
-  /** A one-time entry can be deleted. A recurring occurrence can only be skipped while it is unpaid. */
-  function entryRemoval(entry) {
-    if (entry.seriesId) {
-      return entry.status === 'pending' ? { label: 'Skip date', run: () => skip(entry) } : undefined;
+  /** A one-time transaction can be deleted. A recurring occurrence can only be skipped while it is unpaid. */
+  function transactionRemoval(transaction) {
+    if (transaction.seriesId) {
+      return transaction.status === 'pending' ? { label: 'Skip date', run: () => skip(transaction) } : undefined;
     }
 
-    const kind = entry.kind === 'income' ? 'Income' : 'Expense';
+    const kind = transaction.kind === 'income' ? 'Income' : 'Expense';
 
     return {
       label: 'Delete',
-      run: () => confirmDelete(`Delete ${kind.toLowerCase()}?`, `Delete ${entryName(entry)}? This cannot be undone.`,
-        `${kind} deleted.`, () => actions.deleteEntry({ id: entry.id, expectedVersion: entry.version }))
+      run: () => confirmDelete(`Delete ${kind.toLowerCase()}?`, `Delete ${transactionName(transaction)}? This cannot be undone.`,
+        `${kind} deleted.`, () => actions.deleteTransaction({ id: transaction.id, expectedVersion: transaction.version }))
     };
   }
 
@@ -519,11 +519,11 @@ export function createEditor(notify) {
     return schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today) ? schedule : null;
   }
 
-  function scheduleNote(entry) {
-    const schedule = data.book.schedules.find(item => item.id === entry.seriesId);
-    const name = schedule ? entryName(schedule) : 'a recurring';
+  function scheduleNote(transaction) {
+    const schedule = data.book.schedules.find(item => item.id === transaction.seriesId);
+    const name = schedule ? transactionName(schedule) : 'a recurring';
 
-    const text = entry.status === 'pending'
+    const text = transaction.status === 'pending'
       ? `Part of the ${name} schedule. Skip the date to leave it out.`
       : `Recorded from the ${name} schedule.`;
 
@@ -541,27 +541,27 @@ export function createEditor(notify) {
     return node('fieldset', { className: 'field scope-choice' },
       node('legend', { text: 'Apply changes to' }),
       choice('one', 'This date only', true),
-      choice('later', `This and later ${entryName(series)} dates`));
+      choice('later', `This and later ${transactionName(series)} dates`));
   }
 
   /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
-  async function settle(entry, control) {
+  async function settle(transaction, control) {
     const currency = data.book.settings.currency;
-    const stored = data.book.entries.some(item => item.id === entry.id);
-    const name = entryName(entry);
+    const stored = data.book.transactions.some(item => item.id === transaction.id);
+    const name = transactionName(transaction);
 
     if (control) control.disabled = true;
 
     try {
-      const book = await actions.settleEntry({
-        id: entry.id, expectedVersion: entry.version, currency, amount: entry.amount, date: localToday()
+      const book = await actions.settleTransaction({
+        id: transaction.id, expectedVersion: transaction.version, currency, amount: transaction.amount, date: localToday()
       });
 
-      const posted = book.entries.find(item => item.id === entry.id);
+      const posted = book.transactions.find(item => item.id === transaction.id);
 
-      notify(entry.kind === 'expense' ? `${name} marked paid.` : `${name} marked received.`, {
+      notify(transaction.kind === 'expense' ? `${name} marked paid.` : `${name} marked received.`, {
         actions: [
-          { label: 'Undo', run: () => undoSettle(posted, entry, stored) },
+          { label: 'Undo', run: () => undoSettle(posted, transaction, stored) },
           { label: 'Change amount', run: () => editRecorded(posted) }
         ]
       });
@@ -582,17 +582,17 @@ export function createEditor(notify) {
   }
 
   function editRecorded(posted) {
-    const current = data.book?.entries.find(item => item.id === posted.id);
+    const current = data.book?.transactions.find(item => item.id === posted.id);
 
-    if (current?.status === 'posted') editEntry(current, { focusAmount: true });
+    if (current?.status === 'posted') editTransaction(current, { focusAmount: true });
     else notify('This payment is no longer recorded.', { error: true });
   }
 
-  function skip(entry) {
+  function skip(transaction) {
     show('Skip this occurrence?', [
-      node('p', { text: `Skip ${entryName(entry)} on this date. Only this occurrence will be skipped.` })
+      node('p', { text: `Skip ${transactionName(transaction)} on this date. Only this occurrence will be skipped.` })
     ], async () => {
-      await actions.skipEntry({ id: entry.id, expectedVersion: entry.version });
+      await actions.skipTransaction({ id: transaction.id, expectedVersion: transaction.version });
 
       return 'Occurrence skipped.';
     }, { mode: 'confirm', action: 'Skip occurrence', destructive: true });
@@ -632,14 +632,14 @@ export function createEditor(notify) {
       removal: {
         label: 'Delete',
         run: () => confirmDelete('Delete schedule?',
-          `Delete the ${entryName(schedule)} schedule? Unpaid occurrences are removed. Recorded payments stay in Activity. This cannot be undone.`,
+          `Delete the ${transactionName(schedule)} schedule? Unpaid occurrences are removed. Recorded payments stay in Activity. This cannot be undone.`,
           'Schedule deleted.', () => actions.deleteSchedule({ id: schedule.id, expectedVersion: schedule.version }))
       }
     });
   }
 
   /** The same Add sheet, filled in as monthly income. */
-  const addIncome = () => editEntry(null, { income: true });
+  const addIncome = () => editTransaction(null, { income: true });
 
-  return { editEntry, addIncome, settle, skip, editSchedule };
+  return { editTransaction, addIncome, settle, skip, editSchedule };
 }
