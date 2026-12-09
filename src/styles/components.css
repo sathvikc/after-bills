@@ -268,7 +268,7 @@
 .item-list { list-style: none; padding: 0; }
 .button.transaction-control {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: .7rem;
   padding: .65rem 1.1rem;
@@ -301,7 +301,7 @@
 .button.transaction-control {
   width: 100%;
   min-height: 62px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   justify-content: stretch;
   background: transparent;
   color: var(--ink);
@@ -313,13 +313,27 @@
 .transaction-control:focus-visible { outline-offset: -3px; }
 .tile.round { width: 2.35rem; height: 2.35rem; border-radius: 50%; }
 .tile.round .icon { width: 1.05rem; height: 1.05rem; }
-.item-side { display: grid; justify-items: end; gap: .22rem; }
-.item-date { font-size: .76rem; font-weight: 450; white-space: nowrap; }
-.item-balance { font-size: .72rem; font-weight: 450; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.item-label { min-width: 0; }
-.item-label strong { display: block; font-size: .94rem; overflow-wrap: anywhere; }
-.item-detail { display: block; margin-top: .22rem; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
-.item-amount { font-size: .93rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Name and amount, then the date (and repeat) across from the balance, then the tags. */
+.item-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .2rem .75rem; min-width: 0; }
+.item-name { font-size: .94rem; overflow-wrap: anywhere; }
+.item-when { font-size: .78rem; font-weight: 450; overflow-wrap: anywhere; }
+.item-date { white-space: nowrap; }
+/* Rows without a balance (Upcoming, Recurring) give the date line the full width. */
+.item-grid:has(> .item-balance[hidden]) > .item-when { grid-column: 1 / -1; }
+.item-balance { justify-self: end; font-size: .78rem; font-weight: 450; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item-detail { grid-column: 1 / -1; font-size: .78rem; font-weight: 400; overflow-wrap: anywhere; }
+.item-amount { justify-self: end; font-size: .93rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge {
+  display: inline-block;
+  margin-top: .28rem;
+  padding: .1rem .43rem;
+  border-radius: 1rem;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: .69rem;
+  font-weight: 675;
+}
+.badge.overdue { background: var(--danger-bg); color: var(--danger); }
 .notice {
   display: flex;
   align-items: center;

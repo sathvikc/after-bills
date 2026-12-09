@@ -246,13 +246,6 @@ function recordTile(tile, record) {
   tile.replaceChildren(icon(known ?? (tags.length ? 'tag' : record.kind)));
 }
 
-function labelParts() {
-  const name = node('strong');
-  const detail = node('span', { className: 'muted item-detail' });
-
-  return { name, detail, label: node('span', { className: 'item-label' }, name, detail) };
-}
-
 /**
  * How a schedule repeats, as every row and sheet words it: "Monthly · Autopay".
  * @param {{frequency: string, every?: number, autopay?: boolean}} schedule
@@ -262,16 +255,55 @@ export function repeatDetail(schedule) {
   return [frequencyLabel(schedule), schedule.autopay && 'Autopay'].filter(Boolean);
 }
 
-/** One detail line for every list: the tags, then how the record's schedule repeats, if it has one. */
-function rowDetail(record) {
+/** How the record, or the schedule it came from, repeats; empty for a one-time transaction. */
+function repeatText(record) {
   const schedule = record.frequency ? record : record.seriesId && data.book.schedules.find(item => item.id === record.seriesId);
 
-  return [tagDetail(record), ...schedule ? repeatDetail(schedule) : []].filter(Boolean).join(' · ');
+  return schedule ? repeatDetail(schedule).join(' · ') : '';
+}
+
+/** "-$15.49" for money out, "+$4,125.00" for money in. */
+const signedMoney = record => `${record.kind === 'income' ? '+' : '-'}${formatMoney(record.amount, currency())}`;
+
+/**
+ * The one row shape every list uses, as a button: the icon, then name and amount, the date (and how it repeats)
+ * and the balance after it, and the tags on their own line.
+ */
+function transactionButton(handler) {
+  const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
+  const name = node('strong', { className: 'item-name' });
+  const amount = node('strong', { className: 'item-amount' });
+  const date = node('span', { className: 'item-date' });
+  const repeat = node('span', { className: 'item-repeat' });
+  const balance = node('span', { className: 'muted item-balance' });
+  const detail = node('span', { className: 'muted item-detail' });
+  const edit = button('', handler, { className: 'transaction-control' });
+
+  edit.append(tile, node('span', { className: 'item-grid' }, name, amount, node('span', { className: 'muted item-when' }, date, repeat), balance, detail));
+
+  return { tile, name, amount, date, repeat, balance, detail, edit };
+}
+
+/** Fill the parts every row shares; returns the tags and repeat text for the row's accessible name. */
+function fillRow(parts, record, when) {
+  const tags = tagDetail(record);
+  const repeats = repeatText(record);
+
+  recordTile(parts.tile, record);
+  parts.name.textContent = transactionName(record);
+  parts.amount.textContent = signedMoney(record);
+  parts.amount.classList.toggle('positive', record.kind === 'income');
+  parts.date.textContent = when;
+  parts.repeat.textContent = repeats && (when ? ` · ${repeats}` : repeats);
+  parts.detail.textContent = tags;
+  parts.detail.hidden = !tags;
+
+  return [repeats, tags].filter(Boolean).join(', ');
 }
 
 /**
  * Repeat options for recorded transactions: one button per row that opens the transaction, with the cash balance
- * right after it under the date.
+ * right after it across from the date.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function recordRows(editor) {
@@ -280,55 +312,29 @@ export function recordRows(editor) {
     element: 'li',
     create(row, element) {
       const parts = transactionButton(() => editor.editTransaction(element.row.record));
-      const balance = node('span', { className: 'muted item-balance' });
 
-      parts.date.after(balance);
       element.className = 'record-row';
       element.append(parts.edit);
-      element.parts = { ...parts, balance };
+      element.parts = parts;
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, tile, amount, date, balance, edit } = element.parts;
-      const income = record.kind === 'income';
+      const parts = element.parts;
       const when = dateLabel(record.settledOn, ui.today);
-      const text = rowDetail(record);
       const after = row.balance == null ? '' : formatMoney(row.balance, currency());
+      const text = fillRow(parts, record, when);
 
       element.row = row;
-      recordTile(tile, record);
-      name.textContent = transactionName(record);
-      detail.textContent = text;
-      detail.hidden = !text;
-      amount.textContent = signedMoney(record);
-      amount.classList.toggle('positive', income);
-      date.textContent = when;
-      balance.textContent = after && `Bal ${after}`;
-      balance.hidden = !after;
-      edit.setAttribute('aria-label', `${transactionName(record)}, ${income ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${text ? `, ${text}` : ''}${after ? `, balance after ${after}` : ''}. Edit`);
+      parts.balance.textContent = after;
+      parts.balance.hidden = !after;
+      parts.edit.setAttribute('aria-label', `${transactionName(record)}, ${record.kind === 'income' ? 'received' : 'spent'} ${formatMoney(record.amount, currency())}, ${when}${after ? `, balance ${after}` : ''}${text ? `, ${text}` : ''}. Edit`);
     }
   };
 }
 
-/** "-$15.49" for money out, "+$4,125.00" for money in. */
-const signedMoney = record => `${record.kind === 'income' ? '+' : '-'}${formatMoney(record.amount, currency())}`;
-
-/** The Activity row shape: one button holding the icon, title, tags line, and amount over a date. */
-function transactionButton(handler) {
-  const parts = labelParts();
-  const tile = node('span', { className: 'tile round', 'aria-hidden': 'true' });
-  const amount = node('strong', { className: 'item-amount' });
-  const date = node('span', { className: 'muted item-date' });
-  const edit = button('', handler, { className: 'transaction-control' });
-
-  edit.append(tile, parts.label, node('span', { className: 'item-side' }, amount, date));
-
-  return { ...parts, tile, amount, date, edit };
-}
-
 /**
- * Repeat options for unpaid transactions, on Home and in Upcoming: an Activity-style row that opens the transaction (Skip date
- * lives in its sheet), and a round check that marks it paid or received in one tap.
+ * Repeat options for unpaid transactions: the same row, opening the transaction's sheet, and a round check over
+ * the icon that marks it paid or received in one tap.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function pendingRows(editor) {
@@ -351,38 +357,30 @@ export function pendingRows(editor) {
         element.classList.remove('settling');
       });
       element.className = 'record-row pending-row';
+      parts.balance.hidden = true;
       element.append(parts.edit, settle);
       element.parts = { ...parts, settle, mark };
     },
     update(row, element) {
       const { record } = row;
-      const { name, detail, tile, amount, date, edit, settle, mark } = element.parts;
-      const income = record.kind === 'income';
-      const today = ui.today;
+      const parts = element.parts;
       const title = transactionName(record);
-      const late = daysBetween(record.date, today);
-      const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
-      const text = rowDetail(record);
+      const late = daysBetween(record.date, ui.today);
+      const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, ui.today);
+      const text = fillRow(parts, record, when);
 
       element.row = row;
-      recordTile(tile, record);
-      recordTile(mark, record);
-      name.textContent = title;
-      detail.textContent = text;
-      detail.hidden = !text;
-      amount.textContent = signedMoney(record);
-      amount.classList.toggle('positive', income);
-      date.textContent = when;
-      date.classList.toggle('late', late > 0);
-      edit.setAttribute('aria-label', `${title}, ${formatMoney(record.amount, currency())}, ${late > 0 ? when : `due ${when}`}${text ? `, ${text}` : ''}. Edit`);
-      settle.setAttribute('aria-label', `${income ? 'Mark received' : 'Mark paid'}: ${title}`);
+      recordTile(parts.mark, record);
+      parts.date.classList.toggle('late', late > 0);
+      parts.edit.setAttribute('aria-label', `${title}, ${formatMoney(record.amount, currency())}, ${late > 0 ? when : `due ${when}`}${text ? `, ${text}` : ''}. Edit`);
+      parts.settle.setAttribute('aria-label', `${record.kind === 'income' ? 'Mark received' : 'Mark paid'}: ${title}`);
     }
   };
 }
 
 /**
- * Repeat options for recurring schedules: an Activity-style row with how often and the tags, the amount and the
- * next date. It opens the schedule sheet, where it can also be paused or resumed.
+ * Repeat options for recurring schedules: the same row, with the next date and how it repeats. It opens the
+ * schedule sheet, where it can also be paused or resumed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function scheduleRows(editor) {
@@ -393,27 +391,21 @@ export function scheduleRows(editor) {
       const parts = transactionButton(() => editor.editSchedule(element.row.record));
 
       element.className = 'record-row schedule-row';
+      parts.balance.hidden = true;
       element.append(parts.edit);
       element.parts = parts;
     },
     update(row, element) {
       const schedule = row.record;
-      const { name, detail, tile, amount, date, edit } = element.parts;
+      const parts = element.parts;
       const today = ui.today;
       const ended = Boolean(schedule.endsOn && schedule.endsOn < today);
-      const title = transactionName(schedule);
-      const text = rowDetail(schedule);
       const when = ended ? `Ended ${dateLabel(schedule.endsOn, today)}` : schedule.paused ? 'Paused' : row.next ? `Next ${dateLabel(row.next, today)}` : '';
+      const text = fillRow(parts, schedule, when);
 
       element.row = row;
       element.classList.toggle('stopped', ended || schedule.paused);
-      recordTile(tile, schedule);
-      name.textContent = title;
-      detail.textContent = text;
-      amount.textContent = signedMoney(schedule);
-      amount.classList.toggle('positive', schedule.kind === 'income');
-      date.textContent = when;
-      edit.setAttribute('aria-label', `${title}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}, ${text}${when ? `, ${when}` : ''}. Edit schedule`);
+      parts.edit.setAttribute('aria-label', `${transactionName(schedule)}, ${schedule.kind === 'income' ? 'income' : 'bill'} ${formatMoney(schedule.amount, currency())}${when ? `, ${when}` : ''}${text ? `, ${text}` : ''}. Edit schedule`);
     }
   };
 }

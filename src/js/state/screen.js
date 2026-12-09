@@ -87,7 +87,7 @@ function transactionsScreen() {
   if (!book || !view) return;
 
   const tags = bookTags(book);
-  const { options, active } = tagFilterOptions(tags, chosen);
+  const { active } = tagFilterOptions(tags, chosen);
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
@@ -96,13 +96,7 @@ function transactionsScreen() {
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
-    ui.typeHidden = filter !== 'activity';
-    // "All tags" comes first and stands for no tag filter, so one tap clears every chosen tag.
-    ui.tagOptions = options;
-    ui.tagChoiceLabel = tagsLabel(tagLabels);
     ui.yearOptions = [{ value: '', label: 'All years' }, ...recordYears([...view.history, ...view.pending], today).map(value => ({ value, label: value }))];
-    ui.monthLocked = !year;
-    ui.periodHidden = filter === 'recurring';
     ui.noTags = !tags.length;
     ui.hasTags = tags.length > 0;
     ui.filterCount = filters.count ? String(filters.count) : '';
@@ -113,6 +107,25 @@ function transactionsScreen() {
     ui.emptyStates = listing.empty ? [listing.empty] : [];
     ui.noUpcomingHint = !upcomingHint({ filter, period, count: listing.count });
     ui.resultStatus = listing.count === 1 ? '1 result' : `${listing.count} results`;
+  });
+}
+
+/** The filter sheet's choices, from its draft copy, so nothing filters the list until Done. */
+function filterSheetScreen() {
+  if (ui.page !== 'transactions' || !data.book) return;
+
+  const { draftFilter: filter, draftKind: kind, draftTags: chosen, draftYear: year, draftMonth } = ui;
+  const { options, active } = tagFilterOptions(bookTags(data.book), chosen);
+  const month = year ? draftMonth : '';
+
+  batch(() => {
+    ui.typeHidden = filter !== 'activity';
+    // "All tags" comes first and stands for no tag filter, so one tap clears every chosen tag.
+    ui.tagOptions = options;
+    ui.tagChoiceLabel = tagsLabel(active.map(option => option.label));
+    ui.monthLocked = !year;
+    ui.periodHidden = filter === 'recurring';
+    ui.draftNoFilters = !filterSummary({ filter, kind, tagLabels: active.map(option => option.label), periodLabel: month || year }).count;
   });
 }
 
@@ -402,7 +415,7 @@ function tagRename() {
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(transactionsScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename), effect(lockScreen)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(transactionsScreen), effect(filterSheetScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename), effect(lockScreen)];
 
   return () => stops.forEach(stop => stop());
 }

@@ -32,6 +32,8 @@ export const ui = state({
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
   typeHidden: false, tagOptions: [], noTags: true, hasTags: false, tagChoiceLabel: 'All tags',
   transactionsYear: '', transactionsMonth: '', chartShownId: '',
+  // The filter sheet edits a copy; Done applies it, any other close discards it.
+  draftFilter: 'activity', draftKind: 'all', draftTags: /** @type {string[]} */ ([]), draftYear: '', draftMonth: '', draftNoFilters: true,
   yearOptions: [], monthLocked: true, periodHidden: false,
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,

@@ -8,11 +8,11 @@ import { bindView } from './views.js';
 const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
 
 function filterSheet() {
-  const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
-  const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
+  const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'draftFilter' });
+  const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'draftKind' });
   const tags = node('div', { className: 'tag-filter' });
-  const years = node('select', { 'data-bind': 'transactionsYear', 'aria-label': 'Year' });
-  const months = node('select', { 'data-bind': 'transactionsMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
+  const years = node('select', { 'data-bind': 'draftYear', 'aria-label': 'Year' });
+  const months = node('select', { 'data-bind': 'draftMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
     node('option', { value: '', text: 'All months' }),
     ...monthNames.map((name, index) => node('option', { value: String(index + 1).padStart(2, '0'), text: name })));
 
@@ -38,8 +38,8 @@ function filterSheet() {
             tags),
           node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to transactions to filter by them.' })),
         node('div', { className: 'sheet-actions' },
-          node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearFilters', 'data-disabled': 'noFilters', text: 'Clear' }),
-          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'closeFilters', text: 'Done' }))))
+          node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearDraft', 'data-disabled': 'draftNoFilters', text: 'Clear' }),
+          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'applyFilters', text: 'Done' }))))
   };
 }
 
@@ -128,8 +128,22 @@ export function createTransactionsView(editor, selectFilter, notify) {
   let focusedResults = false;
 
   Object.assign(ui, {
-    openFilters: () => sheet.dialog.showModal(),
+    openFilters() {
+      Object.assign(ui, {
+        draftFilter: ui.filter, draftKind: ui.activityKind, draftTags: [...ui.tags], draftYear: ui.transactionsYear, draftMonth: ui.transactionsMonth
+      });
+      sheet.dialog.showModal();
+    },
     closeFilters: () => sheet.dialog.close(),
+    applyFilters() {
+      Object.assign(ui, {
+        filter: ui.draftFilter, activityKind: ui.draftKind, tags: ui.draftTags, transactionsYear: ui.draftYear, transactionsMonth: ui.draftYear ? ui.draftMonth : ''
+      });
+      sheet.dialog.close();
+    },
+    clearDraft() {
+      Object.assign(ui, { draftFilter: 'activity', draftKind: 'all', draftTags: [], draftYear: '', draftMonth: '' });
+    },
     clearFilters() {
       ui.filter = 'activity';
       ui.activityKind = 'all';
@@ -154,13 +168,13 @@ export function createTransactionsView(editor, selectFilter, notify) {
       input.addEventListener('change', () => {
         if (!input.value) {
           // "All tags" clears the choice; unticking it while it is on leaves it on.
-          ui.tags = [];
+          ui.draftTags = [];
           input.checked = true;
 
           return;
         }
 
-        ui.tags = input.checked ? [...ui.tags, input.value] : ui.tags.filter(tag => tag !== input.value);
+        ui.draftTags = input.checked ? [...ui.draftTags, input.value] : ui.draftTags.filter(tag => tag !== input.value);
       });
       element.append(input, node('span'));
     },
@@ -180,7 +194,7 @@ export function createTransactionsView(editor, selectFilter, notify) {
   }));
 
   // Options added after binding can leave the select showing another value; put the chosen year back.
-  group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.transactionsYear; })));
+  group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.draftYear; })));
 
   group.add(repeat(results, ui, 'groups', groupList(editor, notify)));
 
