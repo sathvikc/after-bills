@@ -66,7 +66,8 @@ function home() {
     // Bills are held to month end; only a payday after it stretches the hold, and then the card says so.
     ui.holdNote = view.through > monthEnd ? `Holding bills through your next payday, ${cutoff}.` : '';
     ui.noHoldNote = view.through <= monthEnd;
-    ui.shortfallText = short ? `Short ${formatMoney(-view.available, currency)} before ${cutoff}. ${bills === 1 ? '1 bill is due' : `${bills} bills are due`}. ` : '';
+    // The big number already shows how much is missing, so the note names the bills instead of repeating it.
+    ui.shortfallText = short ? `Not enough for ${bills === 1 ? 'the 1 bill' : `the ${bills} bills`} due by ${cutoff}. ` : '';
     ui.recentRows = recent;
     ui.hasRecent = recent.length > 0;
     ui.billRows = upcoming;
