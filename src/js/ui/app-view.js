@@ -12,17 +12,17 @@ const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pa
 function route() {
   const hash = location.hash.slice(1);
   const filter = hash === 'upcoming' || hash === 'recurring' ? hash : 'activity';
-  const page = hash === 'settings' || hash === 'charts' ? hash : ['transactions', 'ledger', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'ledger' : 'home';
+  const page = hash === 'settings' || hash === 'charts' ? hash : ['transactions', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'transactions' : 'home';
 
   return { page, filter };
 }
 
-function ledgerHash(filter) {
+function transactionsHash(filter) {
   return filter === 'activity' ? '#transactions' : `#${filter}`;
 }
 
 const pageModules = {
-  ledger: () => import('./ledger.js'),
+  transactions: () => import('./transactions.js'),
   charts: () => import('./charts.js'),
   settings: () => import('./settings.js')
 };
@@ -129,7 +129,7 @@ export function mountApp() {
   bindView(document.querySelector('#page-status'));
 
   function selectFilter(filter) {
-    if (location.hash !== ledgerHash(filter)) history.replaceState(null, '', ledgerHash(filter));
+    if (location.hash !== transactionsHash(filter)) history.replaceState(null, '', transactionsHash(filter));
   }
 
   /** A page is built when it opens and its bindings are disposed when it closes. Its code loads first, so the swap itself is synchronous. */
@@ -137,12 +137,12 @@ export function mountApp() {
     const ticket = ++mounting;
     const module = await pageModules[page]?.();
 
-    if (ticket !== mounting || !data.ledger || ui.page !== page) return;
+    if (ticket !== mounting || !data.book || ui.page !== page) return;
 
     current?.dispose?.();
 
     current = page === 'settings' ? module.settingsView(notify) : page === 'charts' ? module.createChartsView(notify)
-      : page === 'ledger' ? module.createLedgerView(editor, selectFilter, notify) : createHomeView(editor, notify);
+      : page === 'transactions' ? module.createTransactionsView(editor, selectFilter, notify) : createHomeView(editor, notify);
 
     current.page = page;
     view.replaceChildren(current.layout);
@@ -166,14 +166,14 @@ export function mountApp() {
   window.addEventListener('hashchange', () => {
     const { page, filter } = route();
 
-    if (page === 'ledger') ui.filter = filter;
+    if (page === 'transactions') ui.filter = filter;
     if (page === ui.page) return;
 
     navigated = true;
     ui.page = page;
   });
 
-  // Mount the page once the ledger is readable and again whenever the route changes. Explicit
+  // Mount the page once the book is readable and again whenever the route changes. Explicit
   // dependencies keep the reads a new page makes while it binds from re-running this effect.
   effect(() => {
     const page = ui.page;
@@ -181,7 +181,7 @@ export function mountApp() {
     document.title = page === 'home' ? 'After Bills' : `${ui.pageTitle} · After Bills`;
     heading.classList.toggle('visually-hidden', page === 'home');
 
-    if (!data.ledger) {
+    if (!data.book) {
       mounting++;
 
       if (current) view.replaceChildren();
@@ -193,14 +193,14 @@ export function mountApp() {
     }
 
     if (current?.page !== page) void mount(page);
-  }, [[ui, 'page', 'pageTitle'], [data, 'ledger']]);
+  }, [[ui, 'page', 'pageTitle'], [data, 'book']]);
 
   function applyTheme() {
     const root = document.documentElement;
-    const theme = data.ledger?.settings.theme ?? root.dataset.theme ?? 'system';
+    const theme = data.book?.settings.theme ?? root.dataset.theme ?? 'system';
     const darkTheme = theme === 'dark' || (theme === 'system' && dark.matches);
 
-    if (data.ledger && theme !== root.dataset.theme) {
+    if (data.book && theme !== root.dataset.theme) {
       try { localStorage.setItem(themeKey, theme); } catch { /* IndexedDB remains authoritative. */ }
     }
 

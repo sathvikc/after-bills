@@ -63,7 +63,7 @@ function setupCard() {
   const cash = node('form', { className: 'setup-cash', 'data-onsubmit': 'saveCash' },
     bankAmount(node('input', {
       placeholder: '0.00', maxlength: 24, required: true, 'data-bind': 'cashInput', 'aria-label': 'Cash you have now (USD)'
-    }), () => data.ledger.settings.currency, { signed: true }),
+    }), () => data.book.settings.currency, { signed: true }),
     node('button', { type: 'submit', className: 'button primary small', text: 'Save' }),
     node('p', { className: 'setup-error', role: 'alert', 'data-hidden': 'noCashError', 'data-bind': 'cashError' }));
 
@@ -129,7 +129,7 @@ export function createHomeView(editor, notify) {
     },
     async saveCash(event) {
       event.preventDefault();
-      const settings = data.ledger.settings;
+      const settings = data.book.settings;
 
       try {
         await actions.changeSettings({ ...settings, openingBalance: parseMoney(ui.cashInput, settings.currency, { signed: true }) }, settings);

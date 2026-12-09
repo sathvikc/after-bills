@@ -154,25 +154,25 @@ function details(values, currency) {
  * Tags to suggest, best next pick first: those usually recorded with the chosen ones, then the most used for this
  * type, then starter tags not yet used.
  */
-function suggestedTags(ledger, chosen, kind) {
-  const used = rankTags(ledger, { chosen, kind });
+function suggestedTags(book, chosen, kind) {
+  const used = rankTags(book, { chosen, kind });
   const keys = new Set(used.map(tagKey));
 
   return [...used, ...starterTags.filter(tag => !keys.has(tagKey(tag)))];
 }
 
 /** Each suggestion, with the tags this description carried before moved to the front and marked. */
-function tagChoices(ledger, chosen, kind, description) {
-  const matched = descriptionTags(ledger, description, kind);
+function tagChoices(book, chosen, kind, description) {
+  const matched = descriptionTags(book, description, kind);
   const marked = new Set(matched.map(tagKey));
 
   return [
     ...matched.map(tag => ({ tag, matched: true })),
-    ...suggestedTags(ledger, chosen, kind).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
+    ...suggestedTags(book, chosen, kind).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
   ];
 }
 
-/** Add tags to the sheet in the ledger's spelling; a limit error shows on the tag box. */
+/** Add tags to the sheet in the book's spelling; a limit error shows on the tag box. */
 function commitTags(values) {
   const input = document.querySelector('#editor-fields .tag-input');
 
@@ -196,9 +196,9 @@ function deriveSheet() {
   const typed = tagKey(tagText.trim().replace(/^#+/, ''));
   const chosen = new Set(tags.map(tagKey));
   // Re-ranked as tags and the description change, so the next suggestion is the tag that usually goes with them.
-  const choices = data.ledger ? tagChoices(data.ledger, tags, kind, description) : known.map(tag => ({ tag, matched: false }));
+  const choices = data.book ? tagChoices(data.book, tags, kind, description) : known.map(tag => ({ tag, matched: false }));
   const offered = choices.filter(({ tag }) => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
-  const options = data.ledger && mode !== 'confirm' ? descriptionSuggestions(data.ledger, description, kind) : [];
+  const options = data.book && mode !== 'confirm' ? descriptionSuggestions(data.book, description, kind) : [];
   const open = descriptionFocused && !descriptionDismissed && options.length > 0;
 
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
@@ -398,7 +398,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new entries carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.ledger, [], kind), tags: [...(record?.tags ?? [])], tagText: '',
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, [], kind), tags: [...(record?.tags ?? [])], tagText: '',
       description: record?.description ?? '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1
     });
   }
@@ -434,7 +434,7 @@ export function createEditor(notify) {
 
   function editEntry(entry = null, { focusAmount = false, income = false } = {}) {
     const today = localToday();
-    const currency = data.ledger.settings.currency;
+    const currency = data.book.settings.currency;
     const id = entry?.id ?? crypto.randomUUID();
     const kind = entry?.kind ?? (income ? 'income' : 'expense');
     const recorded = entry?.status === 'posted';
@@ -485,11 +485,11 @@ export function createEditor(notify) {
         return 'Changes saved for this and later dates.';
       }
 
-      const ledger = await actions.saveEntry({ ...input, date: when });
+      const book = await actions.saveEntry({ ...input, date: when });
 
       if (entry) return 'Changes saved.';
 
-      const saved = ledger.entries.find(item => item.id === id);
+      const saved = book.entries.find(item => item.id === id);
 
       if (saved?.status === 'pending') return input.kind === 'income' ? 'Income scheduled.' : 'Expense scheduled.';
 
@@ -514,13 +514,13 @@ export function createEditor(notify) {
 
   /** The schedule an occurrence belongs to, while it is neither paused nor ended. */
   function runningSchedule(id, today) {
-    const schedule = data.ledger.schedules.find(item => item.id === id);
+    const schedule = data.book.schedules.find(item => item.id === id);
 
     return schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today) ? schedule : null;
   }
 
   function scheduleNote(entry) {
-    const schedule = data.ledger.schedules.find(item => item.id === entry.seriesId);
+    const schedule = data.book.schedules.find(item => item.id === entry.seriesId);
     const name = schedule ? entryName(schedule) : 'a recurring';
 
     const text = entry.status === 'pending'
@@ -546,18 +546,18 @@ export function createEditor(notify) {
 
   /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
   async function settle(entry, control) {
-    const currency = data.ledger.settings.currency;
-    const stored = data.ledger.entries.some(item => item.id === entry.id);
+    const currency = data.book.settings.currency;
+    const stored = data.book.entries.some(item => item.id === entry.id);
     const name = entryName(entry);
 
     if (control) control.disabled = true;
 
     try {
-      const ledger = await actions.settleEntry({
+      const book = await actions.settleEntry({
         id: entry.id, expectedVersion: entry.version, currency, amount: entry.amount, date: localToday()
       });
 
-      const posted = ledger.entries.find(item => item.id === entry.id);
+      const posted = book.entries.find(item => item.id === entry.id);
 
       notify(entry.kind === 'expense' ? `${name} marked paid.` : `${name} marked received.`, {
         actions: [
@@ -582,7 +582,7 @@ export function createEditor(notify) {
   }
 
   function editRecorded(posted) {
-    const current = data.ledger?.entries.find(item => item.id === posted.id);
+    const current = data.book?.entries.find(item => item.id === posted.id);
 
     if (current?.status === 'posted') editEntry(current, { focusAmount: true });
     else notify('This payment is no longer recorded.', { error: true });
@@ -599,7 +599,7 @@ export function createEditor(notify) {
   }
 
   function editSchedule(schedule) {
-    const currency = data.ledger.settings.currency;
+    const currency = data.book.settings.currency;
 
     prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor, frequency: repeatChoice(schedule) });
     const timing = node('div', { className: 'timing-grid' }, dateField('anchor'), field('Repeat', selection('repeat', repeatChoices, repeatChoice(schedule), { 'data-bind': 'repeat' })));

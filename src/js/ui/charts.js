@@ -10,13 +10,13 @@ import { closeOnBackdrop, emptyState, icon, node, segmentedChoice } from './comp
 import { bindView } from './views.js';
 
 /**
- * Open the Ledger's expenses for the chart's period with these tags ticked in the Tags filter; none means every expense.
+ * Open Transactions on the expenses for the chart's period with these tags ticked in the Tags filter; none means every expense.
  * @param {string[]} tags Tag filter values (tag keys, or UNTAGGED).
  */
-function openInLedger(tags) {
+function openInTransactions(tags) {
   const [year, month] = ui.chartStart.split('-');
 
-  Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', ledgerYear: year, ledgerMonth: ui.chartUnit === 'month' ? month : '' });
+  Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', transactionsYear: year, transactionsMonth: ui.chartUnit === 'month' ? month : '' });
   location.hash = '#transactions';
 }
 
@@ -36,11 +36,11 @@ function revealChip(chip) {
   else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
 }
 
-/** The whole chart in the Ledger: a chart of only its picked tags ticks them all; the others cover every expense. */
+/** The whole chart in Transactions: a chart of only its picked tags ticks them all; the others cover every expense. */
 function openChart() {
-  const chart = data.ledger?.charts.find(item => item.id === ui.chartShownId);
+  const chart = data.book?.charts.find(item => item.id === ui.chartShownId);
 
-  openInLedger(chart?.rest === 'hide' ? chart.tags.map(tagKey) : []);
+  openInTransactions(chart?.rest === 'hide' ? chart.tags.map(tagKey) : []);
 }
 
 /** Step the chosen period back or forward by one. */
@@ -150,7 +150,7 @@ function chartSheet(notify) {
   group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
 
   group.add(effect(() => {
-    const tags = data.ledger ? (draft.rest === 'tags' ? usualTagOrder(data.ledger) : spendingTags(data.ledger)) : [];
+    const tags = data.book ? (draft.rest === 'tags' ? usualTagOrder(data.book) : spendingTags(data.book)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
     // Showing every tag, the list is the chart's whole counting order: the saved order, then new tags in your usual order.
@@ -306,7 +306,7 @@ export function createChartsView(notify) {
         node('div', { className: 'chart-strip' }, choices,
           node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
         node('div', { className: 'chart-actions' }, views,
-          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart', 'aria-label': 'Show these transactions' }, icon('ledger'), 'List'),
+          node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart', 'aria-label': 'Show these transactions' }, icon('transactions'), 'List'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
         node('div', { 'data-hidden': 'noSpending' }, node('div', { className: 'chart-view' }, donut, pace, bars), rows),
         node('div', { 'data-hidden': 'hasSpending' },
@@ -331,7 +331,7 @@ export function createChartsView(notify) {
     },
     openChart,
     editChart() {
-      const charts = data.ledger?.charts ?? [];
+      const charts = data.book?.charts ?? [];
       const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
 
       if (chart) sheet.open(chart);
@@ -397,7 +397,7 @@ export function createChartsView(notify) {
         icon('chevron'),
         node('span', { className: 'chart-bar', 'aria-hidden': 'true' }, node('span')));
 
-      open.addEventListener('click', () => openInLedger(element.row.filterTags));
+      open.addEventListener('click', () => openInTransactions(element.row.filterTags));
       element.append(open);
     },
     update(row, element) {

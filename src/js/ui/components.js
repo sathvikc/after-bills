@@ -35,7 +35,7 @@ const paths = {
   upcoming: 'M8 2v4m8-4v4M3 9h18 M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 14h2m4 0h2m-8 3h2',
   recurring: 'm17 2 4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3',
   home: 'm3 10 9-7 9 7v10h-6v-6H9v6H3z',
-  ledger: 'M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z M7 3v18m4-13h5m-5 4h5',
+  transactions: 'M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z M7 3v18m4-13h5m-5 4h5',
   settings: 'M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10 M9 4v4m9 2v4m-8 2v4',
   wallet: 'M4 6V5a2 2 0 0 1 2-2h11 M4 6h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1z M21 10h-6a3 3 0 0 0 0 6h6m-5-3h.01',
   reserve: 'M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8m-8 4h8',
@@ -218,7 +218,7 @@ export function selection(name, values, current, attributes = {}) {
 }
 
 function currency() {
-  return data.ledger.settings.currency;
+  return data.book.settings.currency;
 }
 
 /** Common tag names, in any case, that get their own icon; every other tag gets the generic tag icon. */
@@ -346,7 +346,7 @@ export function pendingRows(editor) {
       const title = entryName(record);
       const late = daysBetween(record.date, today);
       const when = late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} late` : dateLabel(record.date, today);
-      const autopay = record.seriesId && data.ledger.schedules.find(schedule => schedule.id === record.seriesId)?.autopay;
+      const autopay = record.seriesId && data.book.schedules.find(schedule => schedule.id === record.seriesId)?.autopay;
       const text = [tagDetail(record), autopay && 'Autopay'].filter(Boolean).join(' · ');
 
       element.row = row;
@@ -425,8 +425,8 @@ const launchLegend = {
   responseEnd: 'When the HTML page had arrived.',
   domInteractive: 'When the HTML was parsed.',
   boot: 'When app.js started, after every module had loaded.',
-  ledgerRead: 'When the ledger had been read from IndexedDB.',
-  firstFrame: 'The first frame after the ledger read: the screen is no longer blank.',
+  bookRead: 'When the book had been read from IndexedDB.',
+  firstFrame: 'The first frame after the book read: the screen is no longer blank.',
   files: 'The five files that finished last: start and end times, bytes over the network (0 from the cache).',
   resumes: 'Returns from the background: hiddenFor is how long it was away, firstFrame how long the next frame took. restored means the back-forward cache brought the page back.'
 };
@@ -458,7 +458,7 @@ async function launchLogFile(at) {
 }
 
 /**
- * Export the ledger as a dated JSON file, with the launch log beside it while that exists. The share sheet is how
+ * Export the book as a dated JSON file, with the launch log beside it while that exists. The share sheet is how
  * an iOS Home Screen app saves to Files; elsewhere the files download. The files are shared alone, because iOS saves
  * a title or text as an extra .txt file; if sharing is refused, they download instead. A finished export resets the
  * backup reminder.

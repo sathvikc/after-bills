@@ -94,7 +94,7 @@ test('typing nothing or only zeros leaves the field empty', () => {
   assert.equal(typedMoney('000', 'USD'), '');
 });
 
-test('typed amounts stop at twelve digits, the largest the ledger accepts', () => {
+test('typed amounts stop at twelve digits, the largest the book accepts', () => {
   assert.equal(typedMoney('1234567890123456', 'USD'), '1234567890.12');
   assert.equal(parseMoney(typedMoney('9'.repeat(30), 'USD'), 'USD'), 999_999_999_999);
 });

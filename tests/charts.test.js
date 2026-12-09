@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
-import { emptyLedger, upgradeLedger } from '../src/js/domain/records.js';
+import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
+import { asVersion } from './legacy-backup.js';
 
 const posted = (id, kind, amount, settledOn, tags) => ({ id, kind, amount, settledOn, tags });
 
@@ -40,7 +41,7 @@ test('the breakdown keeps to the period and reports income separately', () => {
 });
 
 test('showing every tag counts in the chart order: listed tags first, then every other tag most used first', () => {
-  // The ledger's tags, most used first (ledgerTags order).
+  // The book's tags, most used first (bookTags order).
   const allTags = ['Transport', 'Car', 'dining', 'Work', 'Housing', 'Salary'];
   const all = spendingBreakdown(history, ALL_TAGS_CHART, december, allTags);
 
@@ -56,7 +57,7 @@ test('showing every tag counts in the chart order: listed tags first, then every
   assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Whole Foods', 'Groceries']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
   assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december, ['Groceries', 'Whole Foods']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
 
-  // Listing Car first moves the car wash to it; a tag the ledger list lacks still gets a row after the rest.
+  // Listing Car first moves the car wash to it; a tag the book list lacks still gets a row after the rest.
   assert.deepEqual(spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december, allTags).slices[0], { tag: 'Car', amount: 1850 });
   assert.equal(chartCounter(ALL_TAGS_CHART, ['Car'])({ tags: ['Unknown', 'Car'] }), 'Car');
   assert.equal(chartCounter(ALL_TAGS_CHART, [])({ tags: ['Unknown'] }), 'Unknown');
@@ -65,8 +66,8 @@ test('showing every tag counts in the chart order: listed tags first, then every
   assert.deepEqual(chartOrder({ tags: ['Rent', 'Car'], rest: 'other' }, ['Amazon']), ['Rent', 'Car']);
 });
 
-test('new ledgers start with All tags, older charts sum the rest into Other and get All tags once', () => {
-  assert.deepEqual(emptyLedger().charts, [{ id: 'all-tags', name: 'All tags', tags: [], rest: 'tags' }]);
+test('new books start with All tags, older charts sum the rest into Other and get All tags once', () => {
+  assert.deepEqual(emptyBook().charts, [{ id: 'all-tags', name: 'All tags', tags: [], rest: 'tags' }]);
 
   const old = [{ id: 'mine', name: 'Mine', tags: ['Food'] }];
   const upgraded = upgradeCharts(old);
@@ -112,34 +113,33 @@ test('charts need a name and at least one distinct tag, and keep their place whe
   assert.deepEqual(chartDetails({ id: 'c1', name: 'A', tags: [], rest: 'tags' }).tags, []);
   assert.equal(chartDetails({ id: 'c1', name: 'A', tags: 'abcdefghijklmnopqrst'.split('') }).tags.length, 20);
 
-  let ledger = saveChart(saveChart(emptyLedger(), { id: 'a', name: 'A', tags: ['Food'] }), { id: 'b', name: 'B', tags: ['Car'] });
+  let book = saveChart(saveChart(emptyBook(), { id: 'a', name: 'A', tags: ['Food'] }), { id: 'b', name: 'B', tags: ['Car'] });
 
-  ledger = saveChart(ledger, { id: 'a', name: 'A2', tags: ['Rent'] });
-  assert.deepEqual(ledger.charts.map(chart => chart.name), ['All tags', 'A2', 'B']);
-  assert.deepEqual(deleteChart(ledger, 'a').charts.map(chart => chart.id), ['all-tags', 'b']);
-  assert.throws(() => deleteChart(ledger, 'gone'), /already deleted/);
+  book = saveChart(book, { id: 'a', name: 'A2', tags: ['Rent'] });
+  assert.deepEqual(book.charts.map(chart => chart.name), ['All tags', 'A2', 'B']);
+  assert.deepEqual(deleteChart(book, 'a').charts.map(chart => chart.id), ['all-tags', 'b']);
+  assert.throws(() => deleteChart(book, 'gone'), /already deleted/);
 });
 
-test('ledgers and backups from before charts get All tags or none, and backups carry charts', () => {
-  const { charts, ...stored } = emptyLedger();
+test('books and backups from before charts get All tags or none, and backups carry charts', () => {
+  const { charts, ...stored } = emptyBook();
 
-  assert.deepEqual(upgradeLedger(stored).charts, emptyLedger().charts);
+  assert.deepEqual(upgradeBook(stored).charts, emptyBook().charts);
 
-  const source = saveChart(emptyLedger(), { id: 'spend', name: 'Spending', tags: ['Food', 'Car'] });
+  const source = saveChart(emptyBook(), { id: 'spend', name: 'Spending', tags: ['Food', 'Car'] });
   const text = exportBackup(source);
 
-  assert.equal(JSON.parse(text).version, 8);
+  assert.equal(JSON.parse(text).version, 9);
   assert.deepEqual(parseBackup(text).charts, source.charts);
 
   const v6 = JSON.parse(text);
 
-  v6.version = 6;
-  delete v6.ledger.charts;
+  delete asVersion(v6, 6).charts;
   assert.deepEqual(parseBackup(JSON.stringify(v6)).charts, []);
 
   const v7 = JSON.parse(text);
 
-  delete v7.ledger.charts;
+  delete v7.book.charts;
   assert.throws(() => parseBackup(JSON.stringify(v7)), /invalid records/);
 });
 
@@ -147,7 +147,7 @@ test('a chart can leave out the spending outside its tags, and only needs a tag 
   assert.equal(chartDetails({ id: 'c1', name: 'A', tags: ['Food'], rest: 'hide' }).rest, 'hide');
   assert.equal(chartDetails({ id: 'c1', name: 'A', tags: ['Food'], rest: 'nonsense' }).rest, 'other');
   assert.throws(() => chartDetails({ id: 'c1', name: 'A', tags: [], rest: 'hide' }), /at least one tag/);
-  assert.equal(saveChart(emptyLedger(), { id: 'a', name: 'A', tags: ['Food'], rest: 'hide' }).charts.at(-1).rest, 'hide');
+  assert.equal(saveChart(emptyBook(), { id: 'a', name: 'A', tags: ['Food'], rest: 'hide' }).charts.at(-1).rest, 'hide');
 });
 
 test('hiding the rest leaves the breakdown math alone, so the screen can drop Other', () => {
@@ -162,7 +162,7 @@ test('hiding the rest leaves the breakdown math alone, so the screen can drop Ot
 });
 
 test('a chart that hides the rest survives a backup', () => {
-  const source = saveChart(emptyLedger(), { id: 'subs', name: 'Subscriptions', tags: ['Subscriptions'], rest: 'hide' });
+  const source = saveChart(emptyBook(), { id: 'subs', name: 'Subscriptions', tags: ['Subscriptions'], rest: 'hide' });
 
   assert.equal(parseBackup(exportBackup(source)).charts.at(-1).rest, 'hide');
   assert.deepEqual(parseBackup(exportBackup(source)).charts, source.charts);
@@ -170,7 +170,7 @@ test('a chart that hides the rest survives a backup', () => {
 
 test('unmoved tags follow the order you usually type them in, judged only on entries carrying both', () => {
   const entry = tags => ({ kind: 'expense', tags });
-  const ledger = {
+  const book = {
     schedules: [],
     entries: [
       ...Array(3).fill(['Whole Foods', 'Groceries']), ...Array(7).fill(['Groceries', 'Whole Foods']),
@@ -179,7 +179,7 @@ test('unmoved tags follow the order you usually type them in, judged only on ent
       ['Costco', 'Groceries'], ['Costco', 'Groceries', 'Household']
     ].map(entry)
   };
-  const order = usualTagOrder(ledger);
+  const order = usualTagOrder(book);
 
   assert.ok(order.indexOf('Groceries') < order.indexOf('Whole Foods'));
   assert.ok(order.indexOf('Costco') < order.indexOf('Groceries'));
@@ -215,7 +215,7 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
   assert.equal(count({ tags: ['Costco'] }), undefined);
   assert.equal(chartDetails({ id: 'c', name: 'C', tags: ['Car'], rest: 'other', hidden: ['Costco'] }).hidden, undefined);
 
-  // Untagged holds only expenses with no tags, so it matches the Ledger's Untagged filter; hidden-only ones are Other.
+  // Untagged holds only expenses with no tags, so it matches the Transactions Untagged filter; hidden-only ones are Other.
   const spent = [posted('a', 'expense', 100, '2026-12-01', ['Costco']), posted('b', 'expense', 200, '2026-12-01', []), posted('c', 'expense', 400, '2026-12-01', ['Costco', 'Groceries'])];
   const breakdown = spendingBreakdown(spent, chart, december, ['Costco', 'Groceries']);
 
@@ -227,12 +227,12 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
 });
 
 test('charts list only tags used on expenses', () => {
-  const ledger = { schedules: [{ kind: 'income', tags: ['Salary'] }], entries: [
+  const book = { schedules: [{ kind: 'income', tags: ['Salary'] }], entries: [
     { kind: 'income', tags: ['Salary', 'Bonus'] }, { kind: 'income', tags: ['Groceries'] }, { kind: 'expense', tags: ['Groceries', 'Costco'] }
   ] };
 
-  assert.deepEqual(spendingTags(ledger).sort(), ['Costco', 'Groceries']);
-  assert.deepEqual(usualTagOrder(ledger), ['Groceries', 'Costco']);
+  assert.deepEqual(spendingTags(book).sort(), ['Costco', 'Groceries']);
+  assert.deepEqual(usualTagOrder(book), ['Groceries', 'Costco']);
 });
 
 test('a chart name must be text, and a chart needs a valid identifier', () => {
@@ -259,32 +259,32 @@ test('old charts that already include All tags only gain the rest choice', () =>
   assert.deepEqual(upgradeCharts([]), []);
 });
 
-test('saving and deleting charts work on a ledger stored before charts existed', () => {
-  const ledger = emptyLedger();
+test('saving and deleting charts work on a book stored before charts existed', () => {
+  const book = emptyBook();
 
-  delete ledger.charts;
+  delete book.charts;
 
-  const saved = saveChart(ledger, { id: 'car', name: 'Car', tags: ['Car'] });
+  const saved = saveChart(book, { id: 'car', name: 'Car', tags: ['Car'] });
 
   assert.deepEqual(saved.charts.map(chart => chart.id), ['car']);
-  assert.throws(() => deleteChart(ledger, 'car'), /already deleted/);
+  assert.throws(() => deleteChart(book, 'car'), /already deleted/);
   assert.deepEqual(deleteChart(saved, 'car').charts, []);
   assert.throws(() => deleteChart(saved, 'missing'), /already deleted/);
 });
 
 test('entries and schedules saved before tags existed are ignored by the usual tag order and counter', () => {
-  const ledger = {
+  const book = {
     schedules: [{ kind: 'expense' }],
     entries: [{ kind: 'expense' }, { kind: 'expense', tags: ['A', 'B'] }, { kind: 'income', tags: ['Salary'] }]
   };
 
-  assert.deepEqual(usualTagOrder(ledger), ['A', 'B']);
+  assert.deepEqual(usualTagOrder(book), ['A', 'B']);
   assert.equal(chartCounter({ tags: ['A'], rest: 'other' })({}), undefined);
   assert.equal(chartCounter(ALL_TAGS_CHART, ['A'])({}), undefined);
   assert.equal(chartCounter({ tags: ['A'], rest: 'other' })({ tags: ['B'] }), undefined);
 });
 
-test('a tag the ledger list has not seen still counts on an every-tag chart unless it is hidden', () => {
+test('a tag the book list has not seen still counts on an every-tag chart unless it is hidden', () => {
   const counter = chartCounter({ ...ALL_TAGS_CHART, hidden: ['Gifts'] }, ['Food']);
 
   assert.equal(counter({ tags: ['New'] }), 'New');
@@ -298,12 +298,12 @@ test('when tag pairs loop, the tag that wins the most remaining pairs goes first
 
   // A before B, B before C and C before A loop. C also comes before D and E, so it beats A and B
   // even though A is used more often.
-  const ledger = {
+  const book = {
     schedules: [],
     entries: [['A', 'B'], ['B', 'C'], ['C', 'A'], ['C', 'D'], ['C', 'E'], ['A'], ['A'], ['A']].map(entry)
   };
 
-  assert.deepEqual(usualTagOrder(ledger), ['C', 'A', 'B', 'D', 'E']);
+  assert.deepEqual(usualTagOrder(book), ['C', 'A', 'B', 'D', 'E']);
 });
 
 const mixed = [
@@ -361,16 +361,16 @@ test('an expense whose only tags are hidden is Other, not Untagged', () => {
 });
 
 test('a tag used only on income never gets a row, even when an expense shares the entry with it', () => {
-  const ledger = { entries: [posted('p', 'income', 5000, '2026-12-01', ['Salary', 'Bonus']), posted('x', 'expense', 100, '2026-12-02', ['Food'])], schedules: [] };
-  const tags = usualTagOrder(ledger);
-  const result = spendingBreakdown(ledger.entries, { tags: [], rest: 'tags' }, december, tags);
+  const book = { entries: [posted('p', 'income', 5000, '2026-12-01', ['Salary', 'Bonus']), posted('x', 'expense', 100, '2026-12-02', ['Food'])], schedules: [] };
+  const tags = usualTagOrder(book);
+  const result = spendingBreakdown(book.entries, { tags: [], rest: 'tags' }, december, tags);
 
   assert.deepEqual(tags, ['Food']);
   assert.deepEqual(result.slices.map(slice => slice.tag), ['Food']);
   assert.equal(result.received, 5000);
 });
 
-test('a chart over an empty ledger or an empty month has no rows and no totals', () => {
+test('a chart over an empty book or an empty month has no rows and no totals', () => {
   assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0 });
   assert.deepEqual(usualTagOrder({ entries: [], schedules: [] }), []);
 
@@ -422,15 +422,15 @@ test('two tags always typed in the same order keep it however the counts fall', 
 });
 
 test('two fresh devices both start with All tags, so importing one backup into the other leaves one and changes nothing', () => {
-  const fresh = emptyLedger();
-  const restored = replaceLedger(fresh, parseBackup(exportBackup(emptyLedger())));
+  const fresh = emptyBook();
+  const restored = replaceBook(fresh, parseBackup(exportBackup(emptyBook())));
 
   assert.equal(restored.charts.length, 1);
   assert.equal(restored, fresh);
 });
 
 test('the All tags chart can be deleted in the domain, so the screen alone guards it and rebuilds it when missing', () => {
-  const without = deleteChart(emptyLedger(), 'all-tags');
+  const without = deleteChart(emptyBook(), 'all-tags');
 
   assert.deepEqual(without.charts, []);
   assert.deepEqual(saveChart(without, { ...ALL_TAGS_CHART, tags: [] }).charts, [{ ...ALL_TAGS_CHART, tags: [] }]);

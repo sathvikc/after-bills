@@ -240,15 +240,15 @@ const emptyStates = {
 };
 
 /**
- * The ledger list as keyed groups of keyed rows, the result count and the empty state to show.
+ * The book list as keyed groups of keyed rows, the result count and the empty state to show.
  * Activity groups by month, Upcoming by Overdue and then each month with every date due in it, Recurring by
  * active bills and income together in the order they are next due, then stopped schedules by name.
- * @param {import('../domain/records.js').Ledger} ledger
+ * @param {import('../domain/records.js').Book} book
  * @param {{pending: any[], history: any[]}} view
  * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
  *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
  */
-export function ledgerListing(ledger, view, { today, filter, search, kind, tags, period = '' }) {
+export function transactionListing(book, view, { today, filter, search, kind, tags, period = '' }) {
   let groups;
 
   if (filter === 'upcoming') {
@@ -274,7 +274,7 @@ export function ledgerListing(ledger, view, { today, filter, search, kind, tags,
       ...[...months].map(([month, entries]) => group(`u:${month}`, monthLabel.format(new Date(`${month}-01`)), entries))
     ];
   } else if (filter === 'recurring') {
-    const schedules = [...searchRecords(withTags(ledger.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));
+    const schedules = [...searchRecords(withTags(book.schedules, tags), search)].sort((a, b) => entryName(a).localeCompare(entryName(b)));
     // The next unpaid date of each schedule, overdue ones included.
     const next = new Map();
 

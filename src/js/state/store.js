@@ -1,9 +1,9 @@
 import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
-import { backupTime, exportBackup, parseBackup, replaceLedger, sameBackup } from '../domain/backup.js';
+import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
-import { changeFromOccurrence, changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/ledger.js';
+import { changeFromOccurrence, changeSettings, deleteEntry, renameTag, repeatEntry, saveEntry, settleEntry, skipEntry, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -11,17 +11,17 @@ import { createLock, lockAvailable, verifyLock } from './lock.js';
 import { remotes } from './remotes.js';
 import { momentLabel } from './view-state.js';
 
-export const data = state({ ledger: null });
+export const data = state({ book: null });
 
 const scope = new URL('../../../', import.meta.url).pathname;
 
 /**
  * Everything the UI binds to: the inputs it writes (search, filters, form fields) and the flat keys
- * derived from the ledger in `screen.js`. Bindings need every key to exist from the start.
+ * derived from the book in `screen.js`. Bindings need every key to exist from the start.
  */
 export const ui = state({
   today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tags: /** @type {string[]} */ ([]),
-  page: 'home', pageTitle: 'Home', navHome: 'page', navLedger: null, navCharts: null, navSettings: null, loading: true,
+  page: 'home', pageTitle: 'Home', navHome: 'page', navTransactions: null, navCharts: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
   available: '', isShort: false, cash: '', reserved: '',
   infoAvailable: false, infoCash: false, infoReserved: false,
@@ -31,7 +31,7 @@ export const ui = state({
   setupHidden: false, noSetup: true, cashDone: false, cashPending: true, incomeDone: false, incomePending: true,
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
   typeHidden: false, tagOptions: [], noTags: true, hasTags: false, tagChoiceLabel: 'All tags',
-  ledgerYear: '', ledgerMonth: '', chartShownId: '',
+  transactionsYear: '', transactionsMonth: '', chartShownId: '',
   yearOptions: [], monthLocked: true, periodHidden: false,
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
@@ -47,7 +47,7 @@ export const ui = state({
   backupNotice: 'Your data lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
 });
 
-// Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the ledger and backups.
+// Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the book and backups.
 const legacySetupKey = `after-bills-setup:${scope}`;
 
 try {
@@ -59,11 +59,11 @@ try {
 
 persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'launches', 'resumes', 'lockCredential', 'lockAfter', 'lastBackupAt'] });
 
-// The app opens locked when this device has a lock; the cover is up before the ledger is read.
+// The app opens locked when this device has a lock; the cover is up before the book is read.
 ui.locked = Boolean(ui.lockCredential);
 
 const database = createDatabase(() => {
-  data.ledger = null;
+  data.book = null;
   ui.storageError = 'Storage was updated in another tab. Retry to reconnect.';
 });
 
@@ -71,11 +71,11 @@ const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(st
 let reading;
 
 function accept(snapshot) {
-  if (!data.ledger || data.ledger.revision <= snapshot.revision) data.ledger = snapshot;
+  if (!data.book || data.book.revision <= snapshot.revision) data.book = snapshot;
 }
 
 /**
- * Re-read the ledger and the date. Concurrent calls share one read.
+ * Re-read the book and the date. Concurrent calls share one read.
  * @returns {Promise<void>}
  */
 export function refresh() {
@@ -93,19 +93,19 @@ export function refresh() {
   return reading;
 }
 
-/** What Settings says about the ledger kept before the last import. */
+/** What Settings says about the book kept before the last import. */
 async function loadPrevious() {
   const previous = await database.readPrevious().catch(() => null);
 
-  const kept = previous && (previous.ledger.entries.length > 0 || previous.ledger.schedules.length > 0);
+  const kept = previous && (previous.book.entries.length > 0 || previous.book.schedules.length > 0);
 
-  // An empty ledger kept by a first import is nothing to go back to.
-  ui.previousImport = kept ? { entries: previous.ledger.entries.length, savedAt: previous.savedAt } : null;
+  // An empty book kept by a first import is nothing to go back to.
+  ui.previousImport = kept ? { entries: previous.book.entries.length, savedAt: previous.savedAt } : null;
 }
 
 /**
  * The backup remotes saved on this device: each one's settings under its name in `remotes`, with `syncedRevision`
- * (the ledger revision it holds) and `waiting` (it held a different backup when saved, so automatic syncs wait).
+ * (the book revision it holds) and `waiting` (it held a different backup when saved, so automatic syncs wait).
  * @returns {Promise<Record<string, any>>}
  */
 async function readRemotes() {
@@ -147,14 +147,14 @@ async function waitForChoice(name, text) {
   ui.remoteError = waitingMessage(remotes[name].label, madeAt);
 }
 
-// Told when a remote's newer backup replaced this device's ledger; set by watchRemotes.
+// Told when a remote's newer backup replaced this device's book; set by watchRemotes.
 let announce = () => {};
 
 /**
- * Bring every connected remote and this device level. Automatic syncs never send an empty ledger, so a new device
+ * Bring every connected remote and this device level. Automatic syncs never send an empty book, so a new device
  * cannot overwrite a remote before its backup is restored, and wait while a remote waits for the user's choice.
  * Before writing, and with `look` even with nothing to send, they read the remote. When another device wrote to it
- * since this one last did: if this device has nothing unsent, the newer backup replaces the ledger here; if both
+ * since this one last did: if this device has nothing unsent, the newer backup replaces the book here; if both
  * changed, syncing waits for the user to restore it or replace it. A manual backup always writes.
  * @param {{automatic?: boolean, look?: boolean}} [options]
  */
@@ -166,14 +166,14 @@ function syncRemote({ automatic = true, look = false } = {}) {
 
       requireValid(automatic || Object.keys(saved).length, 'Save a backup remote in Settings first.');
 
-      const ledger = await database.read();
-      const content = exportBackup(ledger);
-      const hasRecords = ledger.entries.length > 0 || ledger.schedules.length > 0;
+      const book = await database.read();
+      const content = exportBackup(book);
+      const hasRecords = book.entries.length > 0 || book.schedules.length > 0;
 
       for (const [name, settings] of Object.entries(saved)) {
         const remote = remotes[name];
         const credentials = remote.check(settings);
-        const unsent = ledger.revision !== settings.syncedRevision && hasRecords;
+        const unsent = book.revision !== settings.syncedRevision && hasRecords;
 
         if (automatic && (settings.waiting || (!unsent && !look))) continue;
 
@@ -193,13 +193,13 @@ function syncRemote({ automatic = true, look = false } = {}) {
         let version = settings.version;
 
         if (!automatic || content !== remoteCopy.get(name)) {
-          version = await remote.push(credentials, exportBackup(ledger, new Date()));
+          version = await remote.push(credentials, exportBackup(book, new Date()));
           remoteCopy.set(name, content);
           ui.lastExportOn = ui.today;
           ui.lastBackupAt = new Date().toISOString();
         }
 
-        await updateRemote(name, { syncedRevision: ledger.revision, waiting: false, version });
+        await updateRemote(name, { syncedRevision: book.revision, waiting: false, version });
         ui.remoteError = '';
       }
     } catch (failure) {
@@ -213,17 +213,17 @@ function syncRemote({ automatic = true, look = false } = {}) {
 }
 
 /**
- * Replace this device's ledger with a remote's backup and record that the two match. `keepPrevious` keeps the
- * replaced ledger to restore, for a restore the user asked for; an automatic update replaces only a ledger the
- * remote already holds, so it keeps nothing and leaves the Ledger filters alone.
+ * Replace this device's book with a remote's backup and record that the two match. `keepPrevious` keeps the
+ * replaced book to restore, for a restore the user asked for; an automatic update replaces only a book the
+ * remote already holds, so it keeps nothing and leaves the Transactions filters alone.
  */
 async function takeRemote(name, { text, version }, { keepPrevious = false } = {}) {
   const result = await importText(text, { keepPrevious });
-  const ledger = await database.read();
+  const book = await database.read();
 
-  // The remote now holds this ledger, so the sync the import schedules has nothing to send to it.
-  remoteCopy.set(name, exportBackup(ledger));
-  await updateRemote(name, { syncedRevision: ledger.revision, waiting: false, version });
+  // The remote now holds this book, so the sync the import schedules has nothing to send to it.
+  remoteCopy.set(name, exportBackup(book));
+  await updateRemote(name, { syncedRevision: book.revision, waiting: false, version });
   ui.remoteError = '';
 
   if (!keepPrevious && result.replaced) {
@@ -247,7 +247,7 @@ window.addEventListener('online', () => {
 });
 
 /**
- * Replace this device's ledger with backup text, keeping the replaced one so it can be restored unless told not to.
+ * Replace this device's book with backup text, keeping the replaced one so it can be restored unless told not to.
  * @param {string} text
  * @param {{keepPrevious?: boolean}} [options]
  */
@@ -255,8 +255,8 @@ async function importText(text, { keepPrevious = true } = {}) {
   const backup = parseBackup(text);
   let replaced = false;
 
-  const ledger = await write(current => {
-    const next = replaceLedger(current, backup);
+  const book = await write(current => {
+    const next = replaceBook(current, backup);
 
     replaced = next !== current;
 
@@ -264,17 +264,17 @@ async function importText(text, { keepPrevious = true } = {}) {
   }, { keepPrevious });
 
   if (keepPrevious) {
-    // Filters picked for the old ledger could hide everything in the new one.
-    Object.assign(ui, { tags: [], search: '', ledgerYear: '', ledgerMonth: '' });
+    // Filters picked for the old book could hide everything in the new one.
+    Object.assign(ui, { tags: [], search: '', transactionsYear: '', transactionsMonth: '' });
     await loadPrevious();
   }
 
-  return { replaced, entries: ledger.entries.length, schedules: ledger.schedules.length, charts: ledger.charts.length };
+  return { replaced, entries: book.entries.length, schedules: book.schedules.length, charts: book.charts.length };
 }
 
 let persistence;
 
-/** Ask once per session to keep the ledger out of best-effort storage that the browser may clear. */
+/** Ask once per session to keep the book out of best-effort storage that the browser may clear. */
 function requestPersistence() {
   persistence ??= navigator.storage?.persisted?.()
     .then(persisted => persisted || navigator.storage.persist())
@@ -282,7 +282,7 @@ function requestPersistence() {
 }
 
 async function write(operation, options) {
-  const snapshot = await database.write(ledger => operation(ledger, localToday()), options);
+  const snapshot = await database.write(book => operation(book, localToday()), options);
 
   accept(snapshot);
   ui.storageError = '';
@@ -300,38 +300,38 @@ channel?.addEventListener('message', () => {
 });
 
 function currencyWrite(input, operation) {
-  return write((ledger, today) => {
-    requireValid(input.currency === ledger.settings.currency, 'The currency changed in another tab. Reopen the form and try again.');
+  return write((book, today) => {
+    requireValid(input.currency === book.settings.currency, 'The currency changed in another tab. Reopen the form and try again.');
 
-    return operation(ledger, input, today);
+    return operation(book, input, today);
   });
 }
 
 export const actions = {
   saveEntry: input => currencyWrite(input, saveEntry),
   settleEntry: input => currencyWrite(input, settleEntry),
-  skipEntry: input => write(ledger => skipEntry(ledger, input)),
-  undoSettle: input => write(ledger => undoSettle(ledger, input)),
+  skipEntry: input => write(book => skipEntry(book, input)),
+  undoSettle: input => write(book => undoSettle(book, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
   changeFromOccurrence: input => currencyWrite(input, changeFromOccurrence),
-  repeatEntry: (entry, schedule) => currencyWrite(schedule, (ledger, input, today) => repeatEntry(ledger, entry, input, today)),
-  deleteEntry: input => write(ledger => deleteEntry(ledger, input)),
-  deleteSchedule: input => write(ledger => deleteSchedule(ledger, input)),
-  changeSettings: (input, expected) => write(ledger => changeSettings(ledger, input, expected)),
-  saveChart: input => write(ledger => saveChart(ledger, input)),
-  deleteChart: id => write(ledger => deleteChart(ledger, id)),
-  renameTag: input => write(ledger => renameTag(ledger, input)),
+  repeatEntry: (entry, schedule) => currencyWrite(schedule, (book, input, today) => repeatEntry(book, entry, input, today)),
+  deleteEntry: input => write(book => deleteEntry(book, input)),
+  deleteSchedule: input => write(book => deleteSchedule(book, input)),
+  changeSettings: (input, expected) => write(book => changeSettings(book, input, expected)),
+  saveChart: input => write(book => saveChart(book, input)),
+  deleteChart: id => write(book => deleteChart(book, id)),
+  renameTag: input => write(book => renameTag(book, input)),
   /**
-   * Replace this device's ledger with backup text, keeping the replaced one so it can be restored.
+   * Replace this device's book with backup text, keeping the replaced one so it can be restored.
    * @returns {Promise<{replaced: boolean, entries: number, schedules: number, charts: number}>}
    */
   importBackup: text => importText(text),
-  /** Put back the ledger from before the last import; the ledger it replaces is kept in turn, so this can be undone too. */
+  /** Put back the book from before the last import; the book it replaces is kept in turn, so this can be undone too. */
   restorePrevious: async () => {
     const previous = await database.readPrevious();
 
     requireValid(previous, 'There is no data from before an import on this device.');
-    await write(current => replaceLedger(current, previous.ledger), { keepPrevious: true });
+    await write(current => replaceBook(current, previous.book), { keepPrevious: true });
     await loadPrevious();
   },
   loadPrevious: () => loadPrevious(),
@@ -348,7 +348,7 @@ export const actions = {
   },
   /**
    * Save a remote's settings, or disconnect it when every field is empty. The remote is read first, which checks the
-   * settings: an empty remote gets this ledger, and a different backup already there is left alone until the user
+   * settings: an empty remote gets this book, and a different backup already there is left alone until the user
    * restores it or replaces it.
    * @param {string} name A key of `remotes`.
    * @param {Record<string, string>} settings
@@ -371,15 +371,15 @@ export const actions = {
     }
 
     const { text, version } = await remote.pull(remote.check(settings));
-    const ledger = await database.read();
-    const content = exportBackup(ledger);
+    const book = await database.read();
+    const content = exportBackup(book);
     const same = text !== null && sameBackup(text, content);
 
-    await database.writeRemotes({ ...others, [name]: { ...settings, waiting: false, version, syncedRevision: same ? ledger.revision : null } });
+    await database.writeRemotes({ ...others, [name]: { ...settings, waiting: false, version, syncedRevision: same ? book.revision : null } });
     ui.connectedRemote = name;
     ui.remoteHistoryUrl = remote.historyUrl(settings);
 
-    if (text !== null && !same && !ledger.entries.length && !ledger.schedules.length) {
+    if (text !== null && !same && !book.entries.length && !book.schedules.length) {
       // This device has nothing to lose, so it takes the backup at once.
       await takeRemote(name, { text, version }, { keepPrevious: true });
 
@@ -399,7 +399,7 @@ export const actions = {
   },
   /** The first connected remote's name, or '' when backups only save as files. */
   connectedRemote: () => connectedRemote(),
-  /** Write the ledger to every connected remote now, even when it is empty, unchanged or a remote holds another backup. */
+  /** Write the book to every connected remote now, even when it is empty, unchanged or a remote holds another backup. */
   backupToRemote: () => syncRemote({ automatic: false }),
   /**
    * Sync the connected remotes now and whenever the app returns to the foreground (at most once a minute), so a
@@ -422,7 +422,7 @@ export const actions = {
     });
   },
   /**
-   * Replace this device's ledger with the backup in a connected remote, keeping the replaced one.
+   * Replace this device's book with the backup in a connected remote, keeping the replaced one.
    * @param {string} name
    */
   restoreFromRemote: async name => {
@@ -500,7 +500,7 @@ export const lock = {
   },
   /**
    * For a lock the device can no longer confirm: delete everything on this device and remove the lock, so the
-   * ledger comes back only from a backup or a connected remote, never by skipping the lock.
+   * book comes back only from a backup or a connected remote, never by skipping the lock.
    */
   eraseDevice: async () => {
     await database.erase();
@@ -536,7 +536,7 @@ export const lock = {
 };
 
 /**
- * Keep the date and ledger current when the app returns to the foreground, and every minute.
+ * Keep the date and book current when the app returns to the foreground, and every minute.
  */
 export function watchClock() {
   window.addEventListener('focus', refresh);

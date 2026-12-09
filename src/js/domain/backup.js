@@ -3,7 +3,7 @@ import { daysBetween, isDate } from './dates.js';
 import { entryDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 8;
+const VERSION = 9;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -16,7 +16,7 @@ function omitVersion(record) {
 export const BACKUP_REMINDER_DAYS = 14;
 
 /**
- * A ledger with records needs a backup when it was never exported or not for BACKUP_REMINDER_DAYS.
+ * A book with records needs a backup when it was never exported or not for BACKUP_REMINDER_DAYS.
  * @param {string} lastExportOn Local date of the last export, or '' if never.
  * @param {string} today
  * @param {boolean} hasRecords
@@ -39,34 +39,35 @@ export function backupFileName(at) {
 }
 
 /**
- * Serialize the ledger as a versioned JSON backup without storage revisions. With `at`, the backup states when it
+ * Serialize the book as a versioned JSON backup without storage revisions. With `at`, the backup states when it
  * was made as `exportedAt`; readers ignore the field, so it needs no new format version.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {Date} [at]
  * @returns {string}
  */
-export function exportBackup(ledger, at) {
-  const schedules = ledger.schedules.map(({ periods, ...schedule }) => ({
+export function exportBackup(book, at) {
+  const schedules = book.schedules.map(({ periods, ...schedule }) => ({
     ...omitVersion(schedule), endsOn: schedule.endsOn ?? null, paycheck: schedule.paycheck ?? false, tags: schedule.tags ?? [],
     periods: periods.map(period => ({
       ...omitVersion(period), endsOn: period.endsOn ?? null, paycheck: period.paycheck ?? false, tags: period.tags ?? []
     }))
   }));
 
-  const entries = ledger.entries.map(entry => ({ ...omitVersion(entry), tags: entry.tags ?? [] }));
+  const entries = book.entries.map(entry => ({ ...omitVersion(entry), tags: entry.tags ?? [] }));
 
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
     ...at ? { exportedAt: at.toISOString() } : {},
-    ledger: { settings: settingsDetails(ledger.settings), entries, schedules, charts: (ledger.charts ?? []).map(chartDetails) }
+    book: { settings: settingsDetails(book.settings), entries, schedules, charts: (book.charts ?? []).map(chartDetails) }
   }, null, 2);
 }
 
 /**
  * Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them.
  * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts,
- * and version 8 says what each chart does with spending outside its tags (older charts sum it into Other).
+ * version 8 says what each chart does with spending outside its tags (older charts sum it into Other), and
+ * version 9 renames the top-level record from `ledger` to `book`.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -136,18 +137,19 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
-  const ledger = backup.ledger;
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  // Backups before version 9 keep their records under the old name.
+  const book = backup.version < 9 ? backup.ledger : backup.book;
 
-  requireValid(Array.isArray(ledger?.entries) && Array.isArray(ledger.schedules), invalid);
-  const settings = settingsDetails(ledger.settings);
-  const schedules = ledger.schedules.map(schedule => backupSchedule(schedule, backup.version));
+  requireValid(Array.isArray(book?.entries) && Array.isArray(book.schedules), invalid);
+  const settings = settingsDetails(book.settings);
+  const schedules = book.schedules.map(schedule => backupSchedule(schedule, backup.version));
   const scheduleIds = uniqueIds(schedules);
-  const entries = ledger.entries.map(entry => backupEntry(entry, scheduleIds, backup.version));
+  const entries = book.entries.map(entry => backupEntry(entry, scheduleIds, backup.version));
 
   uniqueIds(entries);
-  requireValid(backup.version < 7 || Array.isArray(ledger.charts), invalid);
-  const charts = (ledger.charts ?? []).map(chartDetails);
+  requireValid(backup.version < 7 || Array.isArray(book.charts), invalid);
+  const charts = (book.charts ?? []).map(chartDetails);
 
   uniqueIds(charts);
 
@@ -155,18 +157,18 @@ export function parseBackup(text) {
 }
 
 /**
- * The ledger an import leaves: the backup's settings, entries, schedules and charts exactly as they were exported,
+ * The book an import leaves: the backup's settings, entries, schedules and charts exactly as they were exported,
  * in place of this device's. Every record takes the next revision as its version, so a form opened before the
- * import is refused instead of writing over it. When the ledger already matches the backup, it is returned as is.
- * @param {import('./records.js').Ledger} ledger
- * @param {{settings: object, entries: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a ledger.
- * @returns {import('./records.js').Ledger}
+ * import is refused instead of writing over it. When the book already matches the backup, it is returned as is.
+ * @param {import('./records.js').Book} book
+ * @param {{settings: object, entries: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a book.
+ * @returns {import('./records.js').Book}
  */
-export function replaceLedger(ledger, backup) {
-  const version = ledger.revision + 1;
+export function replaceBook(book, backup) {
+  const version = book.revision + 1;
 
   const next = {
-    ...ledger,
+    ...book,
     settings: settingsDetails(backup.settings),
     entries: backup.entries.map(entry => ({ ...entry, version })),
     charts: backup.charts ?? [],
@@ -175,7 +177,7 @@ export function replaceLedger(ledger, backup) {
     }))
   };
 
-  return exportBackup(next) === exportBackup(ledger) ? ledger : next;
+  return exportBackup(next) === exportBackup(book) ? book : next;
 }
 
 /** The file a gist backup is written to and read from. */
@@ -219,7 +221,7 @@ function withoutTime(text) {
 }
 
 /**
- * Whether two backup texts hold the same ledger, whenever each was made.
+ * Whether two backup texts hold the same book, whenever each was made.
  * @param {string} a
  * @param {string} b
  * @returns {boolean}

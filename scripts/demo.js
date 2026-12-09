@@ -1,12 +1,12 @@
-// Writes a demo ledger as an After Bills backup: about 18 months of income and spending with varied tag
+// Writes a demo book as an After Bills backup: about 18 months of income and spending with varied tag
 // combinations, upcoming bills and a few charts. Import it from Settings to try the app with realistic data.
 // Usage: npm run demo -- [out.json]   (prints the JSON when no path is given)
 import { writeFile } from 'node:fs/promises';
 import { exportBackup } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
 import { localToday } from '../src/js/domain/dates.js';
-import { changeSettings, saveEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger } from '../src/js/domain/records.js';
+import { changeSettings, saveEntry } from '../src/js/domain/book.js';
+import { emptyBook } from '../src/js/domain/records.js';
 import { changeSchedule } from '../src/js/domain/recurrence.js';
 
 const MONTHS = 18;
@@ -24,16 +24,16 @@ function random() {
 const pick = items => items[Math.floor(random() * items.length)];
 const between = (low, high) => Math.round(low + random() * (high - low));
 
-let ledger = emptyLedger();
+let book = emptyBook();
 let count = 0;
 
-ledger = changeSettings(ledger, { ...ledger.settings, openingBalance: 284_015 }, ledger.settings);
+book = changeSettings(book, { ...book.settings, openingBalance: 284_015 }, book.settings);
 
 /** Record one posted entry; dates after today are skipped so history never runs into the future. */
 function add(kind, amount, description, date, tags = []) {
   if (date > today) return;
 
-  ledger = saveEntry(ledger, { id: `demo-${++count}`, expectedVersion: null, currency: 'USD', kind, amount, description, date, tags }, today);
+  book = saveEntry(book, { id: `demo-${++count}`, expectedVersion: null, currency: 'USD', kind, amount, description, date, tags }, today);
 }
 
 const day = (month, value) => `${month}-${String(value).padStart(2, '0')}`;
@@ -147,7 +147,7 @@ const schedules = [
 ];
 
 for (const [index, [kind, amount, description, anchor, frequency, tags, paycheck = false]] of schedules.entries()) {
-  ledger = changeSchedule(ledger, { id: `demo-s${index + 1}`, expectedVersion: null, currency: 'USD', kind, amount, description, anchor, frequency, endsOn: null, paycheck, tags }, today);
+  book = changeSchedule(book, { id: `demo-s${index + 1}`, expectedVersion: null, currency: 'USD', kind, amount, description, anchor, frequency, endsOn: null, paycheck, tags }, today);
 }
 
 // Charts next to the default All tags, one of each kind.
@@ -159,14 +159,14 @@ const charts = [
   ['Car costs', ['Car', 'Transport'], 'other']
 ];
 
-for (const [index, [name, tags, rest]] of charts.entries()) ledger = saveChart(ledger, { id: `demo-c${index + 1}`, name, tags, rest });
+for (const [index, [name, tags, rest]] of charts.entries()) book = saveChart(book, { id: `demo-c${index + 1}`, name, tags, rest });
 
-const json = exportBackup(ledger);
+const json = exportBackup(book);
 const out = process.argv[2];
 
 if (out) {
   await writeFile(out, json);
-  console.log(`Wrote ${ledger.entries.length} entries, ${ledger.schedules.length} schedules and ${ledger.charts.length} charts (${months[0]} to ${months.at(-1)}) to ${out}.`);
+  console.log(`Wrote ${book.entries.length} entries, ${book.schedules.length} schedules and ${book.charts.length} charts (${months[0]} to ${months.at(-1)}) to ${out}.`);
 } else {
   process.stdout.write(json);
 }

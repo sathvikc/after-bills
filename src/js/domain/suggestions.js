@@ -18,17 +18,17 @@ function mostCounted(counts) {
 const indexes = new WeakMap();
 
 /**
- * Everything the suggestions need, read from the ledger in one pass and kept for as long as that ledger is the
- * current one: a ledger is replaced, never changed, on every write, so a new one gets a new index.
+ * Everything the suggestions need, read from the book in one pass and kept for as long as that book is the
+ * current one: a book is replaced, never changed, on every write, so a new one gets a new index.
  * - `tags`: each tag's spelling and how many records of each type carry it.
  * - `records` and `postings`: the tag keys of each tagged record, and for each tag the records that carry it, so
  *   pairing reads only the records holding a chosen tag.
  * - `descriptions`: for each type, every description used, most used first, with its usual spelling and the tags it
  *   carried, most used first. Choosing a description reads its tags from here instead of searching again.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  */
-function suggestionIndex(ledger) {
-  let index = indexes.get(ledger);
+function suggestionIndex(book) {
+  let index = indexes.get(book);
 
   if (index) return index;
 
@@ -88,8 +88,8 @@ function suggestionIndex(ledger) {
     }
   };
 
-  for (const entry of ledger.entries) read(entry);
-  for (const schedule of ledger.schedules) read(schedule);
+  for (const entry of book.entries) read(entry);
+  for (const schedule of book.schedules) read(schedule);
 
   const descriptions = {};
 
@@ -104,7 +104,7 @@ function suggestionIndex(ledger) {
   }
 
   index = { tags, records, postings, descriptions };
-  indexes.set(ledger, index);
+  indexes.set(book, index);
 
   return index;
 }
@@ -114,12 +114,12 @@ function suggestionIndex(ledger) {
  * recorded together with all of them come first, then those most often recorded with the last one chosen, then with any
  * of them. After that, and with nothing chosen, tags used most on records of the same type (expense or income), then
  * most used overall.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {{chosen?: string[], kind?: string}} [options]
  * @returns {string[]}
  */
-export function rankTags(ledger, { chosen = [], kind = '' } = {}) {
-  const { tags, records, postings } = suggestionIndex(ledger);
+export function rankTags(book, { chosen = [], kind = '' } = {}) {
+  const { tags, records, postings } = suggestionIndex(book);
   const picked = [...new Set(chosen.map(tagKey))];
   const last = picked.at(-1);
   const pairs = new Map();
@@ -156,15 +156,15 @@ export function rankTags(ledger, { chosen = [], kind = '' } = {}) {
  * Descriptions used before on records of this type, for the description dropdown. With nothing typed, the most used;
  * otherwise those containing the text, the ones starting with it first, then the most used. Each is spelled the way it
  * is used most, and one that already matches the text exactly is left out.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {string} text
  * @param {string} kind
  * @param {number} [limit]
  * @returns {string[]}
  */
-export function descriptionSuggestions(ledger, text, kind, limit = 5) {
+export function descriptionSuggestions(book, text, kind, limit = 5) {
   const typed = descriptionKey(text);
-  const list = suggestionIndex(ledger).descriptions[kind]?.list ?? [];
+  const list = suggestionIndex(book).descriptions[kind]?.list ?? [];
   const starting = [];
   const containing = [];
 
@@ -184,11 +184,11 @@ export function descriptionSuggestions(ledger, text, kind, limit = 5) {
 /**
  * The tags recorded before on records of this type with the same description, most used first, for highlighted
  * suggestions. Nothing for a description not used before.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {string} description
  * @param {string} kind
  * @returns {string[]}
  */
-export function descriptionTags(ledger, description, kind) {
-  return suggestionIndex(ledger).descriptions[kind]?.byKey.get(descriptionKey(description))?.tags ?? [];
+export function descriptionTags(book, description, kind) {
+  return suggestionIndex(book).descriptions[kind]?.byKey.get(descriptionKey(description))?.tags ?? [];
 }

@@ -1,11 +1,11 @@
-import { emptyLedger, upgradeLedger } from '../domain/records.js';
+import { emptyBook, upgradeBook } from '../domain/records.js';
 
-const STORE = 'ledger';
+const STORE = 'book';
 const KEY = 'current';
-// The ledger an import or restore replaced, kept on the device so the replacement can be undone.
+// The book an import or restore replaced, kept on the device so the replacement can be undone.
 const PREVIOUS = 'before-import';
 // Each backup remote's settings, tokens included, and its sync state. They belong to this device, so they stay out
-// of the ledger and backups.
+// of the book and backups.
 const REMOTES = 'backup-remotes';
 const scope = new URL('../../../', import.meta.url).pathname;
 
@@ -13,11 +13,14 @@ export const storageName = `after-bills:${scope}`;
 
 function openDatabase(onChange) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(storageName, 1);
+    const request = indexedDB.open(storageName, 2);
     let blocked = false;
 
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE);
+    // Version 1 named the store `ledger`. Renaming it inside the upgrade moves every key at once, or none if the
+    // upgrade fails.
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion === 0) request.result.createObjectStore(STORE);
+      else if (oldVersion === 1) request.transaction.objectStore('ledger').name = STORE;
     };
 
     request.onerror = () => reject(request.error);
@@ -50,7 +53,7 @@ function openDatabase(onChange) {
 
 /**
  * Read, apply a synchronous operation and write the snapshot in a single transaction. With `keepPrevious`, a
- * change also stores the ledger it replaced, in the same transaction.
+ * change also stores the book it replaced, in the same transaction.
  */
 function transact(database, operation, keepPrevious = false) {
   return new Promise((resolve, reject) => {
@@ -64,8 +67,8 @@ function transact(database, operation, keepPrevious = false) {
     transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('The storage transaction was interrupted.'));
 
     request.onsuccess = () => {
-      // Ledgers saved before categories became tags are upgraded on read and stored on the next write.
-      const current = upgradeLedger(request.result ?? emptyLedger());
+      // Books saved before categories became tags are upgraded on read and stored on the next write.
+      const current = upgradeBook(request.result ?? emptyBook());
 
       try {
         const next = operation ? operation(current) : current;
@@ -73,7 +76,7 @@ function transact(database, operation, keepPrevious = false) {
         result = next === current ? current : { ...next, revision: current.revision + 1 };
 
         if (next !== current) store.put(result, KEY);
-        if (next !== current && keepPrevious) store.put({ ledger: current, savedAt: Date.now() }, PREVIOUS);
+        if (next !== current && keepPrevious) store.put({ book: current, savedAt: Date.now() }, PREVIOUS);
       } catch (error) {
         failure = error;
         transaction.abort();
@@ -101,17 +104,22 @@ function writeKey(database, key, value) {
   });
 }
 
-/** The ledger kept before the last import or restore, upgraded like the current one, or null. */
+/** The book kept before the last import or restore, upgraded like the current one, or null. */
 async function readPrevious(database) {
   const previous = await readKey(database, PREVIOUS);
 
-  return previous ? { ...previous, ledger: upgradeLedger(previous.ledger) } : null;
+  if (!previous) return null;
+
+  // Kept before version 2 under the store's old name.
+  const { ledger, book = ledger, savedAt } = previous;
+
+  return { book: upgradeBook(book), savedAt };
 }
 
 /**
- * Open the ledger store lazily. `onChange` runs when another tab upgrades or closes the connection. `write` takes
- * `{keepPrevious: true}` to keep the ledger it replaces, which `readPrevious` returns. The backup remotes' settings
- * are stored beside the ledger under their own key.
+ * Open the book store lazily. `onChange` runs when another tab upgrades or closes the connection. `write` takes
+ * `{keepPrevious: true}` to keep the book it replaces, which `readPrevious` returns. The backup remotes' settings
+ * are stored beside the book under their own key.
  * @param {() => void} onChange
  */
 export function createDatabase(onChange) {
@@ -137,7 +145,7 @@ export function createDatabase(onChange) {
     write: async (operation, { keepPrevious = false } = {}) => transact(await open(), operation, keepPrevious),
     readPrevious: async () => readPrevious(await open()),
     readRemotes: async () => readKey(await open(), REMOTES),
-    /** Delete everything stored on this device: the ledger, the one an import replaced and the remotes. */
+    /** Delete everything stored on this device: the book, the one an import replaced and the remotes. */
     erase: async () => {
       const database = await open();
 

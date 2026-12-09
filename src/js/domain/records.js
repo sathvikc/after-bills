@@ -2,7 +2,7 @@ import { ALL_TAGS_CHART, upgradeCharts } from './charts.js';
 import { isDate } from './dates.js';
 import { currencies, isMoney } from './money.js';
 
-/** Offered as tag suggestions before the ledger has tags of its own. */
+/** Offered as tag suggestions before the book has tags of its own. */
 export const starterTags = ['Groceries', 'Dining', 'Shopping', 'Housing', 'Utilities', 'Transport', 'Health', 'EMI', 'Subscriptions', 'Salary', 'Savings', 'Investments'];
 const themes = ['system', 'light', 'dark'];
 const kinds = ['expense', 'income'];
@@ -61,10 +61,10 @@ export function requireValid(condition, message) {
 /** @typedef {EntryDetails & {anchor: string, frequency: string, every?: number, endsOn: string|null, paycheck: boolean, autopay?: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
-/** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Ledger */
+/** @typedef {{revision: number, settings: Settings, entries: Entry[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Book */
 
-/** @returns {Ledger} */
-export function emptyLedger() {
+/** @returns {Book} */
+export function emptyBook() {
   return {
     revision: 0,
     settings: { currency: 'USD', openingBalance: 0, theme: 'system' },
@@ -126,14 +126,14 @@ export function normalizeTags(value = [], { truncate = false, limit = MAX_TAGS }
 }
 
 /**
- * Every tag in use, most used first, spelled as the ledger first spelled it.
- * @param {Ledger} ledger
+ * Every tag in use, most used first, spelled as the book first spelled it.
+ * @param {Book} book
  * @returns {string[]}
  */
-export function ledgerTags(ledger) {
+export function bookTags(book) {
   const counts = new Map();
 
-  for (const record of [...ledger.entries, ...ledger.schedules]) {
+  for (const record of [...book.entries, ...book.schedules]) {
     for (const tag of record.tags ?? []) {
       const known = counts.get(tagKey(tag));
 
@@ -145,7 +145,7 @@ export function ledgerTags(ledger) {
 }
 
 /**
- * Spell each tag the way the ledger already spells it, so a new "CAR" joins the existing "Car".
+ * Spell each tag the way the book already spells it, so a new "CAR" joins the existing "Car".
  * @param {string[]} tags
  * @param {string[]} known Tags already in use.
  * @returns {string[]}
@@ -183,26 +183,26 @@ export function entryDetails(value) {
 }
 
 /**
- * Move every stored category into tags, then spell each tag the way the ledger first spells it, so a
- * former "Groceries" category and an existing "groceries" tag become one. A ledger without categories
+ * Move every stored category into tags, then spell each tag the way the book first spells it, so a
+ * former "Groceries" category and an existing "groceries" tag become one. A book without categories
  * is returned unchanged.
- * @param {Ledger} ledger
- * @returns {Ledger}
+ * @param {Book} book
+ * @returns {Book}
  */
-export function upgradeLedger(stored) {
+export function upgradeBook(stored) {
   const charts = upgradeCharts(stored.charts);
-  const ledger = charts === stored.charts ? stored : { ...stored, charts };
+  const book = charts === stored.charts ? stored : { ...stored, charts };
   const legacy = record => record && Object.hasOwn(record, 'category');
 
-  if (!ledger.entries.some(legacy) && !ledger.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return ledger;
+  if (!book.entries.some(legacy) && !book.schedules.some(schedule => legacy(schedule) || schedule.periods.some(legacy))) return book;
 
   const fold = ({ category, ...record }) => ({ ...record, tags: tagsWithCategory({ category, tags: record.tags }) });
   const folded = {
-    ...ledger,
-    entries: ledger.entries.map(fold),
-    schedules: ledger.schedules.map(schedule => ({ ...fold(schedule), periods: schedule.periods.map(fold) }))
+    ...book,
+    entries: book.entries.map(fold),
+    schedules: book.schedules.map(schedule => ({ ...fold(schedule), periods: schedule.periods.map(fold) }))
   };
-  const known = ledgerTags(folded);
+  const known = bookTags(folded);
   const spell = record => ({ ...record, tags: matchTagSpelling(record.tags, known) });
 
   return {

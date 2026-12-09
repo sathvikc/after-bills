@@ -8,7 +8,7 @@ There's no account, server or tracking. Your data stays on your device. Back it 
 
 | Home | Transactions | Charts |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" alt="Home: available to spend after this month's bills, cash balance and reserved bills, with recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/ledger-light.png" alt="Transactions: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
+| <img src="docs/screenshots/home-light.png" alt="Home: available to spend after this month's bills, cash balance and reserved bills, with recent activity and upcoming bills" width="240"> | <img src="docs/screenshots/transactions-light.png" alt="Transactions: search, filter button and activity by month with tag icons" width="240"> | <img src="docs/screenshots/charts-light.png" alt="Charts: the month's spending by tag as a donut and a list, with period pickers, chart chips and view switches" width="240"> |
 
 | Add an entry | Upcoming (dark theme) | Filters (dark theme) |
 | :---: | :---: | :---: |
@@ -27,9 +27,9 @@ Screenshots use the demo data from `npm run demo`.
 - **Change one date or the rest of the series**: open an unpaid date of a schedule and choose **This date only** or **This and later dates**, like a calendar. The second carries a new amount, description and tags on from that date; earlier dates keep theirs. A new date always moves just that one. Skip a single date from the same sheet.
 - **One-tap Mark paid / Mark received**: tap the round check on a bill on Home or in Upcoming, with Undo and Change amount in the confirmation. Upcoming lists Overdue first, then each month with every date due in it and that month's totals. It shows this month and next until you pick a year or month in Filters.
 - **Tags instead of categories**: up to 10 per entry, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
-- **Suggestions that learn from your ledger**: the description box lists descriptions you've used before as you type, most used first, so a repeat is a tap and spelled the same every time. Tag suggestions start with your most used tags for expenses or income, then move the tags you usually pair with the ones you've picked to the front. Once a description matches one you've used, the tags it carried before are marked with an accent border. Nothing is added until you tap it.
+- **Suggestions that learn from what you record**: the description box lists descriptions you've used before as you type, most used first, so a repeat is a tap and spelled the same every time. Tag suggestions start with your most used tags for expenses or income, then move the tags you usually pair with the ones you've picked to the front. Once a description matches one you've used, the tags it carried before are marked with an accent border. Nothing is added until you tap it.
 - **Transactions** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (an entry shows when it has any of them, Untagged finds entries to tag later, and All tags clears the choice in one tap). Activity groups by month with spent and received totals that follow the filters.
-- **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in the Ledger. Rules and limits: [docs/charts.md](docs/charts.md).
+- **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in Transactions. Rules and limits: [docs/charts.md](docs/charts.md).
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backups and sync**: save a JSON file, or connect a GitHub Gist to back up after every change and keep several devices in step. Home reminds you when you haven't backed up for two weeks.
 - **App lock** with Face ID, Touch ID, Windows Hello, a fingerprint or the device passcode.
@@ -57,7 +57,7 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 
 - Your data lives in the browser's storage (IndexedDB) on each device. The app asks the browser not to clear it; browsers decide, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
-- A backup holds all your data (entries, schedules, charts and settings) and when it was made. Its format is version 8; app versions before 0.35.1 can't read it, and older backups still import, with categories turned into tags.
+- A backup holds all your data (entries, schedules, charts and settings) and when it was made. Its format is version 9; app versions before 0.52.0 can't read it, and older backups still import, with categories turned into tags. Update every device before syncing through a gist: an older version shows an error on a newer backup and leaves both copies alone.
 
 ### Backups
 
@@ -73,7 +73,7 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 
 After that:
 
-- Every change is sent to `after-bills-backup.json` in the gist a couple of seconds later, and anything unsent goes at the next launch. **Back up to gist** sends now; **Restore from gist** replaces this device's ledger with the gist's, with **Undo**.
+- Every change is sent to `after-bills-backup.json` in the gist a couple of seconds later, and anything unsent goes at the next launch. **Back up to gist** sends now; **Restore from gist** replaces this device's data with the gist's, with **Undo**.
 - When the app opens or comes back to the foreground, it takes a newer backup made on another device, as long as this device has nothing unsent. A device with no data takes the gist's backup as soon as you save.
 - If both devices changed, nothing is overwritten: syncing pauses, and Home and Settings ask you to **Restore from gist** or **Back up to gist**. Failed syncs show there too and retry on their own.
 - Every earlier backup stays in the gist's revisions on GitHub (Settings links to them). To go back to one, download it there and use Import JSON.
@@ -101,7 +101,7 @@ npm run screenshots # retake docs/screenshots from the demo data (needs Google C
 ```
 index.html          markup, import map and dialogs
 sw.js               offline cache
-src/js/domain/      money, dates, ledger, schedules, tags, backups
+src/js/domain/      money, dates, the book (all records), schedules, tags, backups
 src/js/state/       stores, IndexedDB, derived screen values, gist sync and app lock
 src/js/ui/          views, controls and sheets
 src/styles/         CSS

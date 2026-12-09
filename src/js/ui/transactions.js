@@ -8,18 +8,18 @@ import { bindView } from './views.js';
 const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
 
 function filterSheet() {
-  const view = segmentedChoice('ledger-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
+  const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'filter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'activityKind' });
   const tags = node('div', { className: 'tag-filter' });
-  const years = node('select', { 'data-bind': 'ledgerYear', 'aria-label': 'Year' });
-  const months = node('select', { 'data-bind': 'ledgerMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
+  const years = node('select', { 'data-bind': 'transactionsYear', 'aria-label': 'Year' });
+  const months = node('select', { 'data-bind': 'transactionsMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
     node('option', { value: '', text: 'All months' }),
     ...monthNames.map((name, index) => node('option', { value: String(index + 1).padStart(2, '0'), text: name })));
 
   return {
     tags,
     years,
-    dialog: node('dialog', { id: 'ledger-filters', className: 'sheet filter-sheet', 'aria-labelledby': 'filter-title' },
+    dialog: node('dialog', { id: 'transactions-filters', className: 'sheet filter-sheet', 'aria-labelledby': 'filter-title' },
       node('div', { className: 'filter-sheet-body' },
         node('div', { className: 'sheet-header' },
           node('h2', { id: 'filter-title', text: 'Filters' }),
@@ -57,13 +57,13 @@ function groupList(editor, notify) {
       const list = node('ul', { className: 'item-list' });
 
       element.heading = node('h2', { className: 'month-heading' }, title, totals);
-      element.className = 'ledger-group';
+      element.className = 'transactions-group';
       element.append(element.heading, list);
       element.parts = { title, spent, received };
       element.rows = createRows(list, rows[group.type]());
     },
     update(group, element) {
-      const { currency } = data.ledger.settings;
+      const { currency } = data.book.settings;
 
       element.heading.hidden = !group.title;
       element.parts.title.textContent = group.title;
@@ -94,14 +94,14 @@ function createRows(list, options) {
 }
 
 /**
- * Ledger: search, a filter sheet for the view (Activity, Upcoming, Recurring), type and tag, and the grouped results.
+ * Transactions: search, a filter sheet for the view (Activity, Upcoming, Recurring), type and tag, and the grouped results.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
  */
-export function createLedgerView(editor, selectFilter, notify) {
+export function createTransactionsView(editor, selectFilter, notify) {
   const group = createCleanupGroup();
-  const results = node('div', { id: 'ledger-results' });
+  const results = node('div', { id: 'transactions-results' });
   const empty = node('div');
   const sheet = filterSheet();
 
@@ -109,7 +109,7 @@ export function createLedgerView(editor, selectFilter, notify) {
     type: 'button', className: 'button filter-toggle', 'aria-haspopup': 'dialog', 'data-aria-label': 'filterLabel', 'data-onclick': 'openFilters'
   }, icon('filter'), node('span', { className: 'filter-count', 'data-bind': 'filterCount', 'data-hidden': 'noFilters', 'aria-hidden': 'true' }));
 
-  const tools = node('div', { className: 'ledger-tools' },
+  const tools = node('div', { className: 'transactions-tools' },
     node('div', { className: 'search-row' },
       node('div', { className: 'search-box' }, icon('search'),
         node('input', { type: 'search', placeholder: 'Search transactions', 'aria-label': 'Search transactions', 'data-bind': 'search' })),
@@ -119,12 +119,12 @@ export function createLedgerView(editor, selectFilter, notify) {
       node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })),
 );
 
-  const listing = node('section', { className: 'panel ledger-panel', 'aria-label': 'Transactions' },
+  const listing = node('section', { className: 'panel transactions-panel', 'aria-label': 'Transactions' },
     tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty,
     node('p', { className: 'muted upcoming-hint', 'data-hidden': 'noUpcomingHint' }, 'Showing this month and next. To see later dates, ',
       node('button', { type: 'button', className: 'button inline-link', 'data-onclick': 'openFilters', text: 'choose a month' }), '.'));
 
-  const layout = node('div', { className: 'ledger-view' }, listing, sheet.dialog);
+  const layout = node('div', { className: 'transactions-view' }, listing, sheet.dialog);
   let focusedResults = false;
 
   Object.assign(ui, {
@@ -134,8 +134,8 @@ export function createLedgerView(editor, selectFilter, notify) {
       ui.filter = 'activity';
       ui.activityKind = 'all';
       ui.tags = [];
-      ui.ledgerYear = '';
-      ui.ledgerMonth = '';
+      ui.transactionsYear = '';
+      ui.transactionsMonth = '';
     }
   });
 
@@ -180,7 +180,7 @@ export function createLedgerView(editor, selectFilter, notify) {
   }));
 
   // Options added after binding can leave the select showing another value; put the chosen year back.
-  group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.ledgerYear; })));
+  group.add(ui.$subscribe('yearOptions', () => queueMicrotask(() => { sheet.years.value = ui.transactionsYear; })));
 
   group.add(repeat(results, ui, 'groups', groupList(editor, notify)));
 
@@ -203,7 +203,7 @@ export function createLedgerView(editor, selectFilter, notify) {
 
   // The view lives in the address, so Back and the Home links land on it.
   group.add(watch(ui, 'filter', filter => selectFilter(filter), { immediate: false }));
-  // The chart filter belongs to one visit; opening Ledger again starts unfiltered.
+  // The chart filter belongs to one visit; opening Transactions again starts unfiltered.
 
   return { layout, dispose: () => group.dispose() };
 }

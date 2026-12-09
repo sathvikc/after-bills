@@ -1,6 +1,6 @@
 import { chartDetails } from './charts.js';
 import { addDays, isDate, laterDate, periodEnd } from './dates.js';
-import { entryDetails, ledgerTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
+import { entryDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findEntry, scheduledEntries } from './recurrence.js';
 import { isMoney } from './money.js';
 
@@ -13,8 +13,8 @@ export function reservationWindow(today) {
   return { through: periodEnd('month', today) };
 }
 
-function calculateBalances(ledger, entries, through) {
-  let cash = BigInt(ledger.settings.openingBalance);
+function calculateBalances(book, entries, through) {
+  let cash = BigInt(book.settings.openingBalance);
   let reserved = 0n;
 
   for (const entry of entries) {
@@ -27,13 +27,13 @@ function calculateBalances(ledger, entries, through) {
 
 /**
  * Balances, the reservation window, unpaid entries in date order and recorded history newest first.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {string} today
  * @returns {{through: string, cash: bigint, reserved: bigint, available: bigint, pending: import('./records.js').Entry[], history: import('./records.js').Entry[]}}
  */
-export function deriveLedger(ledger, today) {
+export function deriveBook(book, today) {
   const window = reservationWindow(today);
-  const entries = scheduledEntries(ledger, laterDate(window.through, addDays(today, 90)), today);
+  const entries = scheduledEntries(book, laterDate(window.through, addDays(today, 90)), today);
 
   const pending = entries.filter(entry => entry.status === 'pending')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -41,13 +41,13 @@ export function deriveLedger(ledger, today) {
   const history = entries.filter(entry => entry.status === 'posted')
     .sort((a, b) => b.settledOn.localeCompare(a.settledOn) || b.version - a.version);
 
-  return { ...window, ...calculateBalances(ledger, entries, window.through), pending, history };
+  return { ...window, ...calculateBalances(book, entries, window.through), pending, history };
 }
 
-function replaceEntry(ledger, entry) {
+function replaceEntry(book, entry) {
   return {
-    ...ledger,
-    entries: [...ledger.entries.filter(item => item.id !== entry.id), { ...entry, version: ledger.revision + 1 }]
+    ...book,
+    entries: [...book.entries.filter(item => item.id !== entry.id), { ...entry, version: book.revision + 1 }]
   };
 }
 
@@ -56,23 +56,23 @@ function checkVersion(entry, expectedVersion) {
 }
 
 /** Manual entries on or before today post immediately. An existing bill stays pending until settled. */
-export function saveEntry(ledger, input, today) {
-  const existing = findEntry(ledger, input.id, today);
+export function saveEntry(book, input, today) {
+  const existing = findEntry(book, input.id, today);
 
   checkVersion(existing, input.expectedVersion);
   requireValid(existing || validId(input.id), 'Invalid entry identifier.');
   requireValid(!existing || existing.status !== 'skipped', 'This occurrence has been skipped.');
   requireValid(isDate(input.date), 'Enter a valid date.');
-  const others = { ...ledger, entries: ledger.entries.filter(entry => entry.id !== input.id) };
+  const others = { ...book, entries: book.entries.filter(entry => entry.id !== input.id) };
   const details = entryDetails(input);
 
-  details.tags = matchTagSpelling(details.tags, ledgerTags(others));
+  details.tags = matchTagSpelling(details.tags, bookTags(others));
 
   requireValid(!existing || existing.kind === details.kind, 'The type of an existing entry cannot change.');
   requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded entry cannot be moved to a future date.');
   const status = existing?.status ?? (input.date > today ? 'pending' : 'posted');
 
-  return replaceEntry(ledger, {
+  return replaceEntry(book, {
     ...details,
     id: input.id,
     date: existing?.status === 'posted' ? existing.date : input.date,
@@ -83,77 +83,77 @@ export function saveEntry(ledger, input, today) {
   });
 }
 
-/** A settlement replaces one pending entry. A committed retry returns the same ledger. */
-export function settleEntry(ledger, { id, expectedVersion, amount, date }, today) {
-  const entry = findEntry(ledger, id, today);
+/** A settlement replaces one pending entry. A committed retry returns the same book. */
+export function settleEntry(book, { id, expectedVersion, amount, date }, today) {
+  const entry = findEntry(book, id, today);
 
-  if (entry?.status === 'posted') return ledger;
+  if (entry?.status === 'posted') return book;
 
   checkVersion(entry, expectedVersion);
   requireValid(entry?.status === 'pending', 'This scheduled entry is no longer available.');
   requireValid(isMoney(amount), 'Enter a valid actual amount.');
   requireValid(isDate(date) && date <= today, 'Enter an actual date on or before today.');
 
-  return replaceEntry(ledger, { ...entry, status: 'posted', amount, settledOn: date });
+  return replaceEntry(book, { ...entry, status: 'posted', amount, settledOn: date });
 }
 
-/** Put back the pending bill a payment replaced. A committed retry returns the same ledger. */
-export function undoSettle(ledger, { id, expectedVersion, previous, stored }) {
-  const entry = ledger.entries.find(item => item.id === id);
+/** Put back the pending bill a payment replaced. A committed retry returns the same book. */
+export function undoSettle(book, { id, expectedVersion, previous, stored }) {
+  const entry = book.entries.find(item => item.id === id);
 
-  if (entry?.status === 'pending' || (!entry && !stored)) return ledger;
+  if (entry?.status === 'pending' || (!entry && !stored)) return book;
 
   checkVersion(entry, expectedVersion);
   requireValid(entry.status === 'posted' && previous?.id === id && previous.status === 'pending', 'This payment can no longer be undone.');
 
-  if (stored) return replaceEntry(ledger, previous);
+  if (stored) return replaceEntry(book, previous);
 
-  return { ...ledger, entries: ledger.entries.filter(item => item.id !== id) };
+  return { ...book, entries: book.entries.filter(item => item.id !== id) };
 }
 
 /**
- * Leave one unpaid recurring occurrence out. A committed retry returns the same ledger.
- * @param {import('./records.js').Ledger} ledger
+ * Leave one unpaid recurring occurrence out. A committed retry returns the same book.
+ * @param {import('./records.js').Book} book
  * @param {{id: string, expectedVersion: number|null}} input
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function skipEntry(ledger, { id, expectedVersion }) {
-  const entry = findEntry(ledger, id);
+export function skipEntry(book, { id, expectedVersion }) {
+  const entry = findEntry(book, id);
 
-  if (entry?.status === 'skipped') return ledger;
+  if (entry?.status === 'skipped') return book;
 
   checkVersion(entry, expectedVersion);
   requireValid(entry?.status === 'pending' && entry.seriesId, 'Only an unpaid or unreceived recurring entry can be skipped.');
 
-  return replaceEntry(ledger, { ...entry, status: 'skipped' });
+  return replaceEntry(book, { ...entry, status: 'skipped' });
 }
 
 /** Remove a one-time entry. Recurring occurrences are skipped or removed with their schedule. */
-export function deleteEntry(ledger, { id, expectedVersion }) {
-  const entry = ledger.entries.find(item => item.id === id);
+export function deleteEntry(book, { id, expectedVersion }) {
+  const entry = book.entries.find(item => item.id === id);
 
-  if (!entry && !findEntry(ledger, id)) return ledger;
+  if (!entry && !findEntry(book, id)) return book;
 
   requireValid(!entry?.seriesId && entry, 'A recurring entry cannot be deleted. Skip it or delete its schedule.');
   checkVersion(entry, expectedVersion);
 
-  return { ...ledger, entries: ledger.entries.filter(item => item.id !== id) };
+  return { ...book, entries: book.entries.filter(item => item.id !== id) };
 }
 
 /**
  * Turn a one-time entry into a repeating schedule in one change: the entry is removed and the schedule
  * starts on the given first date, recording that date as paid when the input asks for it.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {{id: string, expectedVersion: number}} entry
  * @param {any} schedule Input for changeSchedule, with a new ID.
  * @param {string} today
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function repeatEntry(ledger, entry, schedule, today) {
-  requireValid(ledger.entries.some(item => item.id === entry.id), 'This entry was deleted in another tab.');
+export function repeatEntry(book, entry, schedule, today) {
+  requireValid(book.entries.some(item => item.id === entry.id), 'This entry was deleted in another tab.');
   requireValid(schedule.expectedVersion === null, 'Invalid schedule.');
 
-  return changeSchedule(deleteEntry(ledger, entry), schedule, today);
+  return changeSchedule(deleteEntry(book, entry), schedule, today);
 }
 
 /**
@@ -161,20 +161,20 @@ export function repeatEntry(ledger, entry, schedule, today) {
  * calendar. The schedule takes the new amount, description and tags from the occurrence's own date, or from today when
  * that date has passed. The occurrence itself is saved too when the schedule change does not reach it: it is overdue,
  * moved to another date, or was edited on its own before. Dates already edited on their own keep their details.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {{id: string, expectedVersion: number, scheduleVersion: number, currency: string, kind: string, amount: number,
  *   description: string, tags: string[], date: string}} input
  * @param {string} today
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function changeFromOccurrence(ledger, input, today) {
-  const entry = findEntry(ledger, input.id, today);
+export function changeFromOccurrence(book, input, today) {
+  const entry = findEntry(book, input.id, today);
 
   checkVersion(entry, input.expectedVersion);
   requireValid(entry?.status === 'pending' && entry.seriesId, 'This date is no longer unpaid. Reopen it and try again.');
   requireValid(isDate(input.date), 'Enter a valid date.');
 
-  const schedule = ledger.schedules.find(item => item.id === entry.seriesId);
+  const schedule = book.schedules.find(item => item.id === entry.seriesId);
 
   requireValid(schedule && !schedule.paused && !(schedule.endsOn && schedule.endsOn < today), 'Only a running schedule can change from this date on.');
   requireValid(schedule.version === input.scheduleVersion, 'This schedule changed in another tab. Reopen it and try again.');
@@ -183,8 +183,8 @@ export function changeFromOccurrence(ledger, input, today) {
   const { id, paused, periods, version, ...current } = schedule;
   const from = laterDate(today, entry.occurrenceOn);
   const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
-  const changed = changeSchedule(ledger, { ...current, ...details, id, expectedVersion: version, from }, today);
-  const stored = ledger.entries.some(item => item.id === entry.id);
+  const changed = changeSchedule(book, { ...current, ...details, id, expectedVersion: version, from }, today);
+  const stored = book.entries.some(item => item.id === entry.id);
 
   if (!stored && entry.occurrenceOn >= from && input.date === entry.occurrenceOn) return changed;
 
@@ -193,68 +193,68 @@ export function changeFromOccurrence(ledger, input, today) {
 
 /**
  * Apply the settings that differ from what the form started with, refusing changes made in another tab.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {import('./records.js').Settings} input
  * @param {import('./records.js').Settings} expected The settings the form was opened with.
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function changeSettings(ledger, input, expected) {
+export function changeSettings(book, input, expected) {
   const settings = settingsDetails(input);
   const baseline = settingsDetails(expected);
-  const current = settingsDetails(ledger.settings);
+  const current = settingsDetails(book.settings);
   const changed = Object.keys(settings).filter(key => settings[key] !== baseline[key]);
 
-  if (!changed.length) return ledger;
+  if (!changed.length) return book;
 
   requireValid(changed.every(key => current[key] === baseline[key]), 'These settings changed in another tab. Reopen them and try again.');
 
   if (changed.includes('openingBalance')) {
-    requireValid(ledger.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
+    requireValid(book.settings.currency === expected.currency, 'The currency changed in another tab. Reopen settings and try again.');
   }
   if (changed.includes('currency')) {
-    requireValid(ledger.entries.length === 0 && ledger.schedules.length === 0 &&
-      ledger.settings.openingBalance === 0, 'Currency can change only before recording amounts.');
+    requireValid(book.entries.length === 0 && book.schedules.length === 0 &&
+      book.settings.openingBalance === 0, 'Currency can change only before recording amounts.');
   }
 
   const updates = Object.fromEntries(changed.map(key => [key, settings[key]]));
 
-  return { ...ledger, settings: { ...current, ...updates } };
+  return { ...book, settings: { ...current, ...updates } };
 }
 
 /**
  * Rename a tag on every entry, schedule and chart. Renaming onto a tag already in use merges the two under the
  * existing spelling; a change of case alone respells the tag. Changed records get a new version, so a form
  * still open on one of them is refused instead of saving the old name back.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {{from: string, to: string}} input
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function renameTag(ledger, { from, to }) {
+export function renameTag(book, { from, to }) {
   const [name] = normalizeTags([to]);
 
   requireValid(name, 'Enter a new name for the tag.');
 
   const old = tagKey(from);
-  const known = ledgerTags(ledger);
+  const known = bookTags(book);
 
   requireValid(known.some(tag => tagKey(tag) === old), 'This tag is no longer in use. Pick it again.');
 
   const spelled = tagKey(name) === old ? name : known.find(tag => tagKey(tag) === tagKey(name)) ?? name;
-  const version = ledger.revision + 1;
+  const version = book.revision + 1;
   const carries = tags => (tags ?? []).some(tag => tagKey(tag) === old);
   const swap = tags => normalizeTags(tags.map(tag => tagKey(tag) === old ? spelled : tag), { truncate: true, limit: Infinity });
   const record = item => carries(item.tags) ? { ...item, tags: swap(item.tags), version } : item;
 
   return {
-    ...ledger,
-    entries: ledger.entries.map(record),
-    schedules: ledger.schedules.map(schedule => {
+    ...book,
+    entries: book.entries.map(record),
+    schedules: book.schedules.map(schedule => {
       const periods = schedule.periods.map(record);
       const changed = carries(schedule.tags) || periods.some((period, index) => period !== schedule.periods[index]);
 
       return changed ? { ...record(schedule), periods, version } : schedule;
     }),
-    charts: (ledger.charts ?? []).map(chart => carries(chart.tags) || carries(chart.hidden)
+    charts: (book.charts ?? []).map(chart => carries(chart.tags) || carries(chart.hidden)
       ? chartDetails({ ...chart, tags: swap(chart.tags), ...(chart.hidden ? { hidden: swap(chart.hidden) } : {}) })
       : chart)
   };

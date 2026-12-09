@@ -1,5 +1,5 @@
 import { addDays, anchoredMonth, daysBetween, isDate, laterDate, monthsBetween } from './dates.js';
-import { entryDetails, ledgerTags, matchTagSpelling, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
+import { entryDetails, bookTags, matchTagSpelling, occurrenceId, requireValid, scheduleDetails, validId } from './records.js';
 
 const intervals = { weekly: 7, biweekly: 14 };
 
@@ -68,11 +68,11 @@ function occurrence(schedule, period, date, today) {
  * Expand upcoming periods through the horizon and include one occurrence beyond it per active schedule.
  * With `today`, autopay occurrences on or before it read as paid.
  */
-export function scheduledEntries(ledger, through, today = null) {
-  const stored = new Set(ledger.entries.map(entry => entry.id));
+export function scheduledEntries(book, through, today = null) {
+  const stored = new Set(book.entries.map(entry => entry.id));
   const generated = [];
 
-  for (const schedule of ledger.schedules) {
+  for (const schedule of book.schedules) {
     for (const period of schedule.periods) {
       for (const date of occurrenceDates(period, period.until ? through : null)) {
         if (stored.has(occurrenceId(schedule.id, date))) continue;
@@ -84,19 +84,19 @@ export function scheduledEntries(ledger, through, today = null) {
     }
   }
 
-  return [...ledger.entries, ...generated];
+  return [...book.entries, ...generated];
 }
 
 /**
  * A stored entry, or the generated occurrence an `r:` identifier names, or null. With `today`, an autopay
  * occurrence on or before it reads as paid.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {string} id
  * @param {string|null} [today]
  * @returns {import('./records.js').Entry|null}
  */
-export function findEntry(ledger, id, today = null) {
-  const stored = ledger.entries.find(entry => entry.id === id);
+export function findEntry(book, id, today = null) {
+  const stored = book.entries.find(entry => entry.id === id);
 
   if (stored) return stored;
 
@@ -108,7 +108,7 @@ export function findEntry(ledger, id, today = null) {
 
   if (!isDate(date)) return null;
 
-  const schedule = ledger.schedules.find(item => item.id === seriesId);
+  const schedule = book.schedules.find(item => item.id === seriesId);
   const period = schedule?.periods.find(item => item.from <= date && (!item.until || date < item.until));
 
   if (!period) return null;
@@ -144,45 +144,45 @@ function firstOccurrence(schedule, today) {
  * Creating, editing and pausing take effect today, or from a later `from` date when the input names one, so an
  * edit made from one upcoming occurrence leaves the dates before it alone. An active period never rewrites prior dates.
  */
-export function changeSchedule(ledger, input, today) {
+export function changeSchedule(book, input, today) {
   const { id, expectedVersion, paused = false, from = today } = input;
 
   requireValid(validId(id), 'Invalid schedule identifier.');
   requireValid(isDate(from) && from >= today, 'Changes to a schedule can start today at the earliest.');
-  const existing = ledger.schedules.find(item => item.id === id);
+  const existing = book.schedules.find(item => item.id === id);
 
   requireValid((existing?.version ?? null) === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
   requireValid(typeof paused === 'boolean', 'Invalid schedule status.');
-  const version = ledger.revision + 1;
+  const version = book.revision + 1;
   const details = scheduleDetails(input);
-  const others = { ...ledger, schedules: ledger.schedules.filter(item => item.id !== id) };
+  const others = { ...book, schedules: book.schedules.filter(item => item.id !== id) };
 
-  details.tags = matchTagSpelling(details.tags, ledgerTags(others));
+  details.tags = matchTagSpelling(details.tags, bookTags(others));
   const periods = closePeriods(existing?.periods ?? [], from);
 
   if (!paused) periods.push({ ...details, from: laterDate(from, details.anchor), until: null, version });
 
   const schedule = { ...details, id, paused, periods, version };
-  const entries = input.recordFirst && !existing ? [...ledger.entries, firstOccurrence(schedule, today)] : ledger.entries;
+  const entries = input.recordFirst && !existing ? [...book.entries, firstOccurrence(schedule, today)] : book.entries;
 
   return {
-    ...ledger,
+    ...book,
     entries,
-    schedules: [...ledger.schedules.filter(item => item.id !== id), schedule]
+    schedules: [...book.schedules.filter(item => item.id !== id), schedule]
   };
 }
 
-/** Unpaid occurrences go with the schedule. Recorded payments stay in the ledger as one-time entries. */
-export function deleteSchedule(ledger, { id, expectedVersion }) {
-  const schedule = ledger.schedules.find(item => item.id === id);
+/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time entries. */
+export function deleteSchedule(book, { id, expectedVersion }) {
+  const schedule = book.schedules.find(item => item.id === id);
 
-  if (!schedule) return ledger;
+  if (!schedule) return book;
 
   requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
-  const version = ledger.revision + 1;
-  const ids = new Set(ledger.entries.map(entry => entry.id));
+  const version = book.revision + 1;
+  const ids = new Set(book.entries.map(entry => entry.id));
 
-  const entries = ledger.entries.flatMap(entry => {
+  const entries = book.entries.flatMap(entry => {
     if (entry.seriesId !== id) return [entry];
     if (entry.status !== 'posted') return [];
 
@@ -194,5 +194,5 @@ export function deleteSchedule(ledger, { id, expectedVersion }) {
     return [{ ...entry, id: detached, seriesId: null, occurrenceOn: null, version }];
   });
 
-  return { ...ledger, entries, schedules: ledger.schedules.filter(item => item !== schedule) };
+  return { ...book, entries, schedules: book.schedules.filter(item => item !== schedule) };
 }

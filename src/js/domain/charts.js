@@ -1,4 +1,4 @@
-import { ledgerTags, normalizeTags, requireValid, tagKey, validId } from './records.js';
+import { bookTags, normalizeTags, requireValid, tagKey, validId } from './records.js';
 
 export const MAX_CHART_NAME = 40;
 
@@ -9,7 +9,7 @@ export const MAX_CHART_NAME = 40;
  * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide'}} Chart
  */
 
-/** The chart every new ledger starts with. Its fixed ID keeps backups from two devices from doubling it. */
+/** The chart every new book starts with. Its fixed ID keeps backups from two devices from doubling it. */
 export const ALL_TAGS_CHART = Object.freeze({ id: 'all-tags', name: 'All tags', tags: Object.freeze([]), rest: 'tags' });
 
 /**
@@ -35,7 +35,7 @@ export function chartDetails(value) {
 }
 
 /**
- * Charts as stored before 0.36, brought up to date. Ledgers without charts start with All tags; charts saved
+ * Charts as stored before 0.36, brought up to date. Books without charts start with All tags; charts saved
  * without a rest choice sum the rest into Other and get All tags put first once. Current charts are returned as is.
  * @param {Chart[]|undefined} charts
  * @returns {Chart[]}
@@ -52,16 +52,16 @@ export function upgradeCharts(charts) {
 
 /**
  * Add a chart or replace the one with the same ID, keeping its place in the list.
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {any} input
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function saveChart(ledger, input) {
+export function saveChart(book, input) {
   const chart = chartDetails(input);
-  const charts = ledger.charts ?? [];
+  const charts = book.charts ?? [];
 
   return {
-    ...ledger,
+    ...book,
     charts: charts.some(item => item.id === chart.id)
       ? charts.map(item => item.id === chart.id ? chart : item)
       : [...charts, chart]
@@ -69,43 +69,43 @@ export function saveChart(ledger, input) {
 }
 
 /**
- * @param {import('./records.js').Ledger} ledger
+ * @param {import('./records.js').Book} book
  * @param {string} id
- * @returns {import('./records.js').Ledger}
+ * @returns {import('./records.js').Book}
  */
-export function deleteChart(ledger, id) {
-  const charts = ledger.charts ?? [];
+export function deleteChart(book, id) {
+  const charts = book.charts ?? [];
 
   requireValid(charts.some(chart => chart.id === id), 'This chart was already deleted.');
 
-  return { ...ledger, charts: charts.filter(chart => chart.id !== id) };
+  return { ...book, charts: charts.filter(chart => chart.id !== id) };
 }
 
 /**
  * The tags used on expenses, most used first. Charts count only spending, so an income-only tag never gets a row.
- * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} ledger
+ * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
  * @returns {string[]}
  */
-export function spendingTags(ledger) {
+export function spendingTags(book) {
   const spending = records => records.filter(record => record.kind === 'expense');
 
-  return ledgerTags({ entries: spending(ledger.entries), schedules: spending(ledger.schedules) });
+  return bookTags({ entries: spending(book.entries), schedules: spending(book.schedules) });
 }
 
 /**
  * The order tags count in when you have not set one: for each pair of tags, the one you usually type first on
  * entries that carry both goes higher. Entries with only one of the two say nothing about that pair. Pairs that
  * never meet, ties and loops fall back to how many entries use each tag. Only expenses take part.
- * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} ledger
+ * @param {{entries: {kind: string, tags?: string[]}[], schedules: {kind: string, tags?: string[]}[]}} book
  * @returns {string[]}
  */
-export function usualTagOrder(ledger) {
-  const tags = spendingTags(ledger);
+export function usualTagOrder(book) {
+  const tags = spendingTags(book);
   const index = new Map(tags.map((tag, at) => [tagKey(tag), at]));
   // votes[a][b] > 0: a is typed before b more often than after it.
   const votes = tags.map(() => new Int32Array(tags.length));
 
-  for (const record of [...ledger.entries, ...ledger.schedules].filter(item => item.kind === 'expense')) {
+  for (const record of [...book.entries, ...book.schedules].filter(item => item.kind === 'expense')) {
     const order = [...new Set((record.tags ?? []).map(tag => index.get(tagKey(tag))))];
 
     for (let i = 0; i < order.length; i++) {
@@ -134,10 +134,10 @@ export function usualTagOrder(ledger) {
 }
 
 /**
- * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the ledger's tags in
+ * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the book's tags in
  * the order given (usualTagOrder), leaving out hidden tags. The chart editor shows exactly this order.
  * @param {{tags: string[], rest: string, hidden?: string[]}} chart
- * @param {string[]} allTags Every tag in the ledger, in usualTagOrder.
+ * @param {string[]} allTags Every tag in the book, in usualTagOrder.
  * @returns {string[]}
  */
 export function chartOrder({ tags, rest, hidden = [] }, allTags) {
@@ -152,7 +152,7 @@ export function chartOrder({ tags, rest, hidden = [] }, allTags) {
  * A function giving the tag each expense counts toward on a chart: whichever of its tags comes first in the
  * chart's order (chartOrder), never the order the entry was tagged in. Undefined means it falls outside the chart.
  * @param {{tags: string[], rest: string}} chart
- * @param {string[]} [allTags] Every tag in the ledger in usualTagOrder; needed when the chart shows every tag.
+ * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
  * @returns {(entry: {tags?: string[]}) => string|undefined}
  */
 export function chartCounter(chart, allTags = []) {
@@ -173,7 +173,7 @@ export function chartCounter(chart, allTags = []) {
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted entries.
  * @param {{tags: string[], rest: string}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
- * @param {string[]} [allTags] Every tag in the ledger in usualTagOrder; needed when the chart shows every tag.
+ * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
  * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], untagged: number, other: number}}
  */
 export function spendingBreakdown(history, chart, range, allTags = []) {

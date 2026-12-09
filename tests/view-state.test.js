@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { filterSummary, groupByMonth, ledgerListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
+import { filterSummary, groupByMonth, transactionListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
 import { entryName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 import { frequencyLabel } from '../src/js/domain/records.js';
 
@@ -48,20 +48,20 @@ test('the filter summary names a non-default view, a type on Activity only, and 
   assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'December 2026' }), { count: 1, summary: 'December 2026' });
 });
 
-test('every ledger view keeps records with any chosen tag', () => {
+test('every book view keeps records with any chosen tag', () => {
   const fuel = { id: 'fuel', kind: 'expense', amount: 4820, description: 'Fuel', tags: ['Car'], settledOn: '2026-11-21' };
   const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: ['Housing'], settledOn: '2026-12-01' };
   const cash = { id: 'cash', kind: 'expense', amount: 500, description: 'Cash', tags: [], settledOn: '2026-12-02' };
   const emi = { id: 'emi', kind: 'expense', amount: 38900, description: 'Car EMI', tags: ['EMI'], date: '2026-12-10', anchor: '2026-12-10', paused: false };
-  const ledger = { schedules: [emi] };
+  const book = { schedules: [emi] };
   const view = { history: [cash, rent, fuel], pending: [emi] };
   const options = { today: '2026-12-03', search: '', kind: 'all' };
   const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
 
-  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'activity', tags: ['car', '#untagged'] })), ['cash', 'fuel']);
-  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'upcoming', tags: ['emi'] })), ['emi']);
-  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] })), []);
-  assert.equal(ledgerListing(ledger, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or filter.');
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'activity', tags: ['car', '#untagged'] })), ['cash', 'fuel']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'upcoming', tags: ['emi'] })), ['emi']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'recurring', tags: ['car'] })), []);
+  assert.equal(transactionListing(book, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or filter.');
 });
 
 test('a year or month keeps Activity and Upcoming to that period and names it in the summary', () => {
@@ -73,10 +73,10 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
   const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
   const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
 
-  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026-11' })), ['fuel']);
-  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026' })), ['rent', 'fuel']);
-  assert.deepEqual(ids(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming', period: '2027-01' })), ['emi-2']);
-  assert.equal(ledgerListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2025' }).empty.text, 'Try a different search or filter.');
+  assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026-11' })), ['fuel']);
+  assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026' })), ['rent', 'fuel']);
+  assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'upcoming', period: '2027-01' })), ['emi-2']);
+  assert.equal(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2025' }).empty.text, 'Try a different search or filter.');
   assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'November 2026' }), { count: 1, summary: 'November 2026' });
   assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: [], periodLabel: '2026' }), { count: 1, summary: 'Recurring' });
   assert.deepEqual(recordYears([...view.history, ...view.pending], '2026-12-04'), ['2027', '2026']);
@@ -90,15 +90,15 @@ test('Upcoming lists overdue, then each month with every date due in it, and Rec
   const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
   const titles = listing => listing.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => row.record.id)]);
 
-  assert.deepEqual(titles(ledgerListing({ schedules: [] }, view, { ...options, filter: 'upcoming' })), [
+  assert.deepEqual(titles(transactionListing({ schedules: [] }, view, { ...options, filter: 'upcoming' })), [
     ['Overdue', 500n, 0n, ['late']],
     ['December 2026', 38900n, 412500n, ['emi', 'pay']],
     ['January 2027', 38900n, 0n, ['emi-2']]
   ]);
 
   const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
-  const ledger = { schedules: [schedule('s-emi', 'expense', 38900, 'monthly'), schedule('s-gym', 'expense', 1000, 'weekly'), schedule('s-pay', 'income', 412500, 'biweekly'), schedule('s-old', 'expense', 999, 'monthly', { endsOn: '2026-11-01' }), schedule('s-tv', 'expense', 1549, 'monthly', { paused: true })] };
-  const recurring = ledgerListing(ledger, view, { ...options, filter: 'recurring' });
+  const book = { schedules: [schedule('s-emi', 'expense', 38900, 'monthly'), schedule('s-gym', 'expense', 1000, 'weekly'), schedule('s-pay', 'income', 412500, 'biweekly'), schedule('s-old', 'expense', 999, 'monthly', { endsOn: '2026-11-01' }), schedule('s-tv', 'expense', 1549, 'monthly', { paused: true })] };
+  const recurring = transactionListing(book, view, { ...options, filter: 'recurring' });
 
   // Weekly 10.00 is 43.33 a month; every 2 weeks 4,125.00 is 8,937.50.
   assert.deepEqual(recurring.groups.map(group => [group.title, group.spent, group.received, group.rows.map(row => [row.record.id, row.next])]), [
@@ -130,31 +130,31 @@ test('Activity keeps only the chosen type, and each empty result says what to ch
   const pay = { id: 'pay', kind: 'income', amount: 412500, description: 'Pay', tags: [], settledOn: '2026-12-01' };
   const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: [], settledOn: '2026-12-02' };
   const view = { history: [rent, pay], pending: [] };
-  const ledger = { schedules: [] };
+  const book = { schedules: [] };
   const options = { today: '2026-12-04', filter: 'activity', search: '', kind: 'all', tags: [] };
   const ids = listing => listing.groups.flatMap(group => group.rows.map(row => row.record.id));
 
-  assert.deepEqual(ids(ledgerListing(ledger, view, options)), ['rent', 'pay']);
-  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, kind: 'income' })), ['pay']);
-  assert.deepEqual(ids(ledgerListing(ledger, view, { ...options, kind: 'expense' })), ['rent']);
+  assert.deepEqual(ids(transactionListing(book, view, options)), ['rent', 'pay']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, kind: 'income' })), ['pay']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, kind: 'expense' })), ['rent']);
 
   const none = { history: [], pending: [] };
 
-  assert.equal(ledgerListing(ledger, none, options).empty.text, 'Add an expense or income to get started.');
-  assert.equal(ledgerListing(ledger, none, { ...options, kind: 'income' }).empty.text, 'No income has been recorded.');
-  assert.equal(ledgerListing(ledger, none, { ...options, kind: 'expense' }).empty.text, 'No expenses have been recorded.');
-  assert.equal(ledgerListing(ledger, none, { ...options, filter: 'upcoming' }).empty.title, 'Nothing upcoming');
-  assert.equal(ledgerListing(ledger, none, { ...options, filter: 'recurring' }).empty.title, 'No recurring schedules');
-  assert.equal(ledgerListing(ledger, none, options).count, 0);
-  assert.equal(ledgerListing(ledger, none, options).empty.key, 'activity|No activity yet|Add an expense or income to get started.');
+  assert.equal(transactionListing(book, none, options).empty.text, 'Add an expense or income to get started.');
+  assert.equal(transactionListing(book, none, { ...options, kind: 'income' }).empty.text, 'No income has been recorded.');
+  assert.equal(transactionListing(book, none, { ...options, kind: 'expense' }).empty.text, 'No expenses have been recorded.');
+  assert.equal(transactionListing(book, none, { ...options, filter: 'upcoming' }).empty.title, 'Nothing upcoming');
+  assert.equal(transactionListing(book, none, { ...options, filter: 'recurring' }).empty.title, 'No recurring schedules');
+  assert.equal(transactionListing(book, none, options).count, 0);
+  assert.equal(transactionListing(book, none, options).empty.key, 'activity|No activity yet|Add an expense or income to get started.');
 
   // A search with no match asks for a different search; with a type but no search it is still the type's empty state.
-  assert.equal(ledgerListing(ledger, view, { ...options, search: 'zzz' }).empty.text, 'Try a different search.');
-  assert.equal(ledgerListing(ledger, view, { ...options, search: '   ' }).count, 2);
-  assert.equal(ledgerListing(ledger, view, { ...options, kind: 'income', search: 'rent' }).empty.title, 'No matching entries');
-  assert.equal(ledgerListing(ledger, view, { ...options, tags: ['Car'] }).empty.text, 'Try a different search or filter.');
-  assert.equal(ledgerListing(ledger, view, { ...options, period: '2025' }).empty.text, 'Try a different search or filter.');
-  assert.equal(ledgerListing(ledger, view, { ...options, period: '2026-12', kind: 'income' }).count, 1);
+  assert.equal(transactionListing(book, view, { ...options, search: 'zzz' }).empty.text, 'Try a different search.');
+  assert.equal(transactionListing(book, view, { ...options, search: '   ' }).count, 2);
+  assert.equal(transactionListing(book, view, { ...options, kind: 'income', search: 'rent' }).empty.title, 'No matching entries');
+  assert.equal(transactionListing(book, view, { ...options, tags: ['Car'] }).empty.text, 'Try a different search or filter.');
+  assert.equal(transactionListing(book, view, { ...options, period: '2025' }).empty.text, 'Try a different search or filter.');
+  assert.equal(transactionListing(book, view, { ...options, period: '2026-12', kind: 'income' }).count, 1);
 });
 
 test('the filter summary names the type on Activity only', () => {
@@ -191,7 +191,7 @@ test('Upcoming narrowed by a tag, Untagged, a search and a month shows exactly w
   ];
 
   const view = { history: [], pending };
-  const run = changes => listedIds(ledgerListing({ schedules: [] }, view, { ...listOptions, filter: 'upcoming', ...changes }));
+  const run = changes => listedIds(transactionListing({ schedules: [] }, view, { ...listOptions, filter: 'upcoming', ...changes }));
 
   assert.deepEqual(run({ tags: ['car', UNTAGGED] }), ['cash', 'fuel', 'jan']);
   assert.deepEqual(run({ tags: ['car', UNTAGGED], period: '2026-12' }), ['cash', 'fuel']);
@@ -210,7 +210,7 @@ test('Upcoming puts overdue first, then this month and next in date order, with 
     pendingEntry('far', 'expense', 500, '2027-02-01')
   ];
 
-  const groups = ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming' }).groups;
+  const groups = transactionListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming' }).groups;
 
   assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [
     ['u:overdue', ['old']], ['u:2026-12', ['today', 'payday-bill']], ['u:2027-01', ['next']]
@@ -222,7 +222,7 @@ test('Upcoming puts overdue first, then this month and next in date order, with 
 test('Upcoming shows every date of a weekly schedule in the window, and a chosen month reaches past it without overdue dates', () => {
   const week = (id, date) => pendingEntry(id, 'expense', 1000, date, { seriesId: 'gym' });
   const pending = [week('w0', '2026-11-27'), week('w1', '2026-12-04'), week('w2', '2026-12-11'), week('w3', '2027-01-29'), week('w4', '2027-02-05')];
-  const run = changes => listedIds(ledgerListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', ...changes }));
+  const run = changes => listedIds(transactionListing({ schedules: [] }, { history: [], pending }, { ...listOptions, filter: 'upcoming', ...changes }));
 
   assert.deepEqual(run({}), ['w0', 'w1', 'w2', 'w3']);
   assert.deepEqual(run({ period: '2027-02' }), ['w4']);
@@ -231,20 +231,20 @@ test('Upcoming shows every date of a weekly schedule in the window, and a chosen
 
 test('Recurring keeps a schedule running on the day it ends and moves it to Paused, marked ended, the day after', () => {
   const schedule = (id, endsOn) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description: id, tags: [], paused: false, endsOn });
-  const ledger = { schedules: [schedule('ends-today', '2026-12-04'), schedule('ended-yesterday', '2026-12-03'), schedule('open', null)] };
-  const groups = ledgerListing(ledger, { history: [], pending: [] }, { ...listOptions, filter: 'recurring' }).groups;
+  const book = { schedules: [schedule('ends-today', '2026-12-04'), schedule('ended-yesterday', '2026-12-03'), schedule('open', null)] };
+  const groups = transactionListing(book, { history: [], pending: [] }, { ...listOptions, filter: 'recurring' }).groups;
 
   assert.deepEqual(groups.map(group => [group.key, group.rows.map(row => row.record.id)]), [['h:active', ['ends-today', 'open']], ['h:stopped', ['ended-yesterday']]]);
 });
 
 test('Recurring lists running schedules by next date, overdue first and those with none left last, and stopped ones by name', () => {
   const schedule = (id, description, extra = {}) => ({ id, kind: 'expense', amount: 100, frequency: 'monthly', description, tags: [], paused: false, endsOn: null, ...extra });
-  const ledger = { schedules: [schedule('z', 'Water'), schedule('a', 'gym'), schedule('m', 'Electric'), schedule('t', 'TV', { paused: true }), schedule('b', 'Bank', { paused: true })] };
+  const book = { schedules: [schedule('z', 'Water'), schedule('a', 'gym'), schedule('m', 'Electric'), schedule('t', 'TV', { paused: true }), schedule('b', 'Bank', { paused: true })] };
   const pending = [
     pendingEntry('r:z:1', 'expense', 100, '2026-11-01', { seriesId: 'z' }), pendingEntry('r:z:2', 'expense', 100, '2026-12-01', { seriesId: 'z' }),
     pendingEntry('r:m:1', 'expense', 100, '2026-12-20', { seriesId: 'm' })
   ];
-  const groups = ledgerListing(ledger, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
+  const groups = transactionListing(book, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
 
   assert.deepEqual(groups.map(group => group.rows.map(row => [row.record.description, row.next])), [
     [['Water', '2026-11-01'], ['Electric', '2026-12-20'], ['gym', '']],
@@ -297,7 +297,7 @@ test('searching Activity finds a payment by its settlement date, its type word o
     { id: 'b', kind: 'income', amount: 2, description: 'Refund', tags: [], settledOn: '2026-11-03' }
   ];
 
-  const run = search => listedIds(ledgerListing({ schedules: [] }, { history, pending: [] }, { ...listOptions, filter: 'activity', search }));
+  const run = search => listedIds(transactionListing({ schedules: [] }, { history, pending: [] }, { ...listOptions, filter: 'activity', search }));
 
   assert.deepEqual(run('2026-12'), ['a']);
   assert.deepEqual(run('INCOME'), ['b']);
@@ -350,9 +350,9 @@ test('Upcoming says it shows this month and next only with no year or month chos
 
 test('Recurring totals cover active bills and income together, with weekly and every-2-weeks amounts per month, and leave paused ones out', () => {
   const schedule = (id, kind, amount, frequency, extra = {}) => ({ id, kind, amount, frequency, description: id, tags: [], paused: false, endsOn: null, ...extra });
-  const ledger = { schedules: [schedule('gym', 'expense', 1000, 'weekly'), schedule('pay', 'income', 200000, 'biweekly'), schedule('tv', 'expense', 1549, 'monthly', { paused: true })] };
+  const book = { schedules: [schedule('gym', 'expense', 1000, 'weekly'), schedule('pay', 'income', 200000, 'biweekly'), schedule('tv', 'expense', 1549, 'monthly', { paused: true })] };
   const pending = [pendingEntry('p1', 'income', 200000, '2026-12-11', { seriesId: 'pay' }), pendingEntry('g1', 'expense', 1000, '2026-12-09', { seriesId: 'gym' })];
-  const groups = ledgerListing(ledger, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
+  const groups = transactionListing(book, { history: [], pending }, { ...listOptions, filter: 'recurring' }).groups;
 
   assert.deepEqual(groups.map(group => [group.title, group.spent, group.received, group.perMonth, group.rows.map(row => row.record.id)]), [
     ['Active', 4333n, 433333n, true, ['gym', 'pay']],

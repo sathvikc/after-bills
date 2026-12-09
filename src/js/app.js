@@ -4,7 +4,7 @@ import { mountApp } from './ui/app-view.js';
 
 // TEMPORARY launch log, to trace why some iPhone launches stay blank for seconds. Remove this block, the
 // `launches` and `resumes` ui keys in store.js and launchLogFile() in components.js once the cause is found.
-// Each visible launch keeps its navigation timing, when this code started, when the ledger was read and the first
+// Each visible launch keeps its navigation timing, when this code started, when the book was read and the first
 // frame after it; each return from the background keeps how long it was hidden and how long the next frame took.
 // The last few of each stay on this device and leave it only in the file written next to an exported backup.
 const bootAt = performance.now();
@@ -41,9 +41,9 @@ void refresh().then(async () => {
     responseEnd: ms(page.responseEnd),
     domInteractive: ms(page.domInteractive),
     boot: ms(bootAt),
-    ledgerRead: ms(dataAt),
+    bookRead: ms(dataAt),
     firstFrame: ms(performance.now()),
-    entries: data.ledger?.entries.length ?? null,
+    entries: data.book?.entries.length ?? null,
     files
   }].slice(-10);
 });

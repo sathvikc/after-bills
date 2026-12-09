@@ -229,13 +229,13 @@
   pointer-events: none;
 }
 .search-box input { width: 100%; min-width: 0; padding-left: 2rem; background: var(--subtle); }
-.ledger-tools {
+.transactions-tools {
   display: grid;
   gap: .65rem;
   padding: .9rem 1.1rem;
   border-bottom: 1px solid var(--line-soft);
 }
-.ledger-group > h2 {
+.transactions-group > h2 {
   margin: 0;
   letter-spacing: normal;
   line-height: 1.5;
@@ -246,7 +246,7 @@
   font-size: .8rem;
   font-weight: 680;
 }
-.ledger-group + .ledger-group { border-top: 1px solid var(--line-soft); }
+.transactions-group + .transactions-group { border-top: 1px solid var(--line-soft); }
 .month-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .75rem; }
 .month-totals { display: flex; gap: .7rem; margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
 .month-spent { color: var(--ink); }
@@ -350,8 +350,8 @@
   .panel-header h2 { font-size: 1.1rem; }
   .panel-body { padding: .75rem; }
   .setup-step { padding: .75rem; }
-  .ledger-tools { padding: .75rem; }
-  .ledger-group > h2 { padding-inline: .75rem; }
+  .transactions-tools { padding: .75rem; }
+  .transactions-group > h2 { padding-inline: .75rem; }
   .button.entry-control { padding: .61rem .75rem; gap: .45rem .55rem; }
   .button.settle-tile { left: .75rem; width: 2.1rem; height: 2.1rem; }
   .entry-control .tile { width: 2.1rem; height: 2.1rem; }

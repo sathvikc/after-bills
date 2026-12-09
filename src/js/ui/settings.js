@@ -12,7 +12,7 @@ function balanceForm() {
   return node('form', { className: 'panel-body form-stack', 'data-onsubmit': 'saveOpening' },
     node('label', { className: 'field' },
       node('span', { 'data-bind': 'openingLabel' }),
-      bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.ledger.settings.currency, { signed: true }),
+      bankAmount(node('input', { name: 'openingBalance', required: true, maxlength: 24, 'data-bind': 'openingInput' }), () => data.book.settings.currency, { signed: true }),
       node('small', { className: 'muted', text: 'Cash you started with, before the entries you have recorded.' })),
     node('div', { className: 'inline-actions end' }, node('button', { className: 'button primary', type: 'submit', text: 'Save' })));
 }
@@ -50,9 +50,9 @@ function localBackups() {
   return node('div', { className: 'form-stack', 'data-hidden': 'notLocalTab' },
     node('p', { className: 'muted', text: 'Save your data as a JSON file, or import one to replace everything on this device with it.' }),
     node('div', { className: 'backup-actions' },
-      node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportLedger', 'data-disabled': 'backupBusy' }),
+      node('button', { type: 'button', className: 'button secondary', text: 'Export JSON', 'data-onclick': 'exportBook', 'data-disabled': 'backupBusy' }),
       node('button', { type: 'button', className: 'button secondary', text: 'Import JSON', 'data-onclick': 'chooseBackup', 'data-disabled': 'backupBusy' })),
-    node('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true, 'data-onchange': 'importLedger' }));
+    node('input', { type: 'file', accept: '.json,application/json,text/plain', hidden: true, 'data-onchange': 'importBook' }));
 }
 
 function gistBackups() {
@@ -122,7 +122,7 @@ export function settingsView(notify) {
     return 'Restored the previous data. What it replaced is kept, so you can switch back.';
   };
 
-  // An import replaces the whole ledger; its message offers Undo, which puts the replaced ledger back.
+  // An import replaces the whole book; its message offers Undo, which puts the replaced book back.
   const importFrom = load => async () => {
     const result = await load();
 
@@ -169,7 +169,7 @@ export function settingsView(notify) {
         const [to] = normalizeTags([ui.renameTo]);
 
         await actions.renameTag({ from, to: ui.renameTo });
-        // A Ledger filter ticking the old tag follows it to the new name.
+        // A Transactions filter ticking the old tag follows it to the new name.
         ui.tags = [...new Set(ui.tags.map(key => key === tagKey(from) ? tagKey(to) : key))];
         ui.renameFrom = '';
         ui.renameTo = '';
@@ -181,8 +181,8 @@ export function settingsView(notify) {
       }
     },
     chooseBackup: () => layout.querySelector('input[type="file"]').click(),
-    exportLedger: () => backup(exportBackupFile),
-    importLedger(event) {
+    exportBook: () => backup(exportBackupFile),
+    importBook(event) {
       const file = event.target.files[0];
 
       event.target.value = '';
@@ -214,11 +214,11 @@ export function settingsView(notify) {
   void actions.loadRemotes().catch(failure => notify(failure.message, { error: true }));
 
   group.add(effect(() => {
-    const ledger = data.ledger;
+    const book = data.book;
 
-    if (!ledger) return;
+    if (!book) return;
 
-    const settings = settingsDetails(ledger.settings);
+    const settings = settingsDetails(book.settings);
 
     if (baseline?.openingBalance !== settings.openingBalance || baseline?.currency !== settings.currency) {
       ui.openingInput = moneyInput(settings.openingBalance, settings.currency);

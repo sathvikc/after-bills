@@ -1,40 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, parseBackup, replaceLedger } from '../src/js/domain/backup.js';
+import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { saveChart } from '../src/js/domain/charts.js';
 import { periodEnd } from '../src/js/domain/dates.js';
-import { changeSettings, deriveLedger, saveEntry, settleEntry, skipEntry } from '../src/js/domain/ledger.js';
-import { emptyLedger } from '../src/js/domain/records.js';
+import { changeSettings, deriveBook, saveEntry, settleEntry, skipEntry } from '../src/js/domain/book.js';
+import { emptyBook } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findEntry } from '../src/js/domain/recurrence.js';
 
 /** What the store does after each write: one more revision, so record versions keep moving. */
-const commit = (ledger, next) => ({ ...next, revision: ledger.revision + 1 });
+const commit = (book, next) => ({ ...next, revision: book.revision + 1 });
 
-const schedule = (ledger, input, today) => {
-  const expectedVersion = ledger.schedules.find(item => item.id === input.id)?.version ?? null;
+const schedule = (book, input, today) => {
+  const expectedVersion = book.schedules.find(item => item.id === input.id)?.version ?? null;
 
-  return commit(ledger, changeSchedule(ledger, { description: '', tags: [], expectedVersion, ...input }, today));
+  return commit(book, changeSchedule(book, { description: '', tags: [], expectedVersion, ...input }, today));
 };
 
-const settle = (ledger, id, date, amount) => {
-  const entry = findEntry(ledger, id, date);
+const settle = (book, id, date, amount) => {
+  const entry = findEntry(book, id, date);
 
-  return commit(ledger, settleEntry(ledger, { id, expectedVersion: entry.version, amount: amount ?? entry.amount, date }, date));
+  return commit(book, settleEntry(book, { id, expectedVersion: entry.version, amount: amount ?? entry.amount, date }, date));
 };
 
-const addEntry = (ledger, input, today) => commit(ledger, saveEntry(ledger, {
+const addEntry = (book, input, today) => commit(book, saveEntry(book, {
   expectedVersion: null, kind: 'expense', description: '', tags: [], date: today, ...input
 }, today));
 
-const view = (ledger, today) => {
-  const { cash, reserved, available, through, pending } = deriveLedger(ledger, today);
+const view = (book, today) => {
+  const { cash, reserved, available, through, pending } = deriveBook(book, today);
 
   return { cash, reserved, available, through, next: pending[0]?.date };
 };
 
 /** Check the numbers that must hold on every day from the pending list itself, whatever the story says. */
-function assertConsistent(ledger, today) {
-  const state = deriveLedger(ledger, today);
+function assertConsistent(book, today) {
+  const state = deriveBook(book, today);
   const due = state.pending.filter(entry => entry.kind === 'expense' && entry.date <= state.through).reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
 
   assert.equal(state.reserved, due, `reserved on ${today}`);
@@ -44,23 +44,23 @@ function assertConsistent(ledger, today) {
 }
 
 function monthStory() {
-  let ledger = emptyLedger();
+  let book = emptyBook();
   const setup = '2025-12-31';
 
-  ledger = commit(ledger, changeSettings(ledger, { ...ledger.settings, openingBalance: 200_000 }, ledger.settings));
-  ledger = schedule(ledger, { id: 'pay', kind: 'income', amount: 150_000, description: 'Pay', anchor: '2026-01-02', frequency: 'biweekly', paycheck: true }, setup);
-  ledger = schedule(ledger, { id: 'rent', kind: 'expense', amount: 100_000, description: 'Rent', tags: ['Housing'], anchor: '2026-01-01', frequency: 'monthly' }, setup);
-  ledger = schedule(ledger, { id: 'card', kind: 'expense', amount: 30_000, description: 'Card bill', tags: ['Credit'], anchor: '2026-01-31', frequency: 'monthly' }, setup);
+  book = commit(book, changeSettings(book, { ...book.settings, openingBalance: 200_000 }, book.settings));
+  book = schedule(book, { id: 'pay', kind: 'income', amount: 150_000, description: 'Pay', anchor: '2026-01-02', frequency: 'biweekly', paycheck: true }, setup);
+  book = schedule(book, { id: 'rent', kind: 'expense', amount: 100_000, description: 'Rent', tags: ['Housing'], anchor: '2026-01-01', frequency: 'monthly' }, setup);
+  book = schedule(book, { id: 'card', kind: 'expense', amount: 30_000, description: 'Card bill', tags: ['Credit'], anchor: '2026-01-31', frequency: 'monthly' }, setup);
 
-  return ledger;
+  return book;
 }
 
 test('a month lived day by day: pay every two weeks, rent on the 1st and the card on the 31st, through February', () => {
-  let ledger = monthStory();
+  let book = monthStory();
   const check = (today, expected) => {
-    const actual = view(ledger, today);
+    const actual = view(book, today);
 
-    assertConsistent(ledger, today);
+    assertConsistent(book, today);
     assert.deepEqual(
       { cash: actual.cash, reserved: actual.reserved, available: actual.available, through: actual.through },
       expected, today
@@ -72,100 +72,100 @@ test('a month lived day by day: pay every two weeks, rent on the 1st and the car
 
   // January: every unpaid bill through the 31st is held back, the rent and the card. Paying rent moves it to "spent".
   check('2026-01-01', { cash: 200_000n, reserved: 130_000n, available: 70_000n, through: '2026-01-31' });
-  ledger = settle(ledger, 'r:rent:2026-01-01', '2026-01-01');
+  book = settle(book, 'r:rent:2026-01-01', '2026-01-01');
   check('2026-01-01', { cash: 100_000n, reserved: 30_000n, available: 70_000n, through: '2026-01-31' });
 
   // Payday today but not yet received: pay is not counted as cash until it is marked received.
   check('2026-01-02', { cash: 100_000n, reserved: 30_000n, available: 70_000n, through: '2026-01-31' });
-  ledger = settle(ledger, 'r:pay:2026-01-02', '2026-01-02');
+  book = settle(book, 'r:pay:2026-01-02', '2026-01-02');
   check('2026-01-02', { cash: 250_000n, reserved: 30_000n, available: 220_000n, through: '2026-01-31' });
 
   check('2026-01-15', { cash: 250_000n, reserved: 30_000n, available: 220_000n, through: '2026-01-31' });
-  ledger = settle(ledger, 'r:pay:2026-01-16', '2026-01-16');
+  book = settle(book, 'r:pay:2026-01-16', '2026-01-16');
   check('2026-01-16', { cash: 400_000n, reserved: 30_000n, available: 370_000n, through: '2026-01-31' });
 
   // The last days of January hold only the card bill on the 31st; February rent waits for February.
   check('2026-01-30', { cash: 400_000n, reserved: 30_000n, available: 370_000n, through: '2026-01-31' });
-  ledger = settle(ledger, 'r:pay:2026-01-30', '2026-01-30');
+  book = settle(book, 'r:pay:2026-01-30', '2026-01-30');
   check('2026-01-30', { cash: 550_000n, reserved: 30_000n, available: 520_000n, through: '2026-01-31' });
 
   check('2026-01-31', { cash: 550_000n, reserved: 30_000n, available: 520_000n, through: '2026-01-31' });
-  ledger = settle(ledger, 'r:card:2026-01-31', '2026-01-31');
+  book = settle(book, 'r:card:2026-01-31', '2026-01-31');
   check('2026-01-31', { cash: 520_000n, reserved: 0n, available: 520_000n, through: '2026-01-31' });
 
-  assert.equal(view(ledger, '2026-01-31').next, '2026-02-01');
+  assert.equal(view(book, '2026-01-31').next, '2026-02-01');
   // February: the hold runs to the 28th, where the card bill lands because February has no 31st.
-  ledger = settle(ledger, 'r:rent:2026-02-01', '2026-02-01');
+  book = settle(book, 'r:rent:2026-02-01', '2026-02-01');
   check('2026-02-01', { cash: 420_000n, reserved: 30_000n, available: 390_000n, through: '2026-02-28' });
 
-  assert.equal(findEntry(ledger, 'r:card:2026-02-31'), null);
-  assert.equal(findEntry(ledger, 'r:card:2026-02-28').amount, 30_000);
+  assert.equal(findEntry(book, 'r:card:2026-02-31'), null);
+  assert.equal(findEntry(book, 'r:card:2026-02-28').amount, 30_000);
   check('2026-02-12', { cash: 420_000n, reserved: 30_000n, available: 390_000n, through: '2026-02-28' });
-  ledger = settle(ledger, 'r:pay:2026-02-13', '2026-02-13');
+  book = settle(book, 'r:pay:2026-02-13', '2026-02-13');
   check('2026-02-13', { cash: 570_000n, reserved: 30_000n, available: 540_000n, through: '2026-02-28' });
 
   check('2026-02-27', { cash: 570_000n, reserved: 30_000n, available: 540_000n, through: '2026-02-28' });
-  ledger = settle(ledger, 'r:pay:2026-02-27', '2026-02-27');
+  book = settle(book, 'r:pay:2026-02-27', '2026-02-27');
   check('2026-02-27', { cash: 720_000n, reserved: 30_000n, available: 690_000n, through: '2026-02-28' });
 
   check('2026-02-28', { cash: 720_000n, reserved: 30_000n, available: 690_000n, through: '2026-02-28' });
-  ledger = settle(ledger, 'r:card:2026-02-28', '2026-02-28');
+  book = settle(book, 'r:card:2026-02-28', '2026-02-28');
   check('2026-02-28', { cash: 690_000n, reserved: 0n, available: 690_000n, through: '2026-02-28' });
 
   // March: the card bill on the 31st is back in the hold.
-  ledger = settle(ledger, 'r:rent:2026-03-01', '2026-03-01');
+  book = settle(book, 'r:rent:2026-03-01', '2026-03-01');
   check('2026-03-01', { cash: 590_000n, reserved: 30_000n, available: 560_000n, through: '2026-03-31' });
 
   // The 31st is back in March, with no drift from February.
-  assert.equal(view(ledger, '2026-03-01').next, '2026-03-13');
-  assert.equal(findEntry(ledger, 'r:card:2026-03-31').status, 'pending');
-  assert.equal(deriveLedger(ledger, '2026-03-01').history.length, 10);
+  assert.equal(view(book, '2026-03-01').next, '2026-03-13');
+  assert.equal(findEntry(book, 'r:card:2026-03-31').status, 'pending');
+  assert.equal(deriveBook(book, '2026-03-01').history.length, 10);
 });
 
 test('a bill nobody paid on its day keeps cutting what is available until it is paid late', () => {
-  let ledger = monthStory();
+  let book = monthStory();
 
-  ledger = settle(ledger, 'r:rent:2026-01-01', '2026-01-01');
-  ledger = settle(ledger, 'r:pay:2026-01-02', '2026-01-02');
-  ledger = settle(ledger, 'r:pay:2026-01-16', '2026-01-16');
-  ledger = settle(ledger, 'r:pay:2026-01-30', '2026-01-30');
+  book = settle(book, 'r:rent:2026-01-01', '2026-01-01');
+  book = settle(book, 'r:pay:2026-01-02', '2026-01-02');
+  book = settle(book, 'r:pay:2026-01-16', '2026-01-16');
+  book = settle(book, 'r:pay:2026-01-30', '2026-01-30');
 
   // The card bill on the 31st is forgotten. By Feb 2 it is overdue, still held back, with February's rent and card.
-  assert.deepEqual(view(ledger, '2026-02-02'), {
+  assert.deepEqual(view(book, '2026-02-02'), {
     cash: 550_000n, reserved: 160_000n, available: 390_000n, through: '2026-02-28', next: '2026-01-31'
   });
 
-  ledger = settle(ledger, 'r:rent:2026-02-01', '2026-02-02');
-  assertConsistent(ledger, '2026-02-02');
-  assert.deepEqual(view(ledger, '2026-02-02').reserved, 60_000n);
+  book = settle(book, 'r:rent:2026-02-01', '2026-02-02');
+  assertConsistent(book, '2026-02-02');
+  assert.deepEqual(view(book, '2026-02-02').reserved, 60_000n);
 
-  ledger = settle(ledger, 'r:card:2026-01-31', '2026-02-03', 31_250);
-  assertConsistent(ledger, '2026-02-03');
-  assert.deepEqual(view(ledger, '2026-02-03'), {
+  book = settle(book, 'r:card:2026-01-31', '2026-02-03', 31_250);
+  assertConsistent(book, '2026-02-03');
+  assert.deepEqual(view(book, '2026-02-03'), {
     cash: 550_000n - 100_000n - 31_250n, reserved: 30_000n, available: 388_750n, through: '2026-02-28', next: '2026-02-13'
   });
 
   // The paid card bill keeps the day it was due and the day it was paid.
-  const card = findEntry(ledger, 'r:card:2026-01-31');
+  const card = findEntry(book, 'r:card:2026-01-31');
 
   assert.deepEqual([card.date, card.settledOn, card.amount], ['2026-01-31', '2026-02-03', 31_250]);
 });
 
 test('a skipped card bill is not reserved and the month after it is unaffected', () => {
-  let ledger = monthStory();
-  const card = findEntry(ledger, 'r:card:2026-01-31');
+  let book = monthStory();
+  const card = findEntry(book, 'r:card:2026-01-31');
 
-  ledger = commit(ledger, skipEntry(ledger, { id: card.id, expectedVersion: card.version }));
-  ledger = settle(ledger, 'r:rent:2026-01-01', '2026-01-01');
+  book = commit(book, skipEntry(book, { id: card.id, expectedVersion: card.version }));
+  book = settle(book, 'r:rent:2026-01-01', '2026-01-01');
 
   // With the card skipped and rent paid, nothing is left to hold in January.
-  assert.equal(view(ledger, '2026-01-30').reserved, 0n);
-  assert.equal(findEntry(ledger, 'r:card:2026-02-28').status, 'pending');
+  assert.equal(view(book, '2026-01-30').reserved, 0n);
+  assert.equal(findEntry(book, 'r:card:2026-02-28').status, 'pending');
 });
 
 function twoDevices() {
   const setup = '2026-01-01';
-  let a = emptyLedger();
+  let a = emptyBook();
 
   a = commit(a, changeSettings(a, { ...a.settings, openingBalance: 100_000, theme: 'dark' }, a.settings));
   a = schedule(a, { id: 'rent', kind: 'expense', amount: 80_000, description: 'Rent', tags: ['Housing'], anchor: '2026-01-01', frequency: 'monthly' }, setup);
@@ -173,13 +173,13 @@ function twoDevices() {
   a = commit(a, saveChart(a, { id: 'food', name: 'Food', tags: ['Food'] }));
 
   // B starts empty and takes A's first backup, as on a new phone.
-  const b = commit(emptyLedger(), replaceLedger(emptyLedger(), parseBackup(exportBackup(a))));
+  const b = commit(emptyBook(), replaceBook(emptyBook(), parseBackup(exportBackup(a))));
 
   return { a, b };
 }
 
 const ids = records => records.map(record => record.id).sort();
-const importInto = (ledger, from) => commit(ledger, replaceLedger(ledger, parseBackup(exportBackup(from))));
+const importInto = (book, from) => commit(book, replaceBook(book, parseBackup(exportBackup(from))));
 
 test('a second device starts as a copy of the first from its backup', () => {
   const { a, b } = twoDevices();
@@ -209,7 +209,7 @@ test('after each import the receiving device equals the sender, and what only it
 
   const today = '2026-01-07';
 
-  assert.equal(deriveLedger(b, today).cash, 100_000n - 450n - 1200n - 80_000n);
+  assert.equal(deriveBook(b, today).cash, 100_000n - 450n - 1200n - 80_000n);
   assert.deepEqual(view(b, today), view(a, today));
 
   // Going the other way, A takes B's state and loses its own records the same way.
@@ -225,10 +225,10 @@ test('importing the same backup again, on either device, changes nothing', () =>
   b = addEntry(b, { id: 'lunch-b', amount: 900, description: 'Lunch', tags: ['Food'] }, '2026-01-06');
   const fromB = parseBackup(exportBackup(b));
 
-  a = commit(a, replaceLedger(a, fromB));
+  a = commit(a, replaceBook(a, fromB));
 
-  assert.equal(replaceLedger(a, fromB), a);
-  assert.equal(replaceLedger(b, parseBackup(exportBackup(a))), b);
+  assert.equal(replaceBook(a, fromB), a);
+  assert.equal(replaceBook(b, parseBackup(exportBackup(a))), b);
 });
 
 test('when both devices edited the coffee, the importing device takes the sender amount and keeps one coffee', () => {
@@ -239,11 +239,11 @@ test('when both devices edited the coffee, the importing device takes the sender
   a = commit(a, saveEntry(a, { ...onA, expectedVersion: onA.version, amount: 500 }, '2026-01-03'));
   b = commit(b, saveEntry(b, { ...onB, expectedVersion: onB.version, amount: 475 }, '2026-01-03'));
 
-  const imported = replaceLedger(b, parseBackup(exportBackup(a)));
+  const imported = replaceBook(b, parseBackup(exportBackup(a)));
 
   assert.equal(imported.entries.filter(entry => entry.id === 'coffee').length, 1);
   assert.equal(findEntry(imported, 'coffee').amount, 500);
-  assert.equal(findEntry(replaceLedger(a, parseBackup(exportBackup(b))), 'coffee').amount, 475);
+  assert.equal(findEntry(replaceBook(a, parseBackup(exportBackup(b))), 'coffee').amount, 475);
 });
 
 test('both devices paying the same rent day end up with the sender payment only, so cash matches', () => {
@@ -252,11 +252,11 @@ test('both devices paying the same rent day end up with the sender payment only,
   a = settle(a, 'r:rent:2026-01-01', '2026-01-03', 80_000);
   b = settle(b, 'r:rent:2026-01-01', '2026-01-04', 79_000);
 
-  const imported = replaceLedger(b, parseBackup(exportBackup(a)));
+  const imported = replaceBook(b, parseBackup(exportBackup(a)));
 
   assert.equal(imported.entries.filter(entry => entry.id === 'r:rent:2026-01-01').length, 1);
   assert.equal(findEntry(imported, 'r:rent:2026-01-01').amount, 80_000);
-  assert.equal(deriveLedger(imported, '2026-01-10').cash, deriveLedger(a, '2026-01-10').cash);
+  assert.equal(deriveBook(imported, '2026-01-10').cash, deriveBook(a, '2026-01-10').cash);
 });
 
 test('a skip made on one device replaces a payment made on the other, and the sender state wins whole', () => {
@@ -269,12 +269,12 @@ test('a skip made on one device replaces a payment made on the other, and the se
 
   assert.equal(findEntry(b, 'r:rent:2026-02-01').status, 'skipped');
   assert.equal(findEntry(b, 'r:rent:2026-01-01').status, 'pending');
-  assert.equal(deriveLedger(b, '2026-01-10').cash, deriveLedger(a, '2026-01-10').cash);
+  assert.equal(deriveBook(b, '2026-01-10').cash, deriveBook(a, '2026-01-10').cash);
 });
 
-test('a ledger with another currency and its own records becomes the sender ledger, currency included', () => {
+test('a book with another currency and its own records becomes the sender book, currency included', () => {
   const { a } = twoDevices();
-  let other = emptyLedger();
+  let other = emptyBook();
 
   other = commit(other, changeSettings(other, { ...other.settings, currency: 'EUR' }, other.settings));
   other = addEntry(other, { id: 'tea', amount: 300 }, '2026-01-02');

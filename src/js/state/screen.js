@@ -2,26 +2,26 @@ import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
 import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
 import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
-import { deriveLedger } from '../domain/ledger.js';
+import { deriveBook } from '../domain/book.js';
 import { formatMoney } from '../domain/money.js';
-import { ledgerTags, tagKey } from '../domain/records.js';
+import { bookTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel, momentLabel, ledgerListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, tagFilterOptions, upcomingHint, fullDateLabel, momentLabel, transactionListing, nextPerSchedule, recordYears, tagsLabel, UNTAGGED } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
-const titles = { home: 'Home', ledger: 'Transactions', charts: 'Charts', settings: 'Settings' };
+const titles = { home: 'Home', transactions: 'Transactions', charts: 'Charts', settings: 'Settings' };
 
 function shell() {
   const page = ui.page;
-  const loading = !data.ledger;
+  const loading = !data.book;
 
   batch(() => {
     ui.pageTitle = titles[page];
     ui.navHome = page === 'home' ? 'page' : null;
-    ui.navLedger = page === 'ledger' ? 'page' : null;
+    ui.navTransactions = page === 'transactions' ? 'page' : null;
     ui.navCharts = page === 'charts' ? 'page' : null;
     ui.navSettings = page === 'settings' ? 'page' : null;
     ui.loading = loading;
@@ -31,26 +31,26 @@ function shell() {
 }
 
 function dashboard() {
-  const ledger = data.ledger;
+  const book = data.book;
   const today = ui.today;
 
-  ui.dashboard = ledger ? deriveLedger(ledger, today) : null;
+  ui.dashboard = book ? deriveBook(book, today) : null;
 }
 
 /** The balance card, the two previews and the setup steps. */
 function home() {
-  const ledger = data.ledger;
+  const book = data.book;
   const view = ui.dashboard;
   const today = ui.today;
   const setupHidden = ui.setupHidden;
 
-  if (!ledger || !view) return;
+  if (!book || !view) return;
 
-  const { currency } = ledger.settings;
+  const { currency } = book.settings;
   const short = view.available < 0n;
-  const cashDone = ledger.settings.openingBalance !== 0;
-  const billsDone = ledger.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
-  const incomeDone = ledger.schedules.some(item => item.kind === 'income') || ledger.entries.some(entry => entry.kind === 'income');
+  const cashDone = book.settings.openingBalance !== 0;
+  const billsDone = book.schedules.some(item => item.kind === 'expense') || view.pending.some(entry => entry.kind === 'expense');
+  const incomeDone = book.schedules.some(item => item.kind === 'income') || book.entries.some(entry => entry.kind === 'income');
   const recent = view.history.slice(0, 3).map(record => ({ key: record.id, record }));
   const upcoming = nextPerSchedule(view.pending, today).filter(entry => entry.kind === 'expense').slice(0, 3).map(record => ({ key: record.id, record }));
 
@@ -75,24 +75,24 @@ function home() {
   });
 }
 
-/** The ledger list, its result count and the filter button state. Runs only while Ledger is open. */
-function ledgerScreen() {
-  if (ui.page !== 'ledger') return;
+/** The Transactions list, its result count and the filter button state. Runs only while Transactions is open. */
+function transactionsScreen() {
+  if (ui.page !== 'transactions') return;
 
-  const ledger = data.ledger;
+  const book = data.book;
   const view = ui.dashboard;
-  const { today, filter, search, activityKind: kind, tags: chosen, ledgerYear: year } = ui;
-  const month = year ? ui.ledgerMonth : '';
+  const { today, filter, search, activityKind: kind, tags: chosen, transactionsYear: year } = ui;
+  const month = year ? ui.transactionsMonth : '';
 
-  if (!ledger || !view) return;
+  if (!book || !view) return;
 
-  const tags = ledgerTags(ledger);
+  const tags = bookTags(book);
   const { options, active } = tagFilterOptions(tags, chosen);
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
-  const listing = ledgerListing(ledger, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  const listing = transactionListing(book, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
@@ -158,25 +158,25 @@ function periodLabel(unit, start) {
 function chartsScreen() {
   if (ui.page !== 'charts') return;
 
-  const ledger = data.ledger;
+  const book = data.book;
   const view = ui.dashboard;
 
-  if (!ledger || !view) return;
+  if (!book || !view) return;
 
-  const charts = ledger.charts;
+  const charts = book.charts;
   const { chartUnit: unit, chartStart: start, today } = ui;
   const latest = periodStart(unit, today);
   // The jump list runs from now back to the first posted entry, and always holds the period on screen.
   const first = view.history.reduce((date, entry) => entry.settledOn && entry.settledOn < date ? entry.settledOn : date, start < today ? start : today);
   const earliest = periodStart(unit, first);
   const chart = charts.find(item => item.id === ui.chartId) ?? charts[0];
-  const { currency } = ledger.settings;
-  const allTags = usualTagOrder(ledger);
+  const { currency } = book.settings;
+  const allTags = usualTagOrder(book);
   const breakdown = spendingBreakdown(view.history, chart ?? { tags: [], rest: 'other' }, { from: start, to: periodEnd(unit, start) }, allTags);
   const everyTag = chart?.rest === 'tags';
   const hidden = chart?.rest === 'hide';
   const net = breakdown.received - breakdown.spent;
-  // A tag keeps its color whatever the period: its place in the chart, then its place in the ledger's tag list.
+  // A tag keeps its color whatever the period: its place in the chart, then its place in the book's tag list.
   const slots = new Map(chartOrder(chart ?? { tags: [], rest: 'other' }, allTags).map((tag, index) => [tagKey(tag), index]));
   const periods = [];
 
@@ -186,12 +186,12 @@ function chartsScreen() {
   const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
   const viewName = ui.chartView;
 
-  // Other opens the Ledger on the tags it covers: the hidden ones, or every spending tag the chart did not pick plus Untagged.
+  // Other opens Transactions on the tags it covers: the hidden ones, or every spending tag the chart did not pick plus Untagged.
   // Like any tag row, the list also holds expenses that count elsewhere because they carry a higher tag too.
   const picked = new Set((chart?.tags ?? []).map(tagKey));
   const otherTags = everyTag
     ? (chart.hidden ?? []).map(tagKey)
-    : [...spendingTags(ledger).map(tagKey).filter(key => !picked.has(key)), UNTAGGED];
+    : [...spendingTags(book).map(tagKey).filter(key => !picked.has(key)), UNTAGGED];
 
   // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
   const rowsOf = part => [
@@ -342,10 +342,10 @@ function bars(unit, start, today, breakdownOf, totalOf, rowsOf, currency) {
 
 /** The Home reminder after two weeks without an export, and the last export line in Settings. */
 function backupReminder() {
-  const ledger = data.ledger;
+  const book = data.book;
   const { today, lastExportOn } = ui;
 
-  if (!ledger) return;
+  if (!book) return;
 
   const days = lastExportOn ? daysBetween(lastExportOn, today) : 0;
   const remote = remotes[ui.connectedRemote];
@@ -354,7 +354,7 @@ function backupReminder() {
     // A paused or failed sync shows on Home at once, not after the two-week reminder.
     ui.noBackupAttention = !remote || !ui.remoteError;
     ui.backupAttention = !ui.noBackupAttention;
-    ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, ledger.entries.length > 0 || ledger.schedules.length > 0);
+    ui.noBackupDue = ui.noBackupAttention && !backupDue(lastExportOn, today, book.entries.length > 0 || book.schedules.length > 0);
     ui.backupTitle = !ui.noBackupAttention ? `Your ${remote.label} backup needs attention` : !lastExportOn ? 'No backup yet' : days === 1 ? 'Last backup 1 day ago' : `Last backup ${days} days ago`;
     ui.backupInfo = ui.lastBackupAt ? `Last backup ${momentLabel(ui.lastBackupAt)}.` : lastExportOn ? `Last backup ${fullDateLabel(lastExportOn)}.` : 'Not backed up yet on this device.';
     ui.notLocalTab = ui.backupTab !== 'local';
@@ -385,11 +385,11 @@ function lockScreen() {
 
 /** The tags Settings can rename, A to Z, after a prompt to pick one. */
 function tagRename() {
-  const ledger = data.ledger;
+  const book = data.book;
 
-  if (!ledger) return;
+  if (!book) return;
 
-  const tags = ledgerTags(ledger).sort((a, b) => a.localeCompare(b));
+  const tags = bookTags(book).sort((a, b) => a.localeCompare(b));
 
   batch(() => {
     ui.renameOptions = [{ value: '', label: 'Choose a tag' }, ...tags.map(tag => ({ value: tag, label: `#${tag}` }))];
@@ -402,7 +402,7 @@ function tagRename() {
  * @returns {() => void} Stops the derivations.
  */
 export function deriveScreen() {
-  const stops = [effect(shell), effect(dashboard), effect(home), effect(ledgerScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename), effect(lockScreen)];
+  const stops = [effect(shell), effect(dashboard), effect(home), effect(transactionsScreen), effect(chartsScreen), effect(backupReminder), effect(tagRename), effect(lockScreen)];
 
   return () => stops.forEach(stop => stop());
 }

@@ -1,4 +1,4 @@
-// Retakes docs/screenshots/*.png from the `npm run demo` ledger in headless Chrome at 390 x 844, 2x.
+// Retakes docs/screenshots/*.png from the `npm run demo` book in headless Chrome at 390 x 844, 2x.
 // Talks to Chrome over the DevTools protocol with Node's own WebSocket, so it needs no packages.
 // Usage: npm run screenshots   (CHROME=/path/to/chrome to use another browser)
 import { spawn } from 'node:child_process';
@@ -17,14 +17,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const STORE = `await import('/after-bills/src/js/state/store.js')`;
 const shots = [
   { name: 'home-light', scheme: 'light', setup: `location.hash = '#home'` },
-  { name: 'ledger-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', ledgerYear: '', ledgerMonth: '' }); location.hash = '#transactions'` },
+  { name: 'transactions-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', transactionsYear: '', transactionsMonth: '' }); location.hash = '#transactions'` },
   { name: 'charts-light', scheme: 'light', setup: `Object.assign(ui, { chartId: 'all-tags', chartView: 'share', chartUnit: 'month', chartStart: ui.today.slice(0, 8) + '01' }); location.hash = '#charts'` },
   { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-entry').click()`, type: '4820' },
   { name: 'upcoming-dark', scheme: 'dark', setup: `Object.assign(ui, { tags: [], search: '' }); location.hash = '#upcoming'` },
   {
     name: 'filters-dark',
     scheme: 'dark',
-    setup: `Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags: ['car', 'emi'], search: '', ledgerYear: ui.today.slice(0, 4), ledgerMonth: '' }); location.hash = '#transactions';
+    setup: `Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags: ['car', 'emi'], search: '', transactionsYear: ui.today.slice(0, 4), transactionsMonth: '' }); location.hash = '#transactions';
       await new Promise(r => setTimeout(r, 400)); document.querySelector('.filter-toggle').click(); document.querySelector('dialog[open] details.tag-dropdown').open = true`
   },
   // Settings reads its backup settings from storage when it opens, so these shots set the fields after that.
@@ -62,7 +62,7 @@ try {
   await page.send('Network.setBypassServiceWorker', { bypass: true });
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await page.send('Page.navigate', { url: `${APP}#home` });
-  await page.evaluate(`(async () => { const { data } = ${STORE}; while (!data.ledger) await new Promise(r => setTimeout(r, 50)); })()`);
+  await page.evaluate(`(async () => { const { data } = ${STORE}; while (!data.book) await new Promise(r => setTimeout(r, 50)); })()`);
   console.log(await page.evaluate(`(async () => {
     const { actions, ui } = ${STORE};
     const counts = await actions.importBackup(${JSON.stringify(demo)});
@@ -75,7 +75,7 @@ try {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: shot.scheme }] });
     // A new address per shot forces a full load, so no sheet or scroll position carries over.
     await page.send('Page.navigate', { url: `${APP}?${shot.name}#home` });
-    await page.evaluate(`(async () => { const { data, ui } = ${STORE}; while (!data.ledger) await new Promise(r => setTimeout(r, 50)); ${shot.setup}; })()`);
+    await page.evaluate(`(async () => { const { data, ui } = ${STORE}; while (!data.book) await new Promise(r => setTimeout(r, 50)); ${shot.setup}; })()`);
 
     if (shot.type) await page.send('Input.insertText', { text: shot.type });
 
@@ -94,7 +94,7 @@ try {
   await rm(profile, { recursive: true, force: true });
 }
 
-/** The demo ledger as backup text, made by scripts/demo.js for today. */
+/** The demo book as backup text, made by scripts/demo.js for today. */
 function demoBackup() {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [new URL('demo.js', import.meta.url).pathname], { stdio: ['ignore', 'pipe', 'inherit'] });
