@@ -42,10 +42,10 @@ export const APP_SHELL = [
   './src/styles/forms.css',
   './src/styles/layout.css',
   './src/styles/tokens.css',
-  './vendor/lume-js/2.4.0/addons.mjs',
-  './vendor/lume-js/2.4.0/handlers.mjs',
-  './vendor/lume-js/2.4.0/index.mjs',
-  './vendor/lume-js/2.4.0/shared-B6kzJYNx.mjs',
-  './vendor/lume-js/2.4.0/shared-D6eU3LnD.mjs',
-  './vendor/lume-js/2.4.0/shared-DmpHYKx7.mjs'
+  './vendor/lume-js/2.6.0/addons.mjs',
+  './vendor/lume-js/2.6.0/handlers.mjs',
+  './vendor/lume-js/2.6.0/index.mjs',
+  './vendor/lume-js/2.6.0/shared-Bnfa359X.mjs',
+  './vendor/lume-js/2.6.0/shared-CSogao2W.mjs',
+  './vendor/lume-js/2.6.0/shared-Cp9UQNUO.mjs'
 ];

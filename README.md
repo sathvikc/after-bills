@@ -117,4 +117,4 @@ State management uses [Lume.js](https://github.com/sathvikc/lume-js). See [AGENT
 
 ## License
 
-[MIT](LICENSE). Lume.js is MIT too. Its license is in `vendor/lume-js/2.4.0/LICENSE`.
+[MIT](LICENSE). Lume.js is MIT too. Its license is in `vendor/lume-js/2.6.0/LICENSE`.

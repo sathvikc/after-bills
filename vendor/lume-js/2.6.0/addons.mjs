@@ -1,18 +1,16 @@
-import { R as REACTIVE_BRAND } from "./shared-D6eU3LnD.mjs";
-import { e as effect, a as applyBindValue } from "./shared-B6kzJYNx.mjs";
-import { l as logError, a as logWarn } from "./shared-DmpHYKx7.mjs";
+import { R as REACTIVE_BRAND } from "./shared-Bnfa359X.mjs";
+import { e as effect, a as applyBindValue, w as whenReady, c as createBinder, i as inNestedScope } from "./shared-Cp9UQNUO.mjs";
+import { a as logError, l as logWarn } from "./shared-CSogao2W.mjs";
 function computed(fn) {
   if (typeof fn !== "function") {
     throw new Error("computed() requires a function");
   }
   let cachedValue;
   let isInitialized = false;
-  let isInComputation = false;
   let disposed = false;
   const subscribers = [];
   const cleanupEffect = effect(() => {
-    if (isInComputation || disposed) return;
-    isInComputation = true;
+    if (disposed) return;
     try {
       const newValue = fn();
       if (!isInitialized || !Object.is(newValue, cachedValue)) {
@@ -27,12 +25,6 @@ function computed(fn) {
         isInitialized = true;
         subscribers.forEach((callback) => callback(cachedValue));
       }
-    } finally {
-      queueMicrotask(() => {
-        if (!disposed) {
-          isInComputation = false;
-        }
-      });
     }
   });
   return {
@@ -74,7 +66,6 @@ function computed(fn) {
       cleanupEffect();
       subscribers.length = 0;
       isInitialized = false;
-      isInComputation = false;
     }
   };
 }
@@ -82,17 +73,14 @@ function watch(store, key, callback, { immediate = true } = {}) {
   if (!store.$subscribe) {
     throw new Error("store must be created with state()");
   }
-  if (!immediate) {
-    let skipped = false;
-    return store.$subscribe(key, (val) => {
-      if (!skipped) {
-        skipped = true;
-        return;
-      }
-      callback(val);
-    });
-  }
-  return store.$subscribe(key, callback);
+  let deliver = immediate;
+  let previous;
+  return store.$subscribe(key, (val) => {
+    const old = previous;
+    previous = val;
+    if (deliver) callback(val, old);
+    deliver = true;
+  });
 }
 function stableChainMarkers(positions) {
   const n = positions.length;
@@ -119,6 +107,22 @@ function stableChainMarkers(positions) {
   }
   return settled;
 }
+function trackSelection(select, store, rows) {
+  const cls = select.className || "selected";
+  const source = select.store || store;
+  let current;
+  const unsub = source.$subscribe(select.key, (next) => {
+    rows.get(current)?.el.classList.remove(cls);
+    current = next;
+    rows.get(next)?.el.classList.add(cls);
+  });
+  return {
+    unsub,
+    mark(k, el) {
+      if (k === current) el.classList.add(cls);
+    }
+  };
+}
 function resolveTemplateEl(template, containerEl) {
   let templateEl = template;
   if (template === true) {
@@ -135,11 +139,11 @@ function resolveTemplateEl(template, containerEl) {
   return templateEl;
 }
 function resolveTemplate(template, containerEl) {
-  if (!template) return { templateRoot: null, keepEl: null };
+  if (!template) return [null, null];
   const templateEl = resolveTemplateEl(template, containerEl);
   let keepEl = templateEl;
   while (keepEl && keepEl.parentNode !== containerEl) keepEl = keepEl.parentNode;
-  return { templateRoot: templateEl.content.firstElementChild, keepEl };
+  return [templateEl.content.firstElementChild, keepEl];
 }
 function collectItemBindings(el) {
   const bindings = [];
@@ -229,7 +233,8 @@ function repeat(container, store, arrayKey, options) {
     template = null,
     element = "div",
     preserveFocus = defaultFocusPreservation,
-    preserveScroll = defaultScrollPreservation
+    preserveScroll = defaultScrollPreservation,
+    select
   } = options;
   const containerEl = typeof container === "string" ? document.querySelector(container) : container;
   if (!containerEl) {
@@ -240,42 +245,33 @@ function repeat(container, store, arrayKey, options) {
   if (typeof key !== "function") {
     throw new Error("[Lume.js] repeat(): options.key must be a function");
   }
-  const { templateRoot, keepEl } = resolveTemplate(template, containerEl);
+  const [templateRoot, keepEl] = resolveTemplate(template, containerEl);
+  if (templateRoot) containerEl.toggleAttribute("data-bind-scope", true);
   if (templateRoot && typeof render === "function") {
     logWarn("[Lume.js] repeat(): options.render is ignored when options.template is set — use create/update instead");
   }
   if (!templateRoot && typeof render !== "function" && typeof create !== "function") {
     throw new Error("[Lume.js] repeat(): options.render or options.create must be a function");
   }
-  const elementsByKey = /* @__PURE__ */ new Map();
-  const prevItemsByKey = /* @__PURE__ */ new Map();
-  const prevIndexByKey = /* @__PURE__ */ new Map();
-  const cleanupByKey = /* @__PURE__ */ new Map();
-  const bindingsByKey = /* @__PURE__ */ new Map();
+  const rows = /* @__PURE__ */ new Map();
   const seenKeys = /* @__PURE__ */ new Set();
   function createElement() {
     if (templateRoot) return templateRoot.cloneNode(true);
     return typeof element === "function" ? element() : document.createElement(element);
   }
-  function clearContainer() {
+  function pruneContainer(staying) {
     let node = containerEl.firstChild;
     while (node) {
       const next = node.nextSibling;
-      if (node !== keepEl) containerEl.removeChild(node);
+      if (node !== keepEl && !staying.has(node)) containerEl.removeChild(node);
       node = next;
     }
   }
-  function reconcileDOM(container2, nextEls) {
-    const staying = new Set(nextEls);
-    let node = container2.firstChild;
-    while (node) {
-      const next = node.nextSibling;
-      if (node !== keepEl && !staying.has(node)) container2.removeChild(node);
-      node = next;
-    }
+  function reconcileDOM(nextEls) {
+    pruneContainer(new Set(nextEls));
     const prevIndex = /* @__PURE__ */ new Map();
     let pi = 0;
-    for (let el = container2.firstElementChild; el; el = el.nextElementSibling) {
+    for (let el = containerEl.firstElementChild; el; el = el.nextElementSibling) {
       if (el !== keepEl) prevIndex.set(el, pi++);
     }
     const positions = new Array(nextEls.length);
@@ -291,14 +287,14 @@ function repeat(container, store, arrayKey, options) {
         anchor = el;
         continue;
       }
-      container2.insertBefore(el, anchor);
+      containerEl.insertBefore(el, anchor);
       anchor = el;
     }
   }
-  function applyPreservation(container2, fn, isReorder) {
-    const shouldPreserve = document.body.contains(container2);
-    const restoreFocus = shouldPreserve && preserveFocus ? preserveFocus(container2) : null;
-    const restoreScroll = shouldPreserve && preserveScroll ? preserveScroll(container2, { isReorder }) : null;
+  function applyPreservation(fn, isReorder) {
+    const shouldPreserve = document.body.contains(containerEl);
+    const restoreFocus = shouldPreserve && preserveFocus ? preserveFocus(containerEl) : null;
+    const restoreScroll = shouldPreserve && preserveScroll ? preserveScroll(containerEl, { isReorder }) : null;
     fn();
     if (restoreFocus) restoreFocus();
     if (restoreScroll) restoreScroll();
@@ -310,10 +306,10 @@ function repeat(container, store, arrayKey, options) {
       return;
     }
     let isReorder = false;
-    if (preserveScroll && elementsByKey.size === items.length) {
+    if (preserveScroll && rows.size === items.length) {
       isReorder = true;
       for (let i = 0; i < items.length; i++) {
-        if (!elementsByKey.has(key(items[i]))) {
+        if (!rows.has(key(items[i]))) {
           isReorder = false;
           break;
         }
@@ -329,70 +325,64 @@ function repeat(container, store, arrayKey, options) {
         continue;
       }
       seenKeys.add(k);
-      let el = elementsByKey.get(k);
-      const isFirstRender = !el;
+      let row = rows.get(k);
+      const isFirstRender = !row;
       if (isFirstRender) {
-        el = createElement();
-        elementsByKey.set(k, el);
-        if (templateRoot) {
-          bindingsByKey.set(k, collectItemBindings(el));
-        }
+        const created = createElement();
+        row = { el: created, bindings: templateRoot && collectItemBindings(created) };
+        rows.set(k, row);
       }
+      const el = row.el;
       try {
         if (isFirstRender && create) {
           const cleanup = create(item, el, i);
-          if (typeof cleanup === "function") {
-            cleanupByKey.set(k, cleanup);
-          }
+          if (typeof cleanup === "function") row.cleanup = cleanup;
         }
-        const prevItem = prevItemsByKey.get(k);
-        const prevIndex = prevIndexByKey.get(k);
-        if (templateRoot) {
-          if (prevItem !== item || prevIndex !== i) {
-            applyItemBindings(bindingsByKey.get(k), item, i);
+        if (templateRoot || update) {
+          if (row.item !== item || row.index !== i) {
+            if (templateRoot) applyItemBindings(row.bindings, item, i);
             if (update) update(item, el, i, { isFirstRender });
-          }
-        } else if (update) {
-          if (prevItem !== item || prevIndex !== i) {
-            update(item, el, i, { isFirstRender });
           }
         } else if (render) {
           render(item, el, i);
         }
-        prevItemsByKey.set(k, item);
-        prevIndexByKey.set(k, i);
+        row.item = item;
+        row.index = i;
       } catch (err) {
         logError(`[Lume.js] repeat(): error rendering key "${k}":`, err);
       }
+      if (selection) selection.mark(k, el);
       nextEls.push(el);
     }
-    applyPreservation(containerEl, () => {
-      reconcileDOM(containerEl, nextEls);
-      if (elementsByKey.size !== seenKeys.size) {
-        for (const k of elementsByKey.keys()) {
+    applyPreservation(() => {
+      reconcileDOM(nextEls);
+      if (rows.size !== seenKeys.size) {
+        for (const [k, row] of rows) {
           if (!seenKeys.has(k)) {
-            const el = elementsByKey.get(k);
-            const prevItem = prevItemsByKey.get(k);
-            const cleanup = cleanupByKey.get(k);
-            if (typeof cleanup === "function") {
-              try {
-                cleanup();
-              } catch (err) {
-                logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
-              }
-            }
-            if (typeof remove === "function" && el) {
-              remove(prevItem, el);
-            }
-            elementsByKey.delete(k);
-            prevItemsByKey.delete(k);
-            prevIndexByKey.delete(k);
-            cleanupByKey.delete(k);
-            bindingsByKey.delete(k);
+            disposeRow(k, row);
+            rows.delete(k);
           }
         }
       }
     }, isReorder);
+  }
+  const selection = select && trackSelection(select, store, rows);
+  function disposeRow(k, row) {
+    if (row.cleanup) {
+      try {
+        row.cleanup();
+      } catch (err) {
+        logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
+      }
+    }
+    if (typeof remove === "function") remove(row.item, row.el);
+  }
+  function teardown() {
+    if (selection) selection.unsub();
+    for (const [k, row] of rows) disposeRow(k, row);
+    pruneContainer(/* @__PURE__ */ new Set());
+    rows.clear();
+    seenKeys.clear();
   }
   let unsubscribe;
   if (typeof store.$subscribe === "function") {
@@ -406,55 +396,11 @@ function repeat(container, store, arrayKey, options) {
   } else {
     updateList();
     logWarn("[Lume.js] repeat(): store is not reactive (no $subscribe or subscribe method)");
-    return () => {
-      for (const [k, el] of elementsByKey) {
-        const prevItem = prevItemsByKey.get(k);
-        const cleanup = cleanupByKey.get(k);
-        if (typeof cleanup === "function") {
-          try {
-            cleanup();
-          } catch (err) {
-            logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
-          }
-        }
-        if (typeof remove === "function") {
-          remove(prevItem, el);
-        }
-      }
-      clearContainer();
-      elementsByKey.clear();
-      prevItemsByKey.clear();
-      prevIndexByKey.clear();
-      cleanupByKey.clear();
-      bindingsByKey.clear();
-      seenKeys.clear();
-    };
+    return teardown;
   }
   return () => {
-    if (typeof unsubscribe === "function") {
-      unsubscribe();
-    }
-    for (const [k, el] of elementsByKey) {
-      const prevItem = prevItemsByKey.get(k);
-      const cleanup = cleanupByKey.get(k);
-      if (typeof cleanup === "function") {
-        try {
-          cleanup();
-        } catch (err) {
-          logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
-        }
-      }
-      if (typeof remove === "function") {
-        remove(prevItem, el);
-      }
-    }
-    clearContainer();
-    elementsByKey.clear();
-    prevItemsByKey.clear();
-    prevIndexByKey.clear();
-    cleanupByKey.clear();
-    bindingsByKey.clear();
-    seenKeys.clear();
+    unsubscribe();
+    teardown();
   };
 }
 let globalEnabled = true;
@@ -902,10 +848,76 @@ function persist(store, storageKey, options = {}) {
     while (unsubs.length) unsubs.pop()();
   };
 }
+function bindLive(root, store, options = {}) {
+  if (!(root instanceof HTMLElement)) {
+    throw new Error("bindLive() requires a valid HTMLElement as root");
+  }
+  if (!store || typeof store !== "object") {
+    throw new Error("bindLive() requires a reactive state object");
+  }
+  return whenReady(options.immediate, () => observe(root, store, options.handlers || []));
+}
+function observe(root, store, handlers) {
+  const [selector, bind, stop] = createBinder(root, store, handlers);
+  const bound = /* @__PURE__ */ new Map();
+  const bindOne = (el) => {
+    if (!bound.has(el) && !inNestedScope(el, root)) {
+      const cleanups = [];
+      bind(el, cleanups);
+      bound.set(el, cleanups);
+    }
+  };
+  const unbind = (el) => {
+    const cleanups = bound.get(el);
+    if (cleanups) {
+      bound.delete(el);
+      cleanups.forEach((c) => c());
+    }
+  };
+  const added = (node) => {
+    if (node.nodeType === 1 && root.contains(node)) {
+      if (node.matches(selector)) bindOne(node);
+      node.querySelectorAll(selector).forEach(bindOne);
+    }
+  };
+  const removed = (node) => {
+    if (node.nodeType === 1 && !root.contains(node)) {
+      unbind(node);
+      for (const el of node.getElementsByTagName("*")) unbind(el);
+    }
+  };
+  const changed = (el) => {
+    if (el !== root && root.contains(el)) {
+      unbind(el);
+      if (el.matches(selector)) bindOne(el);
+    }
+  };
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === "attributes") changed(r.target);
+      r.removedNodes.forEach(removed);
+      r.addedNodes.forEach(added);
+    }
+  });
+  observer.observe(root, {
+    childList: true,
+    subtree: true,
+    // "[data-bind],[data-hidden],…" → ["data-bind", "data-hidden", …]
+    attributeFilter: selector.slice(1, -1).split("],[")
+  });
+  root.querySelectorAll(selector).forEach(bindOne);
+  return () => {
+    observer.disconnect();
+    bound.forEach((cleanups) => cleanups.forEach((c) => c()));
+    bound.clear();
+    stop();
+  };
+}
 function isReactive(obj) {
   return !!(obj && typeof obj === "object" && (REACTIVE_BRAND in obj || typeof obj.$subscribe === "function"));
 }
 export {
+  bindLive,
   computed,
   createCleanupGroup,
   createDebugPlugin,

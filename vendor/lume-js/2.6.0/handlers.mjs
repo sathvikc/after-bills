@@ -1,4 +1,4 @@
-import { a as logWarn } from "./shared-DmpHYKx7.mjs";
+import { l as logWarn } from "./shared-CSogao2W.mjs";
 const show = {
   attr: "data-show",
   apply(el, val) {
@@ -38,8 +38,12 @@ function classToggle(...names) {
 }
 const DANGEROUS_SCHEME = /^(?:javascript:|vbscript:|data:text\/html)/;
 const IGNORED_URL_CHARS = /[\u0000-\u0020\u007F]/g;
-const URI_ATTRS = /* @__PURE__ */ new Set(["href", "src", "action", "srcset", "poster", "formaction"]);
+const URI_ATTRS = /* @__PURE__ */ new Set(["href", "src", "action", "srcset", "poster", "formaction", "data"]);
+const CODE_ATTR = /^on|^srcdoc$/i;
 function stringAttr(name) {
+  if (CODE_ATTR.test(name)) {
+    throw new Error(`[Lume.js] stringAttr('${name}') refused: it would run code`);
+  }
   return {
     attr: `data-${name}`,
     apply(el, val) {

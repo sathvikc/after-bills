@@ -1,10 +1,10 @@
-import { a as logWarn, l as logError } from "./shared-DmpHYKx7.mjs";
+import { l as logWarn, a as logError } from "./shared-CSogao2W.mjs";
 const MAX_FLUSH_ITERATIONS = 100;
 let batchDepth = 0;
 const batchedStates = /* @__PURE__ */ new Set();
-function enqueueIfBatching(handle) {
+function enqueueIfBatching(flushStep) {
   if (batchDepth === 0) return false;
-  batchedStates.add(handle);
+  batchedStates.add(flushStep);
   return true;
 }
 function flushBatchedStates() {
@@ -14,10 +14,8 @@ function flushBatchedStates() {
     const wave = Array.from(batchedStates);
     batchedStates.clear();
     const effects = /* @__PURE__ */ new Set();
-    for (const s of wave) {
-      s.runBeforeFlushHooks();
-      s.notifySubscribers();
-      for (const fx of s.takeEffects()) effects.add(fx);
+    for (const flushStep of wave) {
+      for (const fx of flushStep()) effects.add(fx);
     }
     for (const fx of effects) {
       try {
@@ -57,8 +55,9 @@ function batch(fn) {
     }
   }
 }
-const readers = /* @__PURE__ */ new Set();
 const REACTIVE_BRAND = Symbol.for("lume.reactive");
+const readers = /* @__PURE__ */ new Set();
+const BLOCKED_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 function withReadObserver(onRead, fn) {
   readers.add(onRead);
   try {
@@ -112,14 +111,15 @@ function state(obj) {
       }
     }
   }
-  function takeEffects() {
+  function flushStep() {
+    runBeforeFlushHooks();
+    notifySubscribers();
     const effects = Array.from(pendingEffects);
     pendingEffects.clear();
     return effects;
   }
-  const batchHandle = { runBeforeFlushHooks, notifySubscribers, takeEffects };
   function scheduleFlush() {
-    if (enqueueIfBatching(batchHandle)) return;
+    if (enqueueIfBatching(flushStep)) return;
     if (flushScheduled) return;
     flushScheduled = true;
     queueMicrotask(() => {
@@ -127,9 +127,7 @@ function state(obj) {
       try {
         while ((pendingNotifications.size > 0 || pendingEffects.size > 0) && iterations < MAX_FLUSH_ITERATIONS) {
           iterations++;
-          runBeforeFlushHooks();
-          notifySubscribers();
-          const effects = takeEffects();
+          const effects = flushStep();
           for (let i = 0; i < effects.length; i++) {
             try {
               effects[i]();
@@ -179,10 +177,9 @@ function state(obj) {
     };
     return addListener(key, callback, "Effect subscription");
   };
-  const BLOCKED_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
   const proxy = new Proxy(obj, {
     get(target, key) {
-      if (typeof key === "string" && key.startsWith("$")) {
+      if (key[0] === "$") {
         return target[key];
       }
       const value = target[key];
@@ -194,7 +191,7 @@ function state(obj) {
       return value;
     },
     set(target, key, value) {
-      if (typeof key === "string" && BLOCKED_KEYS.has(key)) {
+      if (BLOCKED_KEYS.has(key)) {
         logWarn(`[Lume.js state] Blocked write to reserved key "${key}"`);
         return true;
       }
@@ -238,4 +235,4 @@ export {
   state as s,
   withReadObserver as w
 };
-//# sourceMappingURL=shared-D6eU3LnD.mjs.map
+//# sourceMappingURL=shared-Bnfa359X.mjs.map

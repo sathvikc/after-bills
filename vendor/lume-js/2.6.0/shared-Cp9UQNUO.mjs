@@ -1,5 +1,5 @@
-import { w as withReadObserver } from "./shared-D6eU3LnD.mjs";
-import { a as logWarn, l as logError } from "./shared-DmpHYKx7.mjs";
+import { w as withReadObserver } from "./shared-Bnfa359X.mjs";
+import { l as logWarn, a as logError } from "./shared-CSogao2W.mjs";
 const boolHandler = (name) => ({
   attr: `data-${name}`,
   apply(el, val) {
@@ -34,90 +34,94 @@ function bindDom(root, store, options = {}) {
   if (!store || typeof store !== "object") {
     throw new Error("bindDom() requires a reactive state object");
   }
-  const { immediate = false, handlers: userHandlers = [] } = options;
-  const handlers = mergeHandlers(DEFAULT_HANDLERS, userHandlers);
+  const { immediate = false, handlers = [] } = options;
   const performBinding = () => {
-    const cleanups = [];
-    const bindingMap = /* @__PURE__ */ new WeakMap();
-    const selector = ["[data-bind]", ...handlers.map((h) => `[${h.attr}]`)].join(",");
-    const elements = root.querySelectorAll(selector);
-    for (const el of elements) {
-      if (el.hasAttribute("data-bind")) {
-        const c = handleDataBind(el, store, el.getAttribute("data-bind"), bindingMap);
-        if (c) cleanups.push(c);
-      }
-      for (const handler of handlers) {
-        if (el.hasAttribute(handler.attr)) {
-          const c = applyHandler(el, store, el.getAttribute(handler.attr), handler);
-          if (c) cleanups.push(c);
-        }
-      }
+    const [selector, bind, stop] = createBinder(root, store, handlers);
+    const cleanups = [stop];
+    const scoped = root.querySelector("[data-bind-scope]");
+    for (const el of root.querySelectorAll(selector)) {
+      if (!scoped || !inNestedScope(el, root)) bind(el, cleanups);
     }
-    const inputHandler = (e) => {
-      const binding = bindingMap.get(e.target);
-      if (binding) binding.target[binding.key] = getInputValue(e.target);
-    };
-    root.addEventListener("input", inputHandler);
-    cleanups.push(() => root.removeEventListener("input", inputHandler));
     return () => cleanups.forEach((c) => c());
   };
-  if (!immediate && document.readyState === "loading") {
-    let cleanup = null;
-    const onReady = () => {
-      cleanup = performBinding();
-    };
-    document.addEventListener("DOMContentLoaded", onReady, { once: true });
-    return () => cleanup ? cleanup() : document.removeEventListener("DOMContentLoaded", onReady);
+  return whenReady(immediate, performBinding);
+}
+function whenReady(immediate, start) {
+  if (immediate || document.readyState !== "loading") return start();
+  let cleanup = null;
+  const onReady = () => {
+    cleanup = start();
+  };
+  document.addEventListener("DOMContentLoaded", onReady, { once: true });
+  return () => cleanup ? cleanup() : document.removeEventListener("DOMContentLoaded", onReady);
+}
+function createBinder(root, store, userHandlers) {
+  const handlers = mergeHandlers(DEFAULT_HANDLERS, userHandlers);
+  const bindingMap = /* @__PURE__ */ new WeakMap();
+  const inputHandler = (e) => {
+    const binding = bindingMap.get(e.target);
+    if (binding?.target && binding.key[0] !== "$") binding.target[binding.key] = getInputValue(e.target);
+  };
+  root.addEventListener("input", inputHandler);
+  return [
+    ["[data-bind]", ...handlers.map((h) => `[${h.attr}]`)].join(","),
+    (el, cleanups) => bindElement(el, store, handlers, bindingMap, cleanups),
+    () => root.removeEventListener("input", inputHandler)
+  ];
+}
+function bindElement(el, store, handlers, bindingMap, cleanups) {
+  if (el.hasAttribute("data-bind")) {
+    const c = handleDataBind(el, store, el.getAttribute("data-bind"), bindingMap);
+    if (c) cleanups.push(c);
   }
-  return performBinding();
+  for (const handler of handlers) {
+    if (el.hasAttribute(handler.attr)) {
+      const c = applyHandler(el, store, el.getAttribute(handler.attr), handler);
+      if (c) cleanups.push(c);
+    }
+  }
+}
+function inNestedScope(el, root) {
+  const scope = el.parentElement.closest("[data-bind-scope]");
+  return scope !== null && scope !== root && root.contains(scope);
 }
 function applyHandler(el, store, path, handler) {
-  const result = resolveProp(store, path);
-  if (!result) return null;
-  const { target, key } = result;
-  return target.$subscribe(key, (val) => handler.apply(el, val));
+  return watchPath(store, path, (val) => handler.apply(el, val));
 }
 function handleDataBind(el, store, path, bindingMap) {
-  const result = resolveProp(store, path);
-  if (!result) return null;
-  const { target, key } = result;
-  const unsub = target.$subscribe(key, (val) => applyBindValue(el, val));
-  if (isFormInput(el)) {
-    bindingMap.set(el, { target, key });
-  }
-  return unsub;
+  const input = isFormInput(el);
+  return watchPath(store, path, (val, target, key) => {
+    if (input && bindingMap.get(el)?.target !== target) bindingMap.set(el, { target, key });
+    applyBindValue(el, val);
+  });
 }
-function resolvePath(obj, pathArr) {
-  if (!pathArr || pathArr.length === 0) {
-    return obj;
-  }
-  let current = obj;
-  for (let i = 0; i < pathArr.length; i++) {
-    const key = pathArr[i];
-    if (current === null || current === void 0) {
+function watchPath(store, path, onValue) {
+  return path ? link(store, path.split("."), 0, path, onValue) : null;
+}
+function link(obj, keys, i, path, onValue) {
+  while (obj != null && !obj.$subscribe) {
+    if (typeof obj !== "object" || i === keys.length - 1 || !(keys[i] in obj)) {
+      logWarn(`[Lume.js] Path "${path}" is not reactive at "${keys[i]}"`);
       return null;
     }
-    if (!(key in current)) {
-      return null;
-    }
-    current = current[key];
+    obj = obj[keys[i++]];
   }
-  return current;
+  return obj == null ? null : follow(obj, keys, i, path, onValue);
 }
-function resolveProp(store, path) {
-  if (!path) return null;
-  const pathArr = path.split(".");
-  const key = pathArr.pop();
-  const target = resolvePath(store, pathArr);
-  if (target === null || target === void 0) {
-    logWarn(`[Lume.js] Invalid path "${path}"`);
-    return null;
-  }
-  if (!target?.$subscribe) {
-    logWarn(`[Lume.js] Target for "${path}" is not reactive`);
-    return null;
-  }
-  return { target, key };
+function follow(obj, keys, i, path, onValue) {
+  const key = keys[i];
+  if (i === keys.length - 1) return obj.$subscribe(key, (val) => onValue(val, obj, key));
+  let unlinkInner = null;
+  const unsub = obj.$subscribe(key, (next) => {
+    if (unlinkInner) unlinkInner();
+    unlinkInner = !(key in obj) ? logWarn(`[Lume.js] Path "${path}" is not reactive at "${key}"`) : link(next, keys, i + 1, path, onValue);
+    if (!unlinkInner) onValue(void 0, null, keys[keys.length - 1]);
+  });
+  return () => {
+    unsub();
+    if (unlinkInner) unlinkInner();
+    unlinkInner = null;
+  };
 }
 function applyBindValue(el, val) {
   if (el.tagName === "INPUT") {
@@ -127,8 +131,13 @@ function applyBindValue(el, val) {
   } else if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") {
     el.value = val ?? "";
   } else {
-    el.textContent = val ?? "";
+    setText(el, val ?? "");
   }
+}
+function setText(el, s) {
+  const text = el.firstChild;
+  if (s !== "" && text instanceof Text && !text.nextSibling) text.data = s;
+  else el.textContent = s;
 }
 function getInputValue(el) {
   if (el.type === "checkbox") return el.checked;
@@ -271,6 +280,9 @@ function effect(fn, deps) {
 export {
   applyBindValue as a,
   bindDom as b,
-  effect as e
+  createBinder as c,
+  effect as e,
+  inNestedScope as i,
+  whenReady as w
 };
-//# sourceMappingURL=shared-B6kzJYNx.mjs.map
+//# sourceMappingURL=shared-Cp9UQNUO.mjs.map

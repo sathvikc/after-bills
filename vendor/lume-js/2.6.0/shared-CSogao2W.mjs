@@ -9,7 +9,7 @@ function logError(msg, ...rest) {
   }
 }
 export {
-  logWarn as a,
-  logError as l
+  logError as a,
+  logWarn as l
 };
-//# sourceMappingURL=shared-DmpHYKx7.mjs.map
+//# sourceMappingURL=shared-CSogao2W.mjs.map
