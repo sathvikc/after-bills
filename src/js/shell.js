@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.57.2';
+export const APP_VERSION = '0.58.0';
 
 export const APP_SHELL = [
   './',
