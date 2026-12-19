@@ -2,7 +2,7 @@ import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
-import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
+import { moneyInput, parseMoney } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
 import { descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
@@ -432,14 +432,11 @@ export function createEditor(notify) {
   });
 
   /**
-   * Open a transaction. An unpaid date of a schedule opens the schedule's own sheet, the same one Recurring opens,
-   * with that date's actions on top; `thisDate` opens the date by itself to change only it.
+   * Open a transaction. An unpaid date of a schedule opens the same sheet wherever it is tapped (Home, Upcoming or
+   * Recurring): Mark paid on top, then the date's details with a choice of this date only or this and later dates.
    */
-  function editTransaction(transaction = null, { focusAmount = false, income = false, thisDate = false } = {}) {
+  function editTransaction(transaction = null, { focusAmount = false, income = false } = {}) {
     const series = transaction?.seriesId && data.book.schedules.find(item => item.id === transaction.seriesId);
-
-    if (series && transaction.status === 'pending' && !thisDate) return editSchedule(series, transaction);
-
     const today = localToday();
     const currency = data.book.settings.currency;
     const id = transaction?.id ?? crypto.randomUUID();
@@ -529,35 +526,47 @@ export function createEditor(notify) {
 
   /**
    * The schedule behind one of its dates, described like its Recurring row, with a way to its sheet. A recorded
-   * payment keeps what was actually paid; an unpaid date opened by itself changes that date, or with the scope choice
-   * every later date too.
+   * payment keeps what was actually paid. An unpaid date says when it is due and can be marked paid or received
+   * today, early too, at the amount in the form; the schedule and its dates stay as they are.
    */
   function scheduleCard(schedule, transaction, scoped) {
-    const scope = transaction.status !== 'pending' ? 'This is the payment recorded on this date.'
-      : scoped ? 'Choose below whether changes apply to this date only or to later dates too.' : 'Changes here apply to this date only.';
+    const edit = button('Edit schedule', () => editSchedule(schedule), { className: 'secondary small' });
 
-    return node('section', { className: 'schedule-card' },
-      node('p', {}, node('strong', { text: repeatDetail(schedule).join(' · ') }), node('span', { className: 'muted', text: scope })),
-      button('Edit schedule', () => editSchedule(schedule), { className: 'secondary small' }));
-  }
+    if (transaction.status !== 'pending') {
+      return node('section', { className: 'schedule-card' },
+        node('p', {}, node('strong', { text: repeatDetail(schedule).join(' · ') }), node('span', { className: 'muted', text: 'This is the payment recorded on this date.' })),
+        edit);
+    }
 
-  /** The date a schedule's sheet was opened from: when it is due, and paying, skipping or changing only it. */
-  function occurrenceCard(occurrence) {
-    const currency = data.book.settings.currency;
     const today = localToday();
-    const late = daysBetween(occurrence.date, today);
-    const income = occurrence.kind === 'income';
-    const when = `${income ? 'Expected' : 'Due'} ${dateLabel(occurrence.date, today)}${late > 0 ? `, ${late} ${late === 1 ? 'day' : 'days'} late` : ''}`;
+    const late = daysBetween(transaction.date, today);
+    const income = transaction.kind === 'income';
+    const when = `${income ? 'Expected' : 'Due'} ${dateLabel(transaction.date, today)}${late > 0 ? `, ${late} ${late === 1 ? 'day' : 'days'} late` : ''}`;
+    const notes = scoped ? [] : [node('span', { className: 'muted', text: 'Changes here apply to this date only.' })];
 
     return node('section', { className: 'schedule-card', 'aria-label': 'This date' },
-      node('p', {}, node('strong', { text: `${when} · ${formatMoney(occurrence.amount, currency)}` })),
+      node('p', {}, node('strong', { text: [when, ...repeatDetail(schedule)].join(' · ') }), ...notes),
       node('div', { className: 'card-actions' },
-        button(income ? 'Mark received' : 'Mark paid', () => {
-          dialog.close();
-          void settle(occurrence);
-        }, { className: 'primary small' }),
-        button('Skip this date', () => skip(occurrence), { className: 'secondary small' }),
-        button('Change this date', () => editTransaction(occurrence, { thisDate: true }), { className: 'ghost small' })));
+        button(income ? 'Mark received' : 'Mark paid', () => settleFromSheet(transaction), { className: 'primary small' }), edit));
+  }
+
+  /** Mark the open date paid or received today at the amount typed in the sheet, which a varying bill or paycheck needs. */
+  function settleFromSheet(transaction) {
+    const input = form.elements.namedItem('amount');
+    let amount;
+
+    try {
+      amount = parseMoney(input.value, data.book.settings.currency);
+      input.setCustomValidity('');
+    } catch (failure) {
+      input.setCustomValidity(failure.message);
+      input.reportValidity();
+
+      return;
+    }
+
+    dialog.close();
+    void settle(transaction, null, amount);
   }
 
   /**
@@ -574,8 +583,8 @@ export function createEditor(notify) {
       choice('later', `This and later ${transactionName(series)} dates`));
   }
 
-  /** One tap records the expected amount today. The toast offers Undo and a way to correct the amount. */
-  async function settle(transaction, control) {
+  /** One tap records the expected amount (or the one given) today. The toast offers Undo and a way to correct the amount. */
+  async function settle(transaction, control, amount = transaction.amount) {
     const currency = data.book.settings.currency;
     const stored = data.book.transactions.some(item => item.id === transaction.id);
     const name = transactionName(transaction);
@@ -584,7 +593,7 @@ export function createEditor(notify) {
 
     try {
       const book = await actions.settleTransaction({
-        id: transaction.id, expectedVersion: transaction.version, currency, amount: transaction.amount, date: localToday()
+        id: transaction.id, expectedVersion: transaction.version, currency, amount, date: localToday()
       });
 
       const posted = book.transactions.find(item => item.id === transaction.id);
@@ -628,7 +637,7 @@ export function createEditor(notify) {
     }, { mode: 'confirm', action: 'Skip occurrence', destructive: true });
   }
 
-  function editSchedule(schedule, occurrence = null) {
+  function editSchedule(schedule) {
     const currency = data.book.settings.currency;
 
     prepare(schedule, { kind: schedule.kind, anchor: schedule.anchor, frequency: repeatChoice(schedule) });
@@ -636,8 +645,6 @@ export function createEditor(notify) {
     const content = detailFields(schedule, amountField(currency, schedule.amount), timing, true);
 
     content.splice(3, 0, customField(schedule), endField(schedule.endsOn ?? ''), autopayField(Boolean(schedule.autopay)));
-
-    if (occurrence) content.unshift(occurrenceCard(occurrence));
 
     content.push(node('label', { className: 'check-field' },
       node('input', { type: 'checkbox', name: 'paused', checked: schedule.paused }),
