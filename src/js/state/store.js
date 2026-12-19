@@ -43,7 +43,7 @@ export const ui = state({
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
-  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', launches: [], resumes: [], previousImport: null, previousInfo: '', noPrevious: true,
+  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', previousImport: null, previousInfo: '', noPrevious: true,
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
   backupTab: 'local', notLocalTab: false, notGistTab: true, gistUrl: '', gistToken: '', connectedRemote: '', notRemote: true, remoteHistoryUrl: '', noBackupAttention: true, backupAttention: false,
@@ -51,7 +51,7 @@ export const ui = state({
   backupNotice: 'Your data lives only on this device.', remoteError: '', remoteStatus: '', noRemoteError: true
 });
 
-// Hiding the setup card, the last export date, the chart on screen and launch timings belong to this device, so they stay out of the book and backups.
+// Hiding the setup card, the last export date, the chart on screen and the lock belong to this device, so they stay out of the book and backups.
 const legacySetupKey = `after-bills-setup:${scope}`;
 
 try {
@@ -61,7 +61,7 @@ try {
   }
 } catch { /* Storage is unavailable; persist() warns and keeps the card for this session. */ }
 
-persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'launches', 'resumes', 'lockCredential', 'lockAfter', 'lastBackupAt'] });
+persist(ui, `after-bills-ui:${scope}`, { keys: ['setupHidden', 'lastExportOn', 'chartId', 'chartView', 'lockCredential', 'lockAfter', 'lastBackupAt'] });
 
 // The app opens locked when this device has a lock; the cover is up before the book is read.
 ui.locked = Boolean(ui.lockCredential);

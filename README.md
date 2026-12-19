@@ -62,7 +62,6 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 ### Backups
 
 - **Settings → Backups → This device**: **Export JSON** saves `after-bills-backup-YYYY-MM-DD-HHMM.json`, through the share sheet where the browser has one (Save to Files, AirDrop, Mail). **Import JSON** checks the whole file, then replaces everything on this device with it. Importing the same file again changes nothing.
-- For now Export JSON also saves `after-bills-launch-log-YYYY-MM-DD-HHMM.json`: timings of recent launches, to trace a slow start on iPhone. It holds none of your data.
 - An import or restore keeps the data it replaced: its message has **Undo**, and Settings shows **Restore previous data** until the next one.
 - To move to another browser or device, export here and import there, or use a gist.
 
