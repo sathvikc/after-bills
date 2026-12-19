@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { addDays, isDate, localToday } from '../src/js/domain/dates.js';
-import { changeFromOccurrence, deriveBook, repeatTransaction, saveTransaction, settleTransaction, skipTransaction } from '../src/js/domain/book.js';
+import { changeFromOccurrence, changeRecordAndSchedule, deriveBook, repeatTransaction, saveTransaction, settleTransaction, skipTransaction } from '../src/js/domain/book.js';
 import { emptyBook } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findTransaction, occurrenceDates, scheduledTransactions } from '../src/js/domain/recurrence.js';
 
@@ -224,6 +224,40 @@ test('deleting an autopay schedule keeps the dates it already paid, even ones ne
   assert.equal(after.cash, before.cash);
   assert.deepEqual(after.pending, []);
   assert.doesNotThrow(() => parseBackup(exportBackup(deleted)));
+});
+
+test('a paid date can change with its schedule from today, and a paused schedule can start again from one of its dates', () => {
+  const pay = { id: 'pay', kind: 'income', amount: 480000, description: 'Salary', tags: ['Salary'], anchor: '2026-12-03', frequency: 'monthly' };
+  let book = change(emptyBook(), pay, '2026-12-01');
+  const today = '2026-12-19';
+  const dec = findTransaction(book, 'r:pay:2026-12-03', today);
+
+  book = { ...settleTransaction(book, { id: dec.id, expectedVersion: dec.version, amount: 482246, date: '2026-12-03' }, today), revision: book.revision + 1 };
+  const paid = findTransaction(book, dec.id, today);
+  const base = { id: paid.id, expectedVersion: paid.version, scheduleVersion: book.schedules[0].version, kind: 'income', amount: 490000,
+    description: 'Salary', tags: ['Salary'], date: '2026-12-03', frequency: 'monthly', endsOn: null, autopay: false, paused: false };
+  const raised = { ...changeRecordAndSchedule(book, base, today), revision: book.revision + 1 };
+  const view = deriveBook(raised, today);
+
+  // The payment takes the new amount; January on comes at it too, and the schedule still lands on the 3rd.
+  assert.deepEqual(view.history.map(transaction => [transaction.id, transaction.amount]), [['r:pay:2026-12-03', 490000]]);
+  assert.deepEqual(view.pending.slice(0, 2).map(transaction => [transaction.date, transaction.amount]), [['2027-01-03', 490000], ['2027-02-03', 490000]]);
+
+  // Every 2 weeks from the paid date: the next dates count from Dec 3.
+  const biweekly = changeRecordAndSchedule(book, { ...base, frequency: 'biweekly' }, today);
+
+  assert.deepEqual(deriveBook({ ...biweekly, revision: 9 }, today).pending.slice(0, 2).map(transaction => transaction.date), ['2026-12-31', '2027-01-14']);
+
+  // Paused, then started again from the paid date's sheet.
+  const paused = { ...changeRecordAndSchedule(book, { ...base, paused: true }, today), revision: book.revision + 1 };
+
+  assert.deepEqual(deriveBook(paused, today).pending, []);
+  const again = findTransaction(paused, dec.id, today);
+  const resumed = changeRecordAndSchedule(paused, { ...base, expectedVersion: again.version, scheduleVersion: paused.schedules[0].version, paused: false }, today);
+
+  assert.equal(resumed.schedules[0].paused, false);
+  assert.equal(deriveBook({ ...resumed, revision: 9 }, today).pending[0].date, '2027-01-03');
+  assert.throws(() => changeRecordAndSchedule(book, { ...base, kind: 'expense' }, today), /type of an existing transaction/);
 });
 
 test('a weekly schedule near the year 9999 stops at the last date that exists', () => {

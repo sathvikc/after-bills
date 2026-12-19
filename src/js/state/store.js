@@ -3,7 +3,7 @@ import { persist } from 'lume-js/addons';
 import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
-import { changeFromOccurrence, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
+import { changeFromOccurrence, changeRecordAndSchedule, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -318,6 +318,7 @@ export const actions = {
   undoSettle: input => write(book => undoSettle(book, input)),
   changeSchedule: input => currencyWrite(input, changeSchedule),
   changeFromOccurrence: input => currencyWrite(input, changeFromOccurrence),
+  changeRecordAndSchedule: input => currencyWrite(input, changeRecordAndSchedule),
   repeatTransaction: (transaction, schedule) => currencyWrite(schedule, (book, input, today) => repeatTransaction(book, transaction, input, today)),
   deleteTransaction: input => write((book, today) => deleteTransaction(book, input, today)),
   deleteSchedule: input => write((book, today) => deleteSchedule(book, input, today)),

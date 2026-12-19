@@ -233,6 +233,41 @@ export function changeFromOccurrence(book, input, today) {
 }
 
 /**
+ * Change a date of a schedule, paid or not, together with the schedule from today: the date gets the new details and
+ * date, and the schedule takes them on from today, with its repeat, end date, autopay and pause. A new repeat counts
+ * from this date. This is the This and later dates choice for a paid date and for a schedule that is paused or ended;
+ * an unpaid date of a running schedule uses changeFromOccurrence, which moves the series with it.
+ * @param {import('./records.js').Book} book
+ * @param {{id: string, expectedVersion: number, scheduleVersion: number, kind: string, amount: number, description: string,
+ *   tags: string[], date: string, frequency: string, every?: number, endsOn: string|null, autopay: boolean, paused: boolean}} input
+ * @param {string} today
+ * @returns {import('./records.js').Book}
+ */
+export function changeRecordAndSchedule(book, input, today) {
+  const transaction = findTransaction(book, input.id, today);
+
+  checkVersion(transaction, input.expectedVersion);
+  requireValid(transaction?.seriesId && transaction.status !== 'skipped', 'This date is no longer part of a schedule. Reopen it and try again.');
+
+  const schedule = book.schedules.find(item => item.id === transaction.seriesId);
+
+  requireValid(schedule, 'This schedule was deleted in another tab.');
+  requireValid(schedule.version === input.scheduleVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  requireValid(transaction.kind === input.kind, 'The type of an existing transaction cannot change.');
+
+  const { id, paused, periods, version, every: _every, ...current } = schedule;
+  const repeat = { frequency: input.frequency, ...input.every !== undefined && { every: input.every } };
+  const restart = repeat.frequency !== schedule.frequency || repeat.every !== schedule.every;
+  const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
+  const changed = changeSchedule(book, {
+    ...current, ...repeat, ...details, endsOn: input.endsOn, autopay: input.autopay, ...restart && { anchor: transaction.occurrenceOn },
+    id, expectedVersion: version, paused: input.paused
+  }, today);
+
+  return saveTransaction(changed, { ...details, id: transaction.id, date: input.date, expectedVersion: findTransaction(changed, transaction.id, today).version }, today);
+}
+
+/**
  * Apply the settings that differ from what the form started with, refusing changes made in another tab.
  * @param {import('./records.js').Book} book
  * @param {import('./records.js').Settings} input
