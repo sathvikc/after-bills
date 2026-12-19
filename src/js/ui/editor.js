@@ -3,8 +3,8 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
 import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
-import { matchTagSpelling, MAX_TAGS, repeatUnits, starterTags, tagKey } from '../domain/records.js';
-import { descriptionSuggestions, descriptionTags, rankTags } from '../domain/suggestions.js';
+import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
+import { descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
 import { dateLabel } from '../state/view-state.js';
 import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, transactionName } from './components.js';
@@ -159,17 +159,6 @@ function details(values, currency) {
   };
 }
 
-/**
- * Tags to suggest, best next pick first: those usually recorded with the chosen ones, then the most used for this
- * type, then starter tags not yet used.
- */
-function suggestedTags(book, chosen, kind) {
-  const used = rankTags(book, { chosen, kind });
-  const keys = new Set(used.map(tagKey));
-
-  return [...used, ...starterTags.filter(tag => !keys.has(tagKey(tag)))];
-}
-
 /** Each suggestion, with the tags this description carried before moved to the front and marked. */
 function tagChoices(book, chosen, kind, description) {
   const matched = descriptionTags(book, description, kind);
@@ -177,7 +166,7 @@ function tagChoices(book, chosen, kind, description) {
 
   return [
     ...matched.map(tag => ({ tag, matched: true })),
-    ...suggestedTags(book, chosen, kind).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
+    ...suggestedTags(book, { chosen, kind }).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
   ];
 }
 
@@ -408,7 +397,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new transactions carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
-      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, [], kind), tags: [...(record?.tags ?? [])], tagText: '',
+      recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, { kind }), tags: [...(record?.tags ?? [])], tagText: '',
       description: record?.description ?? '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1
     });
   }

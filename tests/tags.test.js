@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { deriveBook, renameTag, saveTransaction } from '../src/js/domain/book.js';
-import { emptyBook, transactionDetails, bookTags, matchTagSpelling, normalizeTags, upgradeBook } from '../src/js/domain/records.js';
-import { descriptionSuggestions, descriptionTags, rankTags } from '../src/js/domain/suggestions.js';
+import { emptyBook, starterTags, transactionDetails, bookTags, matchTagSpelling, normalizeTags, upgradeBook } from '../src/js/domain/records.js';
+import { descriptionSuggestions, descriptionTags, rankTags, suggestedTags } from '../src/js/domain/suggestions.js';
 import { changeSchedule, findTransaction } from '../src/js/domain/recurrence.js';
 import { transactionName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
 import { asVersion } from './legacy-backup.js';
@@ -338,4 +338,15 @@ test('description suggestions include schedules, and fill up with containing mat
   assert.deepEqual(descriptionSuggestions(book, 'net', 'expense', 2), ['Net bill', 'Netflix']);
   assert.deepEqual(descriptionSuggestions(book, 'ine', 'expense', 3), ['Cabinet']);
   assert.deepEqual(descriptionTags(book, 'netflix', 'expense'), ['Streaming']);
+});
+
+test('starter tags are suggested only until the book has tags, so a renamed starter tag stays gone', () => {
+  assert.deepEqual(suggestedTags(emptyBook(), { kind: 'expense' }), starterTags);
+
+  let book = saveTransaction(emptyBook(), { id: 'meal', currency: 'USD', kind: 'expense', amount: 1200, description: 'Lunch', tags: ['Dining'], date: today, expectedVersion: null }, today);
+
+  book = renameTag(book, { from: 'Dining', to: 'Food' });
+
+  assert.deepEqual(suggestedTags(book, { kind: 'expense' }), ['Food']);
+  assert.deepEqual(suggestedTags(book, { chosen: ['Food'], kind: 'income' }), ['Food']);
 });

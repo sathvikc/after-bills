@@ -1,4 +1,4 @@
-import { tagKey } from './records.js';
+import { starterTags, tagKey } from './records.js';
 
 /** A description compared without regard to case or surrounding space. */
 const descriptionKey = text => (text ?? '').trim().toLocaleLowerCase();
@@ -150,6 +150,19 @@ export function rankTags(book, { chosen = [], kind = '' } = {}) {
   return [...tags].map(([key, stat]) => ({ ...stat, ...(pairs.get(key) ?? none), kind: stat[kind] ?? 0 }))
     .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag))
     .map(({ tag }) => tag);
+}
+
+/**
+ * The tags the add and edit sheets suggest: those in use, best next pick first (rankTags). A book with no tags yet gets
+ * the starter tags instead; once it has tags of its own, they never come back, so a starter tag you renamed stays gone.
+ * @param {import('./records.js').Book} book
+ * @param {{chosen?: string[], kind?: string}} [options]
+ * @returns {string[]}
+ */
+export function suggestedTags(book, options) {
+  const used = rankTags(book, options);
+
+  return used.length ? used : [...starterTags];
 }
 
 /**
