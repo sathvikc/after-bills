@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartCounter, chartDetails, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -440,4 +440,28 @@ test('chart names may use exactly forty characters and not forty-one, and the st
   assert.equal(chartDetails({ id: 'c', name: 'n'.repeat(40), tags: ['A'] }).name.length, 40);
   assert.throws(() => chartDetails({ id: 'c', name: 'n'.repeat(41), tags: ['A'] }), /40 characters/);
   assert.equal(chartDetails({ id: 'c', name: `  ${'ab '.repeat(13)}  `, tags: ['A'] }).name, 'ab '.repeat(13).trim());
+});
+
+test('each expense opens under exactly one chart row, and the expenses of a row add up to its amount', () => {
+  const groceries = [
+    posted('patel', 'expense', 2024, '2026-12-02', ['Groceries', 'Patel']),
+    posted('foods', 'expense', 6360, '2026-12-04', ['Whole Foods', 'Groceries']),
+    posted('toll', 'expense', 1947, '2026-12-17', []),
+    posted('massage', 'expense', 15500, '2026-12-17', ['Chinnu']),
+    posted('loan', 'expense', 315000, '2026-12-02', ['Houston Home', 'EMI'])
+  ];
+  const chart = listed(['EMI', 'Groceries', 'Houston Home']);
+  const rowOf = chartRowKey(chart);
+  const breakdown = spendingBreakdown(groceries, chart, december);
+  const sum = key => groceries.filter(item => rowOf(item) === key).reduce((total, item) => total + item.amount, 0);
+
+  // A row with a picked tag never lands in Other, even when it also carries a tag the chart did not pick.
+  assert.deepEqual(groceries.map(rowOf), ['t:groceries', 't:groceries', 'other', 'other', 't:emi']);
+  assert.equal(sum('other'), breakdown.other);
+  assert.equal(sum('t:houston home'), 0);
+  for (const slice of breakdown.slices) assert.equal(sum(`t:${slice.tag.toLowerCase()}`), slice.amount);
+
+  const every = { tags: [], rest: 'tags', hidden: ['Chinnu'] };
+
+  assert.deepEqual(groceries.map(chartRowKey(every, usualTagOrder({ transactions: groceries, schedules: [] }))).slice(2, 4), ['untagged', 'other']);
 });

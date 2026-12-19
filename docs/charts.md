@@ -44,8 +44,7 @@ The icons left of List and Edit (Share, Pace, Bars) switch how the chosen chart 
 
 ## Charts and Transactions
 
-- Tapping a row opens Transactions on the expenses for the chart's period with that tag ticked in the normal Tags filter (Untagged ticks Untagged). The filter lists every expense carrying the tag, including ones the chart counts under a higher tag, so the row and the list can differ. That is intended: the chart counts each expense once, the filter finds every expense with the tag.
-- Tapping Other ticks the tags it covers: on an every-tag chart the hidden tags; on a Picked tags + Other chart every spending tag the chart did not pick, plus Untagged. As with any row, the list can be longer than the amount, because it also holds expenses that count under a higher tag.
+- Tapping a row, Untagged and Other included, opens Transactions on exactly the expenses the chart counted in that row for its period, so the list adds up to the row's amount. The row shows as its own choice in the Tags filter ("Other in All tags", "#Groceries in Food"); untick it or tap All tags to go back to filtering by tag, which lists every expense carrying a tag, including ones a chart counts under a higher tag.
 - The List button opens the whole chart in Transactions: an Only picked tags chart ticks all its tags; the other kinds show every expense of the period.
 
 ## Limitations

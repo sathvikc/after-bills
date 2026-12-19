@@ -6,18 +6,29 @@ import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
+import { CHART_ROW } from '../state/view-state.js';
 import { closeOnBackdrop, emptyState, icon, node, segmentedChoice } from './components.js';
 import { bindView } from './views.js';
 
 /**
  * Open Transactions on the expenses for the chart's period with these tags ticked in the Tags filter; none means every expense.
- * @param {string[]} tags Tag filter values (tag keys, or UNTAGGED).
+ * @param {string[]} tags Tag filter values (tag keys, UNTAGGED or CHART_ROW).
  */
 function openInTransactions(tags) {
   const [year, month] = ui.chartStart.split('-');
 
   Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', transactionsYear: year, transactionsMonth: ui.chartUnit === 'month' ? month : '' });
   location.hash = '#transactions';
+}
+
+/** Open Transactions on exactly the expenses one row counted, so the list adds up to the amount it showed. */
+function openRow(row) {
+  const chart = data.book?.charts.find(item => item.id === ui.chartShownId);
+
+  if (!chart) return;
+
+  ui.chartRow = { chartId: chart.id, key: row.key, label: `${row.label} in ${chart.name}` };
+  openInTransactions([CHART_ROW]);
 }
 
 /**
@@ -397,16 +408,14 @@ export function createChartsView(notify) {
         icon('chevron'),
         node('span', { className: 'chart-bar', 'aria-hidden': 'true' }, node('span')));
 
-      open.addEventListener('click', () => openInTransactions(element.row.filterTags));
+      open.addEventListener('click', () => openRow(element.row));
       element.append(open);
     },
     update(row, element) {
       element.row = row;
       const open = element.querySelector('.chart-row');
 
-      // Other has no tag to tick, so it is not a link.
-      open.disabled = !row.filterTags;
-      open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}${row.filterTags ? '. Show transactions' : ''}`);
+      open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}. Show transactions`);
       element.style.setProperty('--swatch', row.color);
       element.querySelector('.chart-bar span').style.width = row.width;
       element.querySelector('.chart-row-name').textContent = row.label;

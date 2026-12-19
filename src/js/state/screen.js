@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartOrder, spendingBreakdown, spendingTags, usualTagOrder } from '../domain/charts.js';
+import { chartOrder, chartRowKey, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
 import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveBook } from '../domain/book.js';
 import { formatMoney } from '../domain/money.js';
@@ -8,7 +8,7 @@ import { bookTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, fullDateLabel, listRow, momentLabel, tagFilterOptions, transactionListing, nextPerSchedule, recordYears, tagsLabel, upcomingHint, UNTAGGED } from './view-state.js';
+import { dateLabel, filterSummary, fullDateLabel, listRow, momentLabel, tagFilterOptions, transactionListing, nextPerSchedule, recordYears, tagsLabel, upcomingHint, CHART_ROW } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
@@ -77,6 +77,23 @@ function home() {
   });
 }
 
+/**
+ * The chart row opened from Charts, while it filters the list and its chart still exists: its label for the tag filter,
+ * and which expenses it holds, by the chart's own counting rule, so the list adds up to the amount the row showed.
+ * @param {import('../domain/records.js').Book} book
+ * @returns {{label: string, holds: (transaction: {kind: string, tags?: string[]}) => boolean}|null}
+ */
+function openChartRow(book) {
+  const chart = ui.chartRow && ui.tags.includes(CHART_ROW) && book.charts.find(item => item.id === ui.chartRow.chartId);
+
+  if (!chart) return null;
+
+  const rowOf = chartRowKey(chart, usualTagOrder(book));
+  const { key, label } = ui.chartRow;
+
+  return { label, holds: transaction => transaction.kind === 'expense' && rowOf(transaction) === key };
+}
+
 /** The Transactions list, its result count and the filter button state. Runs only while Transactions is open. */
 function transactionsScreen() {
   if (ui.page !== 'transactions') return;
@@ -89,12 +106,16 @@ function transactionsScreen() {
   if (!book || !view) return;
 
   const tags = bookTags(book);
-  const { active } = tagFilterOptions(tags, chosen);
+  const chartRow = openChartRow(book);
+  const { active } = tagFilterOptions(tags, chosen, chartRow);
   const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
   // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
-  const listing = transactionListing(book, view, { today, filter, search, kind, tags: active.map(option => option.value), period });
+  const byRow = chartRow && active.some(option => option.value === CHART_ROW);
+  const shown = byRow ? { ...view, history: view.history.filter(chartRow.holds), pending: view.pending.filter(chartRow.holds) } : view;
+  const tagValues = active.map(option => option.value).filter(value => value !== CHART_ROW);
+  const listing = transactionListing(book, shown, { today, filter, search, kind, tags: tagValues, period });
   const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
 
   batch(() => {
@@ -117,7 +138,7 @@ function filterSheetScreen() {
   if (ui.page !== 'transactions' || !data.book) return;
 
   const { draftFilter: filter, draftKind: kind, draftTags: chosen, draftYear: year, draftMonth } = ui;
-  const { options, active } = tagFilterOptions(bookTags(data.book), chosen);
+  const { options, active } = tagFilterOptions(bookTags(data.book), chosen, openChartRow(data.book));
   const month = year ? draftMonth : '';
 
   batch(() => {
@@ -201,19 +222,13 @@ function chartsScreen() {
   const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
   const viewName = ui.chartView;
 
-  // Other opens Transactions on the tags it covers: the hidden ones, or every spending tag the chart did not pick plus Untagged.
-  // Like any tag row, the list also holds expenses that count elsewhere because they carry a higher tag too.
-  const picked = new Set((chart?.tags ?? []).map(tagKey));
-  const otherTags = everyTag
-    ? (chart.hidden ?? []).map(tagKey)
-    : [...spendingTags(book).map(tagKey).filter(key => !picked.has(key)), UNTAGGED];
-
+  // Each row opens Transactions on exactly the expenses it counted (its `key`), so the list adds up to the row.
   // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
   const rowsOf = part => [
     ...part.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
-      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, filterTags: [tagKey(slice.tag)], label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(part.untagged > 0 ? [{ key: 'untagged', filterTags: [UNTAGGED], label: 'Untagged', amount: part.untagged, color: 'var(--series-other)' }] : []),
-    ...(part.other > 0 && !hidden ? [{ key: 'other', filterTags: otherTags, label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
+      .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(part.untagged > 0 ? [{ key: 'untagged', label: 'Untagged', amount: part.untagged, color: 'var(--series-other)' }] : []),
+    ...(part.other > 0 && !hidden ? [{ key: 'other', label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
   ];
   // What the chart totals: everything spent, or only the picked tags when the rest is hidden.
   const totalOf = part => hidden ? part.slices.reduce((sum, slice) => sum + slice.amount, 0) : part.spent;

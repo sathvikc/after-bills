@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { dayLabel, filterSummary, groupRuns, transactionListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, UNTAGGED } from '../src/js/state/view-state.js';
+import { dayLabel, filterSummary, groupRuns, transactionListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, CHART_ROW, UNTAGGED } from '../src/js/state/view-state.js';
 import { transactionName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 import { frequencyLabel } from '../src/js/domain/records.js';
 
@@ -409,4 +409,15 @@ test('Activity splits each month into days, and every row carries the balance af
     ['a:2026-11', [['a:2026-11:2026-11-30', 10n, [['a', 90n, '']]]]]
   ]);
   assert.equal(listing.count, 3);
+});
+
+test('a chart row opened from Charts is offered first in the tag filter, and filters only while ticked', () => {
+  const row = { label: 'Other in All tags' };
+  const opened = tagFilterOptions(['Car'], [CHART_ROW], row);
+
+  assert.deepEqual(opened.options.map(option => [option.value, option.checked]), [['', false], [CHART_ROW, true], ['car', false], [UNTAGGED, false]]);
+  assert.deepEqual(opened.active.map(option => option.label), ['Other in All tags']);
+  assert.equal(tagFilterOptions(['Car'], [], row).options[0].checked, true);
+  // Without a row to offer, the value is dropped like a tag no record carries any more.
+  assert.deepEqual(tagFilterOptions(['Car'], [CHART_ROW]).active, []);
 });

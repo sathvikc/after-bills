@@ -145,15 +145,23 @@ export function recordYears(records, today) {
 /** The filter value for records without tags. Tags never start with "#", so it cannot clash with one. */
 export const UNTAGGED = '#untagged';
 
+/** The filter value for a chart row opened from Charts. Like UNTAGGED, it cannot clash with a tag. */
+export const CHART_ROW = '#chart-row';
+
 /**
- * The tag filter's choices: All tags first, ticked when no tag is chosen, then each tag in use and Untagged. A chosen
- * tag that no record carries any more is dropped from `active`, so it stops filtering.
+ * The tag filter's choices: All tags first, ticked when no tag is chosen, then the chart row opened from Charts (if
+ * any), each tag in use and Untagged. A chosen tag that no record carries any more is dropped from `active`, so it
+ * stops filtering.
  * @param {string[]} tags Tags in use, in the order to list them.
  * @param {string[]} chosen Chosen tag keys.
+ * @param {{label: string}|null} [chartRow] The chart row opened from Charts, offered as a choice while it exists.
  * @returns {{options: {value: string, label: string, checked: boolean}[], active: {value: string, label: string}[]}}
  */
-export function tagFilterOptions(tags, chosen) {
-  const choices = [...tags.map(tag => ({ value: tagKey(tag), label: `#${tag}` })), { value: UNTAGGED, label: 'Untagged' }];
+export function tagFilterOptions(tags, chosen, chartRow = null) {
+  const choices = [
+    ...(chartRow ? [{ value: CHART_ROW, label: chartRow.label }] : []),
+    ...tags.map(tag => ({ value: tagKey(tag), label: `#${tag}` })), { value: UNTAGGED, label: 'Untagged' }
+  ];
   const active = choices.filter(choice => chosen.includes(choice.value));
 
   return {

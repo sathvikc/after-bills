@@ -165,6 +165,26 @@ export function chartCounter(chart, allTags = []) {
 }
 
 /**
+ * A function giving the chart row each expense counts toward: `t:` and the tag's key for a tag row, `untagged` on an
+ * every-tag chart for an expense with no tags, and `other` for the rest. Each expense lands in exactly one row, so the
+ * expenses of a row add up to the amount the chart shows for it.
+ * @param {{tags: string[], rest: string, hidden?: string[]}} chart
+ * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
+ * @returns {(transaction: {tags?: string[]}) => string}
+ */
+export function chartRowKey(chart, allTags = []) {
+  const countedTag = chartCounter(chart, allTags);
+
+  return transaction => {
+    const tag = countedTag(transaction);
+
+    if (tag !== undefined) return `t:${tagKey(tag)}`;
+
+    return chart.rest === 'tags' && !transaction.tags?.length ? 'untagged' : 'other';
+  };
+}
+
+/**
  * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
  * carries (the chart's order, not the transaction's). With rest 'tags', an expense carrying none of them counts
  * toward its highest tag in chartOrder. On such a chart an expense with no tags is Untagged; everything else left
@@ -179,6 +199,7 @@ export function chartCounter(chart, allTags = []) {
 export function spendingBreakdown(history, chart, range, allTags = []) {
   const slices = new Map(chart.tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
   const countedTag = chartCounter(chart, allTags);
+  const rowOf = chartRowKey(chart, allTags);
   let spent = 0;
   let received = 0;
   let untagged = 0;
@@ -193,17 +214,19 @@ export function spendingBreakdown(history, chart, range, allTags = []) {
     }
 
     spent += transaction.amount;
-    const tag = countedTag(transaction);
+    const row = rowOf(transaction);
 
-    if (tag === undefined && chart.rest === 'tags' && !transaction.tags?.length) {
+    if (row === 'untagged') {
       untagged += transaction.amount;
       continue;
     }
 
-    if (tag === undefined) {
+    if (row === 'other') {
       other += transaction.amount;
       continue;
     }
+
+    const tag = countedTag(transaction);
 
     if (!slices.has(tagKey(tag))) slices.set(tagKey(tag), { tag, amount: 0 });
 
