@@ -223,21 +223,21 @@ const rows = new WeakMap();
 /**
  * One stable row object per record and list, so a keyed list skips rows that did not change and still redraws
  * labels when the day turns. `type` is record, pending or schedule. `date` is shown in the row only where no day
- * header above it says it (the Home cards); `next` is a schedule's next unpaid date and `balance` the cash right
- * after a recorded transaction.
+ * header above it says it (the Home cards); `next` is a schedule's next unpaid date, `occurrence` that date's
+ * transaction (so a Recurring row can mark it paid and open it), and `balance` the cash right after a recorded transaction.
  * @param {'record'|'pending'|'schedule'} type
  * @param {any} record
  * @param {string} today
- * @param {{date?: string, next?: string, balance?: bigint|null}} [details]
+ * @param {{date?: string, next?: string, occurrence?: any, balance?: bigint|null}} [details]
  */
-export function listRow(type, record, today, { date = '', next = '', balance = null } = {}) {
+export function listRow(type, record, today, { date = '', next = '', occurrence = null, balance = null } = {}) {
   const slot = `${type}${date ? ':dated' : ''}`;
   let bySlot = rows.get(record);
   const kept = bySlot?.[slot];
 
   if (!bySlot) rows.set(record, bySlot = {});
-  if (kept?.today !== today || kept.date !== date || kept.next !== next || kept.balance !== balance) {
-    bySlot[slot] = { key: `${type}:${record.id}`, type, record, today, date, next, balance };
+  if (kept?.today !== today || kept.date !== date || kept.next !== next || kept.occurrence !== occurrence || kept.balance !== balance) {
+    bySlot[slot] = { key: `${type}:${record.id}`, type, record, today, date, next, occurrence, balance };
   }
 
   return bySlot[slot];
@@ -336,15 +336,15 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
     const next = new Map();
 
     for (const transaction of view.pending) {
-      if (transaction.seriesId && !(next.get(transaction.seriesId) <= transaction.date)) next.set(transaction.seriesId, transaction.date);
+      if (transaction.seriesId && !(next.get(transaction.seriesId)?.date <= transaction.date)) next.set(transaction.seriesId, transaction);
     }
 
     // Active schedules come in the order they are next due; one with no unpaid date left goes last. Stopped ones stay A to Z.
-    const byNext = (a, b) => (next.get(a.id) ?? '9999-12-31').localeCompare(next.get(b.id) ?? '9999-12-31');
+    const byNext = (a, b) => (next.get(a.id)?.date ?? '9999-12-31').localeCompare(next.get(b.id)?.date ?? '9999-12-31');
     const running = schedules.filter(schedule => !schedule.paused && !(schedule.endsOn && schedule.endsOn < today)).sort(byNext);
     const group = (key, title, items, perMonth) => ({
       key, title, perMonth, ...(perMonth ? totals(items, monthlyCost) : {}),
-      days: [{ key: `${key}:all`, title: '', rows: items.map(schedule => listRow('schedule', schedule, today, { next: next.get(schedule.id) ?? '' })) }]
+      days: [{ key: `${key}:all`, title: '', rows: items.map(schedule => listRow('schedule', schedule, today, { next: next.get(schedule.id)?.date ?? '', occurrence: next.get(schedule.id) ?? null })) }]
     });
 
     groups = [

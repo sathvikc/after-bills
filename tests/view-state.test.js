@@ -117,6 +117,8 @@ test('Upcoming lists overdue, then each month with every date due in it, and Rec
     ['Active', 38900n + 4333n, 893750n, [['s-emi', '2026-12-10'], ['s-pay', '2026-12-15'], ['s-gym', '']]],
     ['Paused', undefined, undefined, [['s-old', ''], ['s-tv', '']]]
   ]);
+  // Each row carries its next unpaid date's transaction, so the row can mark that date paid and open it.
+  assert.deepEqual(rowsOf(recurring.groups[0]).map(row => row.occurrence?.id ?? null), ['emi', 'pay', null]);
   assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
 });
 

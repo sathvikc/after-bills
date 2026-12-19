@@ -309,7 +309,8 @@ function balanceStatus(balance) {
 /**
  * Repeat options for every transaction list. A row from `listRow` says its type: a recorded transaction shows
  * the balance after it, an unpaid one gets a round check over its icon that marks it paid or received, and a
- * schedule shows its next date and opens the schedule sheet.
+ * schedule shows its next date. A schedule with an unpaid date gets the same check for that date and opens the same
+ * sheet as the date does in Upcoming; one without opens the schedule sheet.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function transactionRows(editor) {
@@ -317,13 +318,14 @@ export function transactionRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const open = () => (element.row.type === 'schedule' ? editor.editSchedule : editor.editTransaction)(element.row.record);
+      const open = () => element.row.type === 'schedule' && !element.row.occurrence
+        ? editor.editSchedule(element.row.record) : editor.editTransaction(element.row.occurrence ?? element.row.record);
       const parts = transactionButton(open);
 
       element.className = row.type === 'record' ? 'record-row' : `record-row ${row.type}-row`;
       element.append(parts.edit);
 
-      if (row.type === 'pending') {
+      if (row.type === 'pending' || row.type === 'schedule') {
         // The icon is the check, like a to-do circle: it sits where every row's icon sits.
         parts.mark = node('span', { className: 'tile round', 'aria-hidden': 'true' });
         parts.settle = node('button', { type: 'button', className: 'button settle-tile' }, parts.mark,
@@ -334,7 +336,7 @@ export function transactionRows(editor) {
 
           element.classList.add('settling');
           await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280));
-          await editor.settle(element.row.record, parts.settle);
+          await editor.settle(element.row.occurrence ?? element.row.record, parts.settle);
           element.classList.remove('settling');
         });
         element.append(parts.settle);
@@ -373,12 +375,18 @@ export function transactionRows(editor) {
         : type === 'schedule' ? `${record.kind === 'income' ? 'income' : 'bill'} ${money}` : money;
       const label = [title, amount, on, side.spoken ?? side.text, repeats, tags].filter(Boolean).join(', ');
 
-      parts.edit.setAttribute('aria-label', `${label}. ${type === 'schedule' ? 'Edit schedule' : 'Edit'}`);
+      parts.edit.setAttribute('aria-label', `${label}. ${type === 'schedule' && !row.occurrence ? 'Edit schedule' : 'Edit'}`);
       element.classList.toggle('stopped', Boolean(side.stopped));
 
       if (parts.mark) {
+        // A schedule row shows the check only while it has an unpaid date; it then lays out like an unpaid row.
+        const settles = type === 'pending' || Boolean(row.occurrence);
+        const due = type === 'schedule' && row.occurrence ? `, ${dateLabel(row.occurrence.date, today)}` : '';
+
+        element.classList.toggle('pending-row', settles);
+        parts.settle.hidden = !settles;
         recordTile(parts.mark, record);
-        parts.settle.setAttribute('aria-label', `${record.kind === 'income' ? 'Mark received' : 'Mark paid'}: ${title}`);
+        parts.settle.setAttribute('aria-label', `${record.kind === 'income' ? 'Mark received' : 'Mark paid'}: ${title}${due}`);
       }
     }
   };
