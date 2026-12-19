@@ -192,15 +192,41 @@ function releaseDates(book, id, version, from = '') {
   });
 }
 
-/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time transactions. */
-export function deleteSchedule(book, { id, expectedVersion }) {
+/**
+ * The autopay dates of a schedule on or before today that read as paid but were never stored, as stored payments, so
+ * deleting the schedule keeps them like any recorded payment.
+ * @param {import('./records.js').Book} book
+ * @param {import('./records.js').Schedule} schedule
+ * @param {string|null} today
+ * @returns {import('./records.js').Transaction[]}
+ */
+function autopaidDates(book, schedule, today) {
+  if (!today) return [];
+
+  const stored = new Set(book.transactions.map(transaction => transaction.id));
+
+  return schedule.periods.filter(period => period.autopay).flatMap(period =>
+    [...occurrenceDates(period, today)].filter(date => !stored.has(occurrenceId(schedule.id, date)))
+      .map(date => occurrence(schedule, period, date, today)));
+}
+
+/**
+ * Unpaid occurrences go with the schedule. Recorded payments, autopay dates on or before `today` among them, stay in
+ * the book as one-time transactions.
+ * @param {import('./records.js').Book} book
+ * @param {{id: string, expectedVersion: number}} input
+ * @param {string|null} [today]
+ * @returns {import('./records.js').Book}
+ */
+export function deleteSchedule(book, { id, expectedVersion }, today = null) {
   const schedule = book.schedules.find(item => item.id === id);
 
   if (!schedule) return book;
 
   requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  const kept = { ...book, transactions: [...book.transactions, ...autopaidDates(book, schedule, today)] };
 
-  return { ...book, transactions: releaseDates(book, id, book.revision + 1), schedules: book.schedules.filter(item => item !== schedule) };
+  return { ...book, transactions: releaseDates(kept, id, book.revision + 1), schedules: book.schedules.filter(item => item !== schedule) };
 }
 
 /**
@@ -209,9 +235,10 @@ export function deleteSchedule(book, { id, expectedVersion }) {
  * `from` is deleted outright. Recorded payments on or after `from` stay as one-time transactions.
  * @param {import('./records.js').Book} book
  * @param {{id: string, expectedVersion: number, from: string}} input
+ * @param {string|null} [today] Keeps autopay dates on or before it when the whole schedule goes.
  * @returns {import('./records.js').Book}
  */
-export function deleteScheduleFrom(book, { id, expectedVersion, from }) {
+export function deleteScheduleFrom(book, { id, expectedVersion, from }, today = null) {
   const schedule = book.schedules.find(item => item.id === id);
 
   requireValid(schedule, 'This schedule was deleted in another tab.');
@@ -224,7 +251,7 @@ export function deleteScheduleFrom(book, { id, expectedVersion, from }) {
   const periods = schedule.periods.filter(period => period.from < from && period.anchor <= cut)
     .map(period => ({ ...period, endsOn: period.endsOn && period.endsOn < cut ? period.endsOn : cut }));
 
-  if (!periods.length) return deleteSchedule(book, { id, expectedVersion });
+  if (!periods.length) return deleteSchedule(book, { id, expectedVersion }, today);
 
   const { from: _from, until: _until, version: _version, ...last } = periods.at(-1);
 

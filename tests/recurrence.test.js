@@ -201,6 +201,31 @@ test('autopay occurrences read as paid from their date, and turning it off keeps
   assert.equal(Object.hasOwn(book.schedules[0], 'autopay'), false);
 });
 
+test('deleting an autopay schedule keeps the dates it already paid, even ones never stored', () => {
+  const solar = { id: 'solar', kind: 'expense', amount: 65000, description: 'Solar', tags: ['EMI'], anchor: '2026-10-08', frequency: 'monthly', autopay: true };
+  let book = change(emptyBook(), solar, '2026-10-01');
+
+  // October was settled by hand, so it is stored; November and December read as paid without being stored.
+  book = { ...settleTransaction(book, { id: 'r:solar:2026-10-08', expectedVersion: 1, amount: 65000, date: '2026-10-08' }, '2026-10-08'), revision: 2 };
+  // Turning autopay off then on again splits the schedule into periods; both keep their paid dates.
+  book = change(book, { ...solar, autopay: false }, '2026-11-20');
+  book = change(book, { ...solar, autopay: true }, '2026-11-25');
+  const before = deriveBook(book, '2026-12-19');
+
+  assert.deepEqual(before.history.map(transaction => transaction.date), ['2026-12-08', '2026-11-08', '2026-10-08']);
+
+  const deleted = { ...deleteSchedule(book, { id: 'solar', expectedVersion: book.schedules[0].version }, '2026-12-19'), revision: book.revision + 1 };
+  const after = deriveBook(deleted, '2026-12-19');
+
+  assert.deepEqual(deleted.schedules, []);
+  assert.deepEqual(after.history.map(transaction => [transaction.id, transaction.seriesId, transaction.settledOn, transaction.amount]), [
+    ['solar-2026-12-08', null, '2026-12-08', 65000], ['solar-2026-11-08', null, '2026-11-08', 65000], ['solar-2026-10-08', null, '2026-10-08', 65000]
+  ]);
+  assert.equal(after.cash, before.cash);
+  assert.deepEqual(after.pending, []);
+  assert.doesNotThrow(() => parseBackup(exportBackup(deleted)));
+});
+
 test('a weekly schedule near the year 9999 stops at the last date that exists', () => {
   const period = { anchor: '9999-12-20', frequency: 'weekly', from: '9999-12-20', until: null, endsOn: null };
 
