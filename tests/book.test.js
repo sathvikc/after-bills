@@ -4,7 +4,7 @@ import { exportBackup, parseBackup } from '../src/js/domain/backup.js';
 import { changeSettings, deleteTransaction, deriveBook, renameTag, saveTransaction, settleTransaction, undoSettle } from '../src/js/domain/book.js';
 import { formatMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
-import { changeSchedule, deleteSchedule, findTransaction } from '../src/js/domain/recurrence.js';
+import { changeSchedule, deleteSchedule, deleteScheduleFrom, findTransaction } from '../src/js/domain/recurrence.js';
 import { withTags } from '../src/js/state/view-state.js';
 
 const today = '2026-01-10';
@@ -130,14 +130,63 @@ test('deleting a one-time transaction restores cash or reservations and ignores 
   assert.equal(deleteTransaction(book, { id: 'typo', expectedVersion: typo.version }), book);
 });
 
-test('deleting checks the version and leaves recurring occurrences to Skip', () => {
+test('deleting checks the version, and a date of a schedule is skipped so it never comes back unpaid', () => {
   let book = { ...add(emptyBook(), 'lunch', 100, today), revision: 1 };
 
+  book.settings = { ...book.settings, openingBalance: 1000 };
   assert.throws(() => deleteTransaction(book, { id: 'lunch', expectedVersion: 99 }), /changed in another tab/);
-  book = { ...changeSchedule(book, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-15', frequency: 'monthly', expectedVersion: null }, today), revision: 2 };
-  const gym = findTransaction(book, 'r:gym:2026-01-15');
+  book = { ...changeSchedule(book, { id: 'gym', kind: 'expense', amount: 50, description: 'Gym', category: '', anchor: '2026-01-05', frequency: 'monthly', expectedVersion: null }, '2026-01-05'), revision: 2 };
+  const unpaid = findTransaction(book, 'r:gym:2026-02-05');
 
-  assert.throws(() => deleteTransaction(book, { id: gym.id, expectedVersion: gym.version }), /recurring/);
+  book = { ...deleteTransaction(book, { id: unpaid.id, expectedVersion: unpaid.version }, today), revision: 3 };
+  assert.equal(findTransaction(book, unpaid.id).status, 'skipped');
+
+  // A recorded payment from a schedule can be deleted too: the money goes back and the date stays settled as skipped.
+  const first = findTransaction(book, 'r:gym:2026-01-05');
+
+  book = { ...settleTransaction(book, { id: first.id, expectedVersion: first.version, amount: 50, date: '2026-01-05' }, today), revision: 4 };
+  assert.equal(deriveBook(book, today).cash, 850n);
+  const paid = findTransaction(book, first.id);
+
+  book = { ...deleteTransaction(book, { id: paid.id, expectedVersion: paid.version }, today), revision: 5 };
+
+  const view = deriveBook(book, today);
+
+  assert.equal(view.cash, 900n);
+  assert.deepEqual(view.pending.filter(item => item.seriesId === 'gym').map(item => item.date).slice(0, 2), ['2026-03-05', '2026-04-05']);
+  assert.equal(book.schedules[0].anchor, '2026-01-05');
+  assert.doesNotThrow(() => parseBackup(exportBackup(book)));
+});
+
+test('deleting a schedule from one date ends it the day before, and from its first date deletes it', () => {
+  let book = emptyBook();
+
+  book.settings = { ...book.settings, openingBalance: 1000 };
+  book = { ...changeSchedule(book, { id: 'pay', kind: 'income', amount: 400, description: 'Pay', category: '', anchor: '2026-01-03', frequency: 'monthly', expectedVersion: null }, '2026-01-03'), revision: 1 };
+  const january = findTransaction(book, 'r:pay:2026-01-03');
+
+  book = { ...settleTransaction(book, { id: january.id, expectedVersion: january.version, amount: 410, date: '2026-01-03' }, today), revision: 2 };
+  const march = findTransaction(book, 'r:pay:2026-03-03');
+
+  // March was paid early, then the rest of the schedule is deleted from February: March stays as a one-time payment.
+  book = { ...settleTransaction(book, { id: march.id, expectedVersion: march.version, amount: 400, date: today }, today), revision: 3 };
+  book = { ...deleteScheduleFrom(book, { id: 'pay', expectedVersion: book.schedules[0].version, from: '2026-02-03' }), revision: 4 };
+
+  const view = deriveBook(book, today);
+
+  assert.equal(book.schedules[0].endsOn, '2026-02-02');
+  assert.deepEqual(view.pending.filter(item => item.seriesId === 'pay'), []);
+  assert.equal(view.cash, 1810n);
+  assert.deepEqual(book.transactions.map(item => [item.id, item.seriesId, item.amount]), [['r:pay:2026-01-03', 'pay', 410], ['pay-2026-03-03', null, 400]]);
+  assert.doesNotThrow(() => parseBackup(exportBackup(book)));
+
+  // From its first date nothing is left to keep, so the schedule goes, like a duplicate added by mistake.
+  let duplicate = { ...changeSchedule(emptyBook(), { id: 'dup', kind: 'income', amount: 400, description: '', category: '', anchor: '2026-01-18', frequency: 'monthly', expectedVersion: null }, today), revision: 1 };
+
+  duplicate = deleteScheduleFrom(duplicate, { id: 'dup', expectedVersion: duplicate.schedules[0].version, from: '2026-01-18' });
+  assert.deepEqual(duplicate.schedules, []);
+  assert.deepEqual(deriveBook(duplicate, today).pending, []);
+  assert.throws(() => deleteScheduleFrom(book, { id: 'pay', expectedVersion: 1, from: '2026-02-03' }), /changed in another tab/);
 });
 
 test('deleting a schedule removes unpaid occurrences and keeps recorded payments as one-time transactions', () => {

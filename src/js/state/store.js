@@ -5,7 +5,7 @@ import { localToday } from '../domain/dates.js';
 import { deleteChart, saveChart } from '../domain/charts.js';
 import { changeFromOccurrence, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
-import { changeSchedule, deleteSchedule } from '../domain/recurrence.js';
+import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
 import { createLock, lockAvailable, verifyLock } from './lock.js';
 import { remotes } from './remotes.js';
@@ -319,8 +319,9 @@ export const actions = {
   changeSchedule: input => currencyWrite(input, changeSchedule),
   changeFromOccurrence: input => currencyWrite(input, changeFromOccurrence),
   repeatTransaction: (transaction, schedule) => currencyWrite(schedule, (book, input, today) => repeatTransaction(book, transaction, input, today)),
-  deleteTransaction: input => write(book => deleteTransaction(book, input)),
+  deleteTransaction: input => write((book, today) => deleteTransaction(book, input, today)),
   deleteSchedule: input => write(book => deleteSchedule(book, input)),
+  deleteScheduleFrom: input => write(book => deleteScheduleFrom(book, input)),
   changeSettings: (input, expected) => write(book => changeSettings(book, input, expected)),
   saveChart: input => write(book => saveChart(book, input)),
   deleteChart: id => write(book => deleteChart(book, id)),

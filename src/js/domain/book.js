@@ -137,14 +137,22 @@ export function skipTransaction(book, { id, expectedVersion }) {
   return replaceTransaction(book, { ...transaction, status: 'skipped' });
 }
 
-/** Remove a one-time transaction. Recurring occurrences are skipped or removed with their schedule. */
-export function deleteTransaction(book, { id, expectedVersion }) {
-  const transaction = book.transactions.find(item => item.id === id);
+/**
+ * Remove a transaction. A date of a schedule, paid or not, is kept as skipped instead, so it never comes back as
+ * unpaid; the schedule and its other dates stay as they are. A committed retry returns the same book.
+ * @param {import('./records.js').Book} book
+ * @param {{id: string, expectedVersion: number|null}} input
+ * @param {string|null} [today]
+ * @returns {import('./records.js').Book}
+ */
+export function deleteTransaction(book, { id, expectedVersion }, today = null) {
+  const transaction = findTransaction(book, id, today);
 
-  if (!transaction && !findTransaction(book, id)) return book;
+  if (!transaction || transaction.status === 'skipped') return book;
 
-  requireValid(!transaction?.seriesId && transaction, 'A recurring transaction cannot be deleted. Skip it or delete its schedule.');
   checkVersion(transaction, expectedVersion);
+
+  if (transaction.seriesId) return replaceTransaction(book, { ...transaction, status: 'skipped', settledOn: null });
 
   return { ...book, transactions: book.transactions.filter(item => item.id !== id) };
 }

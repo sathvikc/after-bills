@@ -172,18 +172,15 @@ export function changeSchedule(book, input, today) {
   };
 }
 
-/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time transactions. */
-export function deleteSchedule(book, { id, expectedVersion }) {
-  const schedule = book.schedules.find(item => item.id === id);
-
-  if (!schedule) return book;
-
-  requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
-  const version = book.revision + 1;
+/**
+ * Release a schedule's stored dates from `from` on (all of them without it): unpaid and skipped ones go, recorded
+ * payments stay in the book as one-time transactions.
+ */
+function releaseDates(book, id, version, from = '') {
   const ids = new Set(book.transactions.map(transaction => transaction.id));
 
-  const transactions = book.transactions.flatMap(transaction => {
-    if (transaction.seriesId !== id) return [transaction];
+  return book.transactions.flatMap(transaction => {
+    if (transaction.seriesId !== id || transaction.occurrenceOn < from) return [transaction];
     if (transaction.status !== 'posted') return [];
 
     const detached = `${id.slice(0, 69)}-${transaction.occurrenceOn}`;
@@ -193,6 +190,47 @@ export function deleteSchedule(book, { id, expectedVersion }) {
 
     return [{ ...transaction, id: detached, seriesId: null, occurrenceOn: null, version }];
   });
+}
 
-  return { ...book, transactions, schedules: book.schedules.filter(item => item !== schedule) };
+/** Unpaid occurrences go with the schedule. Recorded payments stay in the book as one-time transactions. */
+export function deleteSchedule(book, { id, expectedVersion }) {
+  const schedule = book.schedules.find(item => item.id === id);
+
+  if (!schedule) return book;
+
+  requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
+
+  return { ...book, transactions: releaseDates(book, id, book.revision + 1), schedules: book.schedules.filter(item => item !== schedule) };
+}
+
+/**
+ * Delete a schedule from one date on, like deleting "this and following events" in a calendar: the schedule ends the
+ * day before, its later unpaid dates go, and dates before stay as they are. A schedule with no dates left before
+ * `from` is deleted outright. Recorded payments on or after `from` stay as one-time transactions.
+ * @param {import('./records.js').Book} book
+ * @param {{id: string, expectedVersion: number, from: string}} input
+ * @returns {import('./records.js').Book}
+ */
+export function deleteScheduleFrom(book, { id, expectedVersion, from }) {
+  const schedule = book.schedules.find(item => item.id === id);
+
+  requireValid(schedule, 'This schedule was deleted in another tab.');
+  requireValid(schedule.version === expectedVersion, 'This schedule changed in another tab. Reopen it and try again.');
+  requireValid(isDate(from), 'Enter a valid date.');
+
+  const cut = addDays(from, -1);
+  const version = book.revision + 1;
+  // A period that starts on or after `from`, or whose first date is after the cut, has no date left to keep.
+  const periods = schedule.periods.filter(period => period.from < from && period.anchor <= cut)
+    .map(period => ({ ...period, endsOn: period.endsOn && period.endsOn < cut ? period.endsOn : cut }));
+
+  if (!periods.length) return deleteSchedule(book, { id, expectedVersion });
+
+  const { from: _from, until: _until, version: _version, ...last } = periods.at(-1);
+
+  return {
+    ...book,
+    transactions: releaseDates(book, id, version, from),
+    schedules: book.schedules.map(item => item === schedule ? { ...schedule, ...last, periods, version } : item)
+  };
 }

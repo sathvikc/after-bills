@@ -502,18 +502,48 @@ export function createEditor(notify) {
     }, { removal: transaction ? transactionRemoval(transaction) : undefined });
   }
 
-  /** A one-time transaction can be deleted. A recurring occurrence can only be skipped while it is unpaid. */
+  /**
+   * Every transaction can be deleted from its sheet. A date of a schedule follows the sheet's scope choice: this date
+   * only (it stays skipped, so it never comes back as unpaid), or this and later dates (the schedule ends the day before,
+   * or goes when nothing comes before). A recorded payment from a schedule goes on its own; the schedule stays.
+   */
   function transactionRemoval(transaction) {
-    if (transaction.seriesId) {
-      return transaction.status === 'pending' ? { label: 'Skip date', run: () => skip(transaction) } : undefined;
+    const kind = transaction.kind === 'income' ? 'Income' : 'Expense';
+    const name = transactionName(transaction);
+    const deleteOne = () => actions.deleteTransaction({ id: transaction.id, expectedVersion: transaction.version });
+
+    if (!transaction.seriesId) {
+      return {
+        label: 'Delete',
+        run: () => confirmDelete(`Delete ${kind.toLowerCase()}?`, `Delete ${name}? This cannot be undone.`, `${kind} deleted.`, deleteOne)
+      };
     }
 
-    const kind = transaction.kind === 'income' ? 'Income' : 'Expense';
+    if (transaction.status !== 'pending') {
+      return {
+        label: 'Delete',
+        run: () => confirmDelete('Delete payment?', `Delete this ${name} payment? The schedule and its other dates stay, and this date will not come back as unpaid.`,
+          'Payment deleted.', deleteOne)
+      };
+    }
+
+    const on = dateLabel(transaction.date, localToday());
 
     return {
       label: 'Delete',
-      run: () => confirmDelete(`Delete ${kind.toLowerCase()}?`, `Delete ${transactionName(transaction)}? This cannot be undone.`,
-        `${kind} deleted.`, () => actions.deleteTransaction({ id: transaction.id, expectedVersion: transaction.version }))
+      run: () => {
+        const running = runningSchedule(transaction.seriesId, localToday());
+
+        if (running && form.elements.namedItem('scope')?.value === 'later') {
+          confirmDelete(`Delete ${name} from ${on} on?`,
+            `Delete ${name} on ${on} and every later date? Earlier dates and recorded payments stay. If nothing comes before ${on}, the schedule is deleted.`,
+            'Later dates deleted.', () => actions.deleteScheduleFrom({ id: running.id, expectedVersion: running.version, from: transaction.occurrenceOn }));
+
+          return;
+        }
+
+        confirmDelete('Delete this date?', `Delete ${name} on ${on} only? Later dates stay.`, 'Date deleted.', deleteOne);
+      }
     };
   }
 
