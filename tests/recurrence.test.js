@@ -450,10 +450,50 @@ test('a change from an overdue or moved date saves that date too and changes the
   assert.deepEqual(view.map(transaction => [transaction.date, transaction.amount]), [['2026-12-01', 7000], ['2027-01-01', 7000]]);
   assert.equal(overdue.schedules[0].periods.at(-1).from, today);
 
+  // A new date moves this and every later date, like a calendar series; the old date goes.
   const jan = findTransaction(book, 'r:gym:2027-01-01', today);
-  const moved = changeFromOccurrence(book, { ...base, id: jan.id, expectedVersion: jan.version, date: '2027-01-05' }, today);
+  const moved = { ...changeFromOccurrence(book, { ...base, id: jan.id, expectedVersion: jan.version, date: '2027-01-05' }, today), revision: book.revision + 1 };
+  const dates = deriveBook(moved, today).pending.filter(transaction => transaction.seriesId === 'gym').slice(0, 4).map(transaction => [transaction.date, transaction.amount]);
 
-  assert.deepEqual(moved.transactions.map(transaction => [transaction.id, transaction.date, transaction.amount, transaction.status]), [['r:gym:2027-01-01', '2027-01-05', 7000, 'pending']]);
+  assert.deepEqual(dates, [['2026-12-01', 5000], ['2027-01-05', 7000], ['2027-02-05', 7000], ['2027-03-05', 7000]]);
+  assert.deepEqual(moved.transactions, []);
+  assert.equal(moved.schedules[0].anchor, '2027-01-05');
+
+  // An overdue date moved to today or later goes from Overdue, and the series follows the new day.
+  const shifted = { ...changeFromOccurrence(book, { ...base, date: '2026-12-10' }, today), revision: book.revision + 1 };
+  const after = deriveBook(shifted, today).pending.filter(transaction => transaction.seriesId === 'gym').slice(0, 2).map(transaction => [transaction.date, transaction.status]);
+
+  assert.deepEqual(after, [['2026-12-10', 'pending'], ['2027-01-10', 'pending']]);
+  assert.deepEqual(shifted.transactions.map(transaction => [transaction.id, transaction.status]), [['r:gym:2026-12-01', 'skipped']]);
+  assert.throws(() => changeFromOccurrence(book, { ...base, date: '2026-12-05' }, today), /today or a later date/);
+});
+
+test('this and later dates can take a new repeat, end date and autopay, or pause, from one date', () => {
+  const gym = { id: 'gym', kind: 'expense', amount: 5000, description: 'Gym', tags: [], anchor: '2026-12-01', frequency: 'monthly' };
+  const book = change(emptyBook(), gym, '2026-11-20');
+  const today = '2026-12-07';
+  const jan = findTransaction(book, 'r:gym:2027-01-01', today);
+  const base = { id: jan.id, expectedVersion: jan.version, scheduleVersion: book.schedules[0].version, kind: 'expense', amount: 5000, description: 'Gym', tags: [], date: jan.date };
+  const pending = changed => deriveBook({ ...changed, revision: book.revision + 1 }, today).pending.filter(transaction => transaction.seriesId === 'gym').map(transaction => transaction.date);
+
+  // Every 2 weeks from Jan 1; December stays monthly.
+  const biweekly = changeFromOccurrence(book, { ...base, frequency: 'biweekly' }, today);
+
+  assert.deepEqual(pending(biweekly).slice(0, 4), ['2026-12-01', '2027-01-01', '2027-01-15', '2027-01-29']);
+
+  // Ends in March, paid automatically.
+  const ending = changeFromOccurrence(book, { ...base, endsOn: '2027-03-01', autopay: true }, today);
+
+  assert.deepEqual(pending(ending), ['2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']);
+  assert.equal(ending.schedules[0].autopay, true);
+  assert.equal(ending.schedules[0].anchor, '2026-12-01');
+
+  // Paused from January: December is still due, January and later are gone.
+  const paused = changeFromOccurrence(book, { ...base, paused: true }, today);
+
+  assert.deepEqual(pending(paused), ['2026-12-01']);
+  assert.equal(paused.schedules[0].paused, true);
+  assert.throws(() => changeFromOccurrence(book, { ...base, paused: true, date: '2027-01-09' }, today), /not both/);
 });
 
 test('a change from one date is refused for a paused schedule and for a date already paid', () => {

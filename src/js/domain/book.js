@@ -176,11 +176,14 @@ export function repeatTransaction(book, transaction, schedule, today) {
 /**
  * Change one unpaid recurring occurrence and every later date of its schedule, like "this and following events" in a
  * calendar. The schedule takes the new amount, description and tags from the occurrence's own date, or from today when
- * that date has passed. The occurrence itself is saved too when the schedule change does not reach it: it is overdue,
- * moved to another date, or was edited on its own before. Dates already edited on their own keep their details.
+ * that date has passed. It can also take a new repeat, end date and autopay, or pause from that date. A new date, or a
+ * new repeat, starts the series again from that date, so later dates move with it; the old date goes. Otherwise the
+ * occurrence itself is saved too when the schedule change does not reach it: it is overdue or was edited on its own
+ * before. Dates already edited on their own keep their details.
  * @param {import('./records.js').Book} book
  * @param {{id: string, expectedVersion: number, scheduleVersion: number, currency: string, kind: string, amount: number,
- *   description: string, tags: string[], date: string}} input
+ *   description: string, tags: string[], date: string, frequency?: string, every?: number, endsOn?: string|null,
+ *   autopay?: boolean, paused?: boolean}} input
  * @param {string} today
  * @returns {import('./records.js').Book}
  */
@@ -197,13 +200,34 @@ export function changeFromOccurrence(book, input, today) {
   requireValid(schedule.version === input.scheduleVersion, 'This schedule changed in another tab. Reopen it and try again.');
   requireValid(transaction.kind === input.kind, 'The type of an existing transaction cannot change.');
 
-  const { id, paused, periods, version, ...current } = schedule;
-  const from = laterDate(today, transaction.occurrenceOn);
-  const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
-  const changed = changeSchedule(book, { ...current, ...details, id, expectedVersion: version, from }, today);
-  const stored = book.transactions.some(item => item.id === transaction.id);
+  const { id, paused, periods, version, every: _every, ...current } = schedule;
+  const repeat = input.frequency
+    ? { frequency: input.frequency, ...input.every !== undefined && { every: input.every } }
+    : { frequency: schedule.frequency, ...schedule.every !== undefined && { every: schedule.every } };
+  const settings = { ...input.endsOn !== undefined && { endsOn: input.endsOn }, ...input.autopay !== undefined && { autopay: input.autopay } };
+  const moved = input.date !== transaction.occurrenceOn;
+  const pausing = input.paused === true;
+  const restart = !pausing && (moved || repeat.frequency !== schedule.frequency || repeat.every !== schedule.every);
 
-  if (!stored && transaction.occurrenceOn >= from && input.date === transaction.occurrenceOn) return changed;
+  requireValid(!pausing || !moved, 'Pause from this date, or move it, but not both at once.');
+  requireValid(!(restart && moved) || input.date >= today, 'To move this and later dates, pick today or a later date.');
+
+  const from = laterDate(today, moved && input.date < transaction.occurrenceOn ? input.date : transaction.occurrenceOn);
+  const details = { kind: input.kind, amount: input.amount, description: input.description, tags: input.tags };
+  const changed = changeSchedule(book, {
+    ...current, ...repeat, ...settings, ...details, ...restart && { anchor: input.date }, id, expectedVersion: version, from, paused: pausing
+  }, today);
+  const stored = book.transactions.some(item => item.id === transaction.id);
+  // The old date still shows when it was stored, or is overdue and so lies before the change.
+  const stillShown = stored || transaction.occurrenceOn < from;
+
+  if (moved || pausing) {
+    if (!stillShown) return changed;
+
+    return skipTransaction(changed, { id: transaction.id, expectedVersion: findTransaction(changed, transaction.id).version });
+  }
+
+  if (!stillShown) return changed;
 
   return saveTransaction(changed, { ...details, id: transaction.id, date: input.date, expectedVersion: findTransaction(changed, transaction.id, today).version }, today);
 }

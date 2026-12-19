@@ -25,7 +25,9 @@ const sheet = state({
   firstLabel: 'Already paid on the first date', autopayLabel: 'Paid automatically',
   known: [], tags: [], tagText: '', tagsJson: '[]', suggestions: [], noSuggestions: true,
   description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
-  descriptionOpen: false, descriptionClosed: true, descriptionActiveId: ''
+  descriptionOpen: false, descriptionClosed: true, descriptionActiveId: '',
+  // On an unpaid date of a running schedule: whether the sheet changes this date only, and the repeat for later dates.
+  oneDate: true, seriesRepeat: 'monthly', seriesEveryHidden: true, seriesNote: ''
 });
 
 /** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
@@ -57,32 +59,32 @@ function repeatChoice({ frequency, every }) {
 }
 
 /** "Every [15] [days]", shown only while Custom is chosen. */
-function customField(schedule) {
+function customField(schedule, hiddenKey = 'everyHidden') {
   const custom = schedule && repeatUnits[schedule.frequency] && repeatChoice(schedule) === 'custom';
   const unit = custom ? schedule.frequency : 'days';
 
-  return node('div', { className: 'field', role: 'group', 'aria-labelledby': 'custom-repeat-label', 'data-hidden': 'everyHidden' },
+  return node('div', { className: 'field', role: 'group', 'aria-labelledby': 'custom-repeat-label', 'data-hidden': hiddenKey },
     node('span', { id: 'custom-repeat-label', text: 'Repeat every' }),
     node('div', { className: 'timing-grid' },
       node('input', {
         name: 'every', type: 'number', inputmode: 'numeric', min: 1, step: 1, required: true, value: custom ? schedule.every : 15,
-        'aria-label': 'How many', 'data-disabled': 'everyHidden'
+        'aria-label': 'How many', 'data-disabled': hiddenKey
       }),
-      selection('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months']], unit, { 'aria-label': 'Unit', 'data-disabled': 'everyHidden' })));
+      selection('unit', [['days', 'days'], ['weeks', 'weeks'], ['months', 'months']], unit, { 'aria-label': 'Unit', 'data-disabled': hiddenKey })));
 }
 
 /** The repeat a form asks for, as the schedule stores it. */
-function repeatDetails(values) {
-  const choice = values.get('repeat');
+function repeatDetails(values, name = 'repeat') {
+  const choice = values.get(name);
 
   if (choice === 'custom') return { frequency: values.get('unit'), every: Number(values.get('every')) };
 
   return presets[choice] ?? { frequency: choice };
 }
 
-function endField(value = '') {
-  return node('label', { className: 'field', 'data-hidden': 'endHidden' }, node('span', { text: 'Repeat through (optional)' }),
-    node('input', { name: 'endsOn', type: 'date', value, 'data-min': 'endMin', 'data-disabled': 'endHidden' }));
+function endField(value = '', hiddenKey = 'endHidden') {
+  return node('label', { className: 'field', 'data-hidden': hiddenKey }, node('span', { text: 'Repeat through (optional)' }),
+    node('input', { name: 'endsOn', type: 'date', value, 'data-min': 'endMin', 'data-disabled': hiddenKey }));
 }
 
 /** A new schedule starting on or before today can record that first date as done, so it shows in Activity. */
@@ -94,9 +96,9 @@ function firstField(checked = true) {
 }
 
 /** Shown whenever the sheet repeats, so adding a schedule and editing it offer the same choices. */
-function autopayField(checked = false) {
-  return node('label', { className: 'check-field', 'data-hidden': 'endHidden' },
-    node('input', { type: 'checkbox', name: 'autopay', checked }),
+function autopayField(checked = false, hiddenKey = 'endHidden') {
+  return node('label', { className: 'check-field', 'data-hidden': hiddenKey },
+    node('input', { type: 'checkbox', name: 'autopay', checked, 'data-disabled': hiddenKey }),
     node('span', { 'data-bind': 'autopayLabel' }),
     node('small', { className: 'muted', text: 'On its date it moves to Activity at this amount, without a tap. For autopay bills and fixed pay.' }));
 }
@@ -202,6 +204,8 @@ function deriveSheet() {
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.endHidden = !repeating;
   sheet.everyHidden = frequency !== 'custom';
+  sheet.seriesEveryHidden = sheet.oneDate || sheet.seriesRepeat !== 'custom';
+  sheet.seriesNote = sheet.oneDate ? 'Only this date changes. A new date moves just this one.' : 'This date and every later one change. A new date moves them all.';
   sheet.endMin = anchor || '0001-01-01';
   sheet.firstHidden = !(mode === 'transaction' && frequency && anchor && anchor <= today);
   sheet.firstLabel = kind === 'income' ? 'Already received on the first date' : 'Already paid on the first date';
@@ -215,7 +219,7 @@ function deriveSheet() {
   sheet.noSuggestions = !offered.length;
   sheet.tagsJson = JSON.stringify([...tags, ...tagText.split(',')]);
 
-  if (mode !== 'confirm') sheet.saveLabel = repeating ? 'Save schedule' : 'Save transaction';
+  if (mode !== 'confirm') sheet.saveLabel = repeating || !sheet.oneDate ? 'Save schedule' : 'Save transaction';
 }
 
 /**
@@ -228,13 +232,18 @@ export function createEditor(notify) {
   const fields = document.querySelector('#editor-fields');
   const save = document.querySelector('#save-editor');
   const cancel = document.querySelector('#cancel-editor');
-  let submit, onRemove, opened;
+  let submit, onRemove, opened, shown, back;
 
   document.querySelector('#close-editor').append(icon('close'));
   document.querySelector('#remove-icon').append(icon('trash'));
 
   Object.assign(sheet, {
     closeSheet: () => dialog.close(),
+  // Cancel on a delete confirmation goes back to the sheet it came from, with what was typed there.
+  cancelSheet: () => back ? show(back.label, back.content, back.onSubmit, back.options) : dialog.close(),
+  scopeInput: event => {
+    if (event.target.name === 'scope') sheet.oneDate = event.target.value !== 'later';
+  },
     removeRecord: () => onRemove(),
     descriptionInput: () => Object.assign(sheet, { descriptionDismissed: false, descriptionActive: -1 }),
     descriptionFocus: () => Object.assign(sheet, { descriptionFocused: true, descriptionDismissed: false }),
@@ -370,7 +379,11 @@ export function createEditor(notify) {
   }
 
   /** `removal` fills the sheet's left action, used to delete or skip the record being edited. */
-  function show(label, content, onSubmit, { mode = 'transaction', action, destructive = false, removal } = {}) {
+  function show(label, content, onSubmit, options = {}) {
+    const { mode = 'transaction', action, destructive = false, removal } = options;
+
+    back = options.back ?? null;
+    shown = { label, content, onSubmit, options };
     Object.assign(sheet, {
       mode, title: label, destructive, noRemove: !removal, removeLabel: removal?.label ?? '', removeIconOnly: removal?.label === 'Delete',
       error: '', noError: true
@@ -407,7 +420,7 @@ export function createEditor(notify) {
       await run();
 
       return done;
-    }, { mode: 'confirm', action: 'Delete', destructive: true });
+    }, { mode: 'confirm', action: 'Delete', destructive: true, back: shown });
   }
 
   form.addEventListener('submit', async event => {
@@ -444,6 +457,7 @@ export function createEditor(notify) {
     const recorded = transaction?.status === 'posted';
 
     prepare(transaction, { kind, recorded, anchor: (recorded ? transaction?.settledOn : transaction?.date) ?? today, frequency: income ? 'monthly' : '' });
+  Object.assign(sheet, { oneDate: true, seriesRepeat: series ? repeatChoice(series) : 'monthly' });
     const date = dateField('date', recorded ? today : undefined);
     // A new or one-time transaction gets the whole Add sheet, so choosing a repeat turns it into a schedule.
     const repeatable = !transaction?.seriesId;
@@ -458,7 +472,8 @@ export function createEditor(notify) {
     const running = series && transaction.status === 'pending' ? runningSchedule(series.id, today) : null;
 
     // Right under the date, so the choice shows without scrolling: [amount, type, date, scope, description, tags].
-    if (running) content.splice(3, 0, scopeField(running));
+    // Choosing this and later dates also offers how the schedule repeats from here, so it needs no sheet of its own.
+  if (running) content.splice(3, 0, scopeField(running), ...seriesFields(running));
     if (repeatable) content.splice(3, 0, customField(), endField(), autopayField(), firstField(!transaction || recorded));
     if (series) content.unshift(scheduleCard(series, transaction, Boolean(running)));
 
@@ -485,9 +500,12 @@ export function createEditor(notify) {
       }
 
       if (running && values.get('scope') === 'later') {
-        await actions.changeFromOccurrence({ ...input, date: when, scheduleVersion: running.version });
+        await actions.changeFromOccurrence({
+          ...input, date: when, scheduleVersion: running.version, ...repeatDetails(values, 'seriesRepeat'),
+          endsOn: values.get('endsOn') || null, autopay: values.has('autopay'), paused: values.has('paused')
+        });
 
-        return 'Changes saved for this and later dates.';
+        return values.has('paused') ? 'Paused from this date.' : 'Changes saved for this and later dates.';
       }
 
       const book = await actions.saveTransaction({ ...input, date: when });
@@ -574,10 +592,11 @@ export function createEditor(notify) {
     const when = `${income ? 'Expected' : 'Due'} ${dateLabel(transaction.date, today)}${late > 0 ? `, ${late} ${late === 1 ? 'day' : 'days'} late` : ''}`;
     const notes = scoped ? [] : [node('span', { className: 'muted', text: 'Changes here apply to this date only.' })];
 
+    // A running schedule changes from here, under This and later dates; one that has stopped keeps its own sheet.
     return node('section', { className: 'schedule-card', 'aria-label': 'This date' },
       node('p', {}, node('strong', { text: [when, ...repeatDetail(schedule)].join(' · ') }), ...notes),
       node('div', { className: 'card-actions' },
-        button(income ? 'Mark received' : 'Mark paid', () => settleFromSheet(transaction), { className: 'primary small' }), edit));
+        button(income ? 'Mark received' : 'Mark paid', () => settleFromSheet(transaction), { className: 'primary small' }), ...scoped ? [] : [edit]));
   }
 
   /** Mark the open date paid or received today at the amount typed in the sheet, which a varying bill or paycheck needs. */
@@ -607,10 +626,24 @@ export function createEditor(notify) {
     const choice = (value, label, checked = false) => node('label', { className: 'check-field' },
       node('input', { type: 'radio', name: 'scope', value, checked }), node('span', { text: label }));
 
-    return node('fieldset', { className: 'field scope-choice' },
+    return node('fieldset', { className: 'field scope-choice', 'data-oninput': 'scopeInput' },
       node('legend', { text: 'Apply changes to' }),
       choice('one', 'This date only', true),
-      choice('later', `This and later ${transactionName(series)} dates`));
+      choice('later', `This and later ${transactionName(series)} dates`),
+      node('small', { className: 'muted', 'data-bind': 'seriesNote' }));
+  }
+
+  /** What This and later dates can also change: the repeat, its end, autopay and a pause, as on the schedule. */
+  function seriesFields(series) {
+    const repeat = field('Repeat', selection('seriesRepeat', repeatChoices, repeatChoice(series), { 'data-bind': 'seriesRepeat', 'data-disabled': 'oneDate' }));
+
+    repeat.dataset.hidden = 'oneDate';
+
+    return [repeat, customField(series, 'seriesEveryHidden'), endField(series.endsOn ?? '', 'oneDate'), autopayField(Boolean(series.autopay), 'oneDate'),
+      node('label', { className: 'check-field', 'data-hidden': 'oneDate' },
+        node('input', { type: 'checkbox', name: 'paused', 'data-disabled': 'oneDate' }),
+        node('span', { text: 'Pause from this date' }),
+        node('small', { className: 'muted', text: 'No new dates until you turn this off in Recurring. Recorded payments stay.' }))];
   }
 
   /** One tap records the expected amount (or the one given) today. The toast offers Undo and a way to correct the amount. */
