@@ -159,14 +159,14 @@ function details(values, currency) {
   };
 }
 
-/** Each suggestion, with the tags this description carried before moved to the front and marked. */
-function tagChoices(book, chosen, kind, description) {
+/** Each suggestion, with the tags this description carried before moved to the front and marked. A repeating record ranks the tags schedules use first. */
+function tagChoices(book, chosen, kind, description, repeating) {
   const matched = descriptionTags(book, description, kind);
   const marked = new Set(matched.map(tagKey));
 
   return [
     ...matched.map(tag => ({ tag, matched: true })),
-    ...suggestedTags(book, { chosen, kind }).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
+    ...suggestedTags(book, { chosen, kind, repeating }).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
   ];
 }
 
@@ -194,7 +194,7 @@ function deriveSheet() {
   const typed = tagKey(tagText.trim().replace(/^#+/, ''));
   const chosen = new Set(tags.map(tagKey));
   // Re-ranked as tags and the description change, so the next suggestion is the tag that usually goes with them.
-  const choices = data.book ? tagChoices(data.book, tags, kind, description) : known.map(tag => ({ tag, matched: false }));
+  const choices = data.book ? tagChoices(data.book, tags, kind, description, repeating) : known.map(tag => ({ tag, matched: false }));
   const offered = choices.filter(({ tag }) => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
   const options = data.book && mode !== 'confirm' ? descriptionSuggestions(data.book, description, kind) : [];
   const open = descriptionFocused && !descriptionDismissed && options.length > 0;

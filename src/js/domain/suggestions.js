@@ -20,7 +20,8 @@ const indexes = new WeakMap();
 /**
  * Everything the suggestions need, read from the book in one pass and kept for as long as that book is the
  * current one: a book is replaced, never changed, on every write, so a new one gets a new index.
- * - `tags`: each tag's spelling and how many records of each type carry it.
+ * - `tags`: each tag's spelling and how many records of each type carry it, overall and on repeating records (schedules
+ *   and the dates they recorded).
  * - `records` and `postings`: the tag keys of each tagged record, and for each tag the records that carry it, so
  *   pairing reads only the records holding a chosen tag.
  * - `descriptions`: for each type, every description used, most used first, with its usual spelling and the tags it
@@ -37,7 +38,7 @@ function suggestionIndex(book) {
   const postings = new Map();
   const found = { expense: new Map(), income: new Map() };
 
-  const read = record => {
+  const read = (record, repeating) => {
     const keys = [];
     const spelled = [];
 
@@ -52,12 +53,12 @@ function suggestionIndex(book) {
 
       const stat = tags.get(key);
 
-      if (stat) {
-        stat.total += 1;
-        stat[record.kind] += 1;
-      } else {
-        tags.set(key, { tag, total: 1, expense: record.kind === 'expense' ? 1 : 0, income: record.kind === 'income' ? 1 : 0 });
-      }
+      const item = stat ?? { tag, total: 0, expense: 0, income: 0, repeating: { expense: 0, income: 0 } };
+
+      item.total += 1;
+      item[record.kind] += 1;
+      if (repeating) item.repeating[record.kind] += 1;
+      if (!stat) tags.set(key, item);
 
       const posting = postings.get(key);
 
@@ -88,8 +89,8 @@ function suggestionIndex(book) {
     }
   };
 
-  for (const transaction of book.transactions) read(transaction);
-  for (const schedule of book.schedules) read(schedule);
+  for (const transaction of book.transactions) read(transaction, Boolean(transaction.seriesId));
+  for (const schedule of book.schedules) read(schedule, true);
 
   const descriptions = {};
 
@@ -112,13 +113,14 @@ function suggestionIndex(book) {
 /**
  * Every tag in use, best next pick first, for the tag suggestions. With tags already chosen, the tags most often
  * recorded together with all of them come first, then those most often recorded with the last one chosen, then with any
- * of them. After that, and with nothing chosen, tags used most on records of the same type (expense or income), then
- * most used overall.
+ * of them. After that, and with nothing chosen, tags used most on repeating records of the same type when the record
+ * being typed repeats (EMI and subscriptions for a new bill schedule), then tags used most on records of the same type
+ * (expense or income), then most used overall.
  * @param {import('./records.js').Book} book
- * @param {{chosen?: string[], kind?: string}} [options]
+ * @param {{chosen?: string[], kind?: string, repeating?: boolean}} [options]
  * @returns {string[]}
  */
-export function rankTags(book, { chosen = [], kind = '' } = {}) {
+export function rankTags(book, { chosen = [], kind = '', repeating = false } = {}) {
   const { tags, records, postings } = suggestionIndex(book);
   const picked = [...new Set(chosen.map(tagKey))];
   const last = picked.at(-1);
@@ -147,8 +149,8 @@ export function rankTags(book, { chosen = [], kind = '' } = {}) {
 
   const none = { all: 0, last: 0, any: 0 };
 
-  return [...tags].map(([key, stat]) => ({ ...stat, ...(pairs.get(key) ?? none), kind: stat[kind] ?? 0 }))
-    .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag))
+  return [...tags].map(([key, stat]) => ({ ...stat, ...(pairs.get(key) ?? none), kind: stat[kind] ?? 0, repeats: repeating ? stat.repeating[kind] ?? 0 : 0 }))
+    .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.repeats - a.repeats || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag))
     .map(({ tag }) => tag);
 }
 
@@ -156,7 +158,7 @@ export function rankTags(book, { chosen = [], kind = '' } = {}) {
  * The tags the add and edit sheets suggest: those in use, best next pick first (rankTags). A book with no tags yet gets
  * the starter tags instead; once it has tags of its own, they never come back, so a starter tag you renamed stays gone.
  * @param {import('./records.js').Book} book
- * @param {{chosen?: string[], kind?: string}} [options]
+ * @param {{chosen?: string[], kind?: string, repeating?: boolean}} [options]
  * @returns {string[]}
  */
 export function suggestedTags(book, options) {

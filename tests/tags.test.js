@@ -350,3 +350,20 @@ test('starter tags are suggested only until the book has tags, so a renamed star
   assert.deepEqual(suggestedTags(book, { kind: 'expense' }), ['Food']);
   assert.deepEqual(suggestedTags(book, { chosen: ['Food'], kind: 'income' }), ['Food']);
 });
+
+test('a repeating record suggests the tags schedules use first, learned from the book', () => {
+  let book = emptyBook();
+
+  for (const [id, tags] of [['a', ['Food']], ['b', ['Food']], ['c', ['Food']], ['f', ['Food']], ['d', ['Groceries']], ['e', ['Groceries']], ['g', ['Groceries']]]) {
+    book = saveTransaction(book, { id, currency: 'USD', kind: 'expense', amount: 500, description: '', tags, date: today, expectedVersion: null }, today);
+  }
+
+  book = changeSchedule(book, { id: 'card', kind: 'expense', amount: 2000, description: 'Card', tags: ['EMI'], anchor: today, frequency: 'monthly', expectedVersion: null }, today);
+  book = changeSchedule(book, { id: 'tv', kind: 'expense', amount: 900, description: 'TV', tags: ['Subscriptions'], anchor: today, frequency: 'monthly', expectedVersion: null }, today);
+  book = changeSchedule(book, { id: 'loan', kind: 'expense', amount: 9000, description: 'Loan', tags: ['EMI'], anchor: today, frequency: 'monthly', expectedVersion: null }, today);
+  book = changeSchedule(book, { id: 'pay', kind: 'income', amount: 9000, description: 'Pay', tags: ['Salary'], anchor: today, frequency: 'monthly', expectedVersion: null }, today);
+
+  assert.deepEqual(rankTags(book, { kind: 'expense' }).slice(0, 2), ['Food', 'Groceries']);
+  assert.deepEqual(rankTags(book, { kind: 'expense', repeating: true }).slice(0, 3), ['EMI', 'Subscriptions', 'Food']);
+  assert.deepEqual(rankTags(book, { kind: 'income', repeating: true })[0], 'Salary');
+});
