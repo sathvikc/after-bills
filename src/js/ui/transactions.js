@@ -63,16 +63,19 @@ function filterSheet() {
         node('div', { className: 'sheet-header' },
           node('h2', { id: 'filter-title', text: 'Filters' }),
           node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
-        node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
-        node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
-        node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'period-filter-label', 'data-hidden': 'periodHidden' },
-          node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
-          node('div', { className: 'period-filter' },
-            node('span', { className: 'select-shell' }, years), node('span', { className: 'select-shell' }, months))),
-        node('div', { className: 'filter-group', 'data-hidden': 'noChartRow' },
-          node('p', { className: 'filter-label', text: 'From Charts' }),
-          node('label', { className: 'check-field' },
-            node('input', { type: 'checkbox', 'data-bind': 'draftChartRowOn' }), node('span', { 'data-bind': 'chartRowLabel' }))),
+        node('button', { type: 'button', className: 'filter-fold', 'data-hidden': 'sectionsOpen', 'data-onclick': 'unfoldSections', 'aria-label': 'Change what and when' },
+          node('span', { 'data-bind': 'draftBasics' }), node('span', { className: 'filter-fold-action', text: 'Change' })),
+        node('div', { className: 'filter-basics', 'data-hidden': 'sectionsFolded' },
+          node('div', { className: 'filter-group' }, node('p', { className: 'filter-label', text: 'Show' }), view),
+          node('div', { className: 'filter-group', 'data-hidden': 'typeHidden' }, node('p', { className: 'filter-label', text: 'Type' }), kind),
+          node('div', { className: 'filter-group', role: 'group', 'aria-labelledby': 'period-filter-label', 'data-hidden': 'periodHidden' },
+            node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
+            node('div', { className: 'period-filter' },
+              node('span', { className: 'select-shell' }, years), node('span', { className: 'select-shell' }, months))),
+          node('div', { className: 'filter-group', 'data-hidden': 'noChartRow' },
+            node('p', { className: 'filter-label', text: 'From Charts' }),
+            node('label', { className: 'check-field' },
+              node('input', { type: 'checkbox', 'data-bind': 'draftChartRowOn' }), node('span', { 'data-bind': 'chartRowLabel' })))),
         tags.element,
         node('div', { className: 'sheet-actions' },
           node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearDraft', 'data-disabled': 'draftNoFilters', text: 'Clear' }),
@@ -158,7 +161,7 @@ export function createTransactionsView(editor, selectFilter) {
         draftFilter: ui.filter, draftKind: ui.activityKind, draftChartRowOn: ui.chartRowOn, draftYear: ui.transactionsYear, draftMonth: ui.transactionsMonth,
         ...emptyTags, draftInclude: [...include], draftExclude: [...exclude], draftMatch: match,
         // A filter the tag list cannot show opens in Advanced, so nothing in it is hidden.
-        draftTagsAdvanced: ui.tagsAdvanced || !isSimple(ui.tagFilter)
+        draftTagsAdvanced: ui.tagsAdvanced || !isSimple(ui.tagFilter), draftFolded: true
       });
       for (const menu of sheet.dialog.querySelectorAll('details')) menu.open = false;
       sheet.dialog.showModal();
@@ -179,8 +182,11 @@ export function createTransactionsView(editor, selectFilter) {
         filter: 'activity', activityKind: 'all', tagFilter: filterDetails(null), chartRowOn: false, transactionsYear: '', transactionsMonth: ''
       });
     },
+    unfoldSections() {
+      ui.draftFolded = false;
+    },
     showAdvancedTags() {
-      Object.assign(ui, { draftTagsAdvanced: true, tagsNote: '' });
+      Object.assign(ui, { draftTagsAdvanced: true, draftFolded: true, tagsNote: '' });
     },
     // Simple keeps the included tags and says what it had to clear: excluded tags and All have no place in the list.
     showSimpleTags() {

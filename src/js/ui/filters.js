@@ -21,7 +21,11 @@ export function tagAddMenu(store, keys, { label, onAdd }) {
       node('p', { className: 'muted', 'data-hidden': keys.noMatch, text: 'No tag matches.' })));
 
   element.addEventListener('toggle', () => {
-    if (element.open) search.focus({ preventScroll: true });
+    if (!element.open) return;
+
+    search.focus({ preventScroll: true });
+    // Bring the menu into view under its own button, so it stays clear which list the tags go to.
+    element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
 
   const stop = repeat(options, store, keys.choices, {

@@ -38,6 +38,8 @@ export const ui = state({
   includeCount: '', excludeCount: '', includeNoMatch: true, excludeNoMatch: true, matchHidden: true,
   tagsSimpleShown: true, tagsAdvancedShown: false, tagsNote: '', noTagsNote: true,
   draftMatches: '', draftTotal: '', noDraftTotal: true,
+  // Whether Advanced keeps Show, Type and When folded into one line (draftBasics) until Change opens them.
+  draftFolded: true, sectionsFolded: false, sectionsOpen: true, draftBasics: '',
   transactionsYear: '', transactionsMonth: '', chartShownId: '',
   // The chart row last opened from Charts ({chartId, key, label}, key '' for the whole chart, or null), and whether
   // it filters the list. It stays offered in the filter sheet as its own choice while its chart exists.
