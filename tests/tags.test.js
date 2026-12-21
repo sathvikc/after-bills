@@ -5,7 +5,8 @@ import { deriveBook, renameTag, saveTransaction } from '../src/js/domain/book.js
 import { emptyBook, starterTags, transactionDetails, bookTags, matchTagSpelling, normalizeTags, upgradeBook } from '../src/js/domain/records.js';
 import { descriptionSuggestions, descriptionTags, rankTags, suggestedTags } from '../src/js/domain/suggestions.js';
 import { changeSchedule, findTransaction } from '../src/js/domain/recurrence.js';
-import { transactionName, searchRecords, tagDetail, UNTAGGED, withTags } from '../src/js/state/view-state.js';
+import { transactionName, searchRecords, tagDetail, UNTAGGED } from '../src/js/state/view-state.js';
+import { matchesFilter } from '../src/js/domain/filters.js';
 import { asVersion } from './legacy-backup.js';
 
 const today = '2026-04-01';
@@ -15,6 +16,9 @@ function add(book, id, tags, extra = {}) {
     id, expectedVersion: null, kind: 'expense', amount: 100, date: today, description: '', category: '', tags, ...extra
   }, today);
 }
+
+/** Records carrying any of these tags, as one Transactions tag filter keeps them. */
+const withTags = (records, tags) => records.filter(matchesFilter({ include: tags, exclude: [], match: 'any' }));
 
 test('tags are trimmed, unhashed and deduplicated without regard to case', () => {
   assert.deepEqual(normalizeTags([' #Car ', 'car', 'EMI', '  road   trip ', '', '#']), ['Car', 'EMI', 'road trip']);
@@ -84,7 +88,7 @@ test('backups round-trip tags, records saved before tags export, format 5 catego
 
   const json = JSON.parse(exportBackup(old));
 
-  assert.equal(json.version, 9);
+  assert.equal(json.version, 10);
   assert.deepEqual(replaceBook(emptyBook(), parseBackup(JSON.stringify(json))).schedules[0].tags, []);
 
   const v5 = JSON.parse(exportBackup(book));
@@ -141,7 +145,6 @@ test('names fall back to the first tag, details skip it, and the tag filter keep
   assert.deepEqual(withTags(records, ['amazon', 'car']).map(transactionName), ['Groceries', 'Fuel']);
   assert.deepEqual(withTags(records, ['car', UNTAGGED]).map(transactionName), ['Cash', 'Old', 'Fuel']);
   assert.deepEqual(withTags(records, ['gone']), []);
-  assert.equal(withTags(records, []), records);
 });
 
 test('renaming a tag changes every transaction, schedule and chart, and merges onto a tag already in use', () => {

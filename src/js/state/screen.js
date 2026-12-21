@@ -1,14 +1,15 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartOrder, chartRowKey, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
+import { chartCounts, chartOrder, chartRowKey, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
 import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveBook } from '../domain/book.js';
+import { filterDetails, filterKeys, filterLabels, isFiltering, requiredKeys, UNTAGGED } from '../domain/filters.js';
 import { formatMoney } from '../domain/money.js';
 import { bookTags, tagKey } from '../domain/records.js';
 import { seriesColor } from './palette.js';
 import { remotes } from './remotes.js';
 import { data, ui } from './store.js';
-import { dateLabel, filterSummary, fullDateLabel, listRow, momentLabel, tagFilterOptions, transactionListing, nextPerSchedule, recordYears, tagsLabel, upcomingHint, CHART_ROW } from './view-state.js';
+import { dateLabel, filterSummary, tagChoices, tagRows, fullDateLabel, listRow, momentLabel, transactionListing, nextPerSchedule, recordYears, upcomingHint } from './view-state.js';
 
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
@@ -78,20 +79,41 @@ function home() {
 }
 
 /**
- * The chart row opened from Charts, while it filters the list and its chart still exists: its label for the tag filter,
- * and which expenses it holds, by the chart's own counting rule, so the list adds up to the amount the row showed.
+ * The chart row opened from Charts, while its chart still exists: its label, and which expenses it holds, by the
+ * chart's own counting rule, so the list adds up to the amount the row showed. Key '' is the whole chart.
  * @param {import('../domain/records.js').Book} book
  * @returns {{label: string, holds: (transaction: {kind: string, tags?: string[]}) => boolean}|null}
  */
 function openChartRow(book) {
-  const chart = ui.chartRow && ui.tags.includes(CHART_ROW) && book.charts.find(item => item.id === ui.chartRow.chartId);
+  const chart = ui.chartRow && book.charts.find(item => item.id === ui.chartRow.chartId);
 
   if (!chart) return null;
 
-  const rowOf = chartRowKey(chart, usualTagOrder(book));
+  const allTags = usualTagOrder(book);
   const { key, label } = ui.chartRow;
 
+  if (!key) return { label, holds: chartCounts(chart, allTags) };
+
+  const rowOf = chartRowKey(chart, allTags);
+
   return { label, holds: transaction => transaction.kind === 'expense' && rowOf(transaction) === key };
+}
+
+/**
+ * The filters as a list shows them: the chart row opened from Charts (while it filters and its chart exists),
+ * the tag filter and the summary for the filter button.
+ */
+function listFilters(book, { tagFilter, chartOn, filter, kind, periodLabel }) {
+  const chartRow = openChartRow(book);
+  const byRow = Boolean(chartRow && chartOn);
+  const summary = filterSummary({ filter, kind, periodLabel, chartLabel: byRow ? chartRow.label : '', filterLabels: filterLabels(tagFilter) });
+
+  return { chartRow, byRow, summary };
+}
+
+/** The dashboard with only what an opened chart row holds, or as it is. */
+function rowView(view, chartRow, byRow) {
+  return byRow ? { ...view, history: view.history.filter(chartRow.holds), pending: view.pending.filter(chartRow.holds) } : view;
 }
 
 /** The Transactions list, its result count and the filter button state. Runs only while Transactions is open. */
@@ -100,32 +122,26 @@ function transactionsScreen() {
 
   const book = data.book;
   const view = ui.dashboard;
-  const { today, filter, search, activityKind: kind, tags: chosen, transactionsYear: year } = ui;
+  const { today, filter, search, activityKind: kind, transactionsYear: year, tagFilter } = ui;
   const month = year ? ui.transactionsMonth : '';
 
   if (!book || !view) return;
 
   const tags = bookTags(book);
-  const chartRow = openChartRow(book);
-  const { active } = tagFilterOptions(tags, chosen, chartRow);
-  const tagLabels = active.map(option => option.label);
   const period = month ? `${year}-${month}` : year;
   const periodLabel = month ? monthName.format(new Date(`${period}-01T00:00`)) : year;
-  // A chart row opened here filters with the chart's own counting rule; it goes away with its chart.
-  const byRow = chartRow && active.some(option => option.value === CHART_ROW);
-  const shown = byRow ? { ...view, history: view.history.filter(chartRow.holds), pending: view.pending.filter(chartRow.holds) } : view;
-  const tagValues = active.map(option => option.value).filter(value => value !== CHART_ROW);
-  const listing = transactionListing(book, shown, { today, filter, search, kind, tags: tagValues, period });
-  const filters = filterSummary({ filter, kind, tagLabels, periodLabel });
+  const { chartRow, byRow, summary } = listFilters(book, { tagFilter, chartOn: ui.chartRowOn, filter, kind, periodLabel });
+  // A chart row opened here filters with the chart's own counting rule, alongside the tags; it goes away with its chart.
+  const listing = transactionListing(book, rowView(view, chartRow, byRow), { today, filter, search, kind, period, tagFilter });
 
   batch(() => {
     ui.yearOptions = [{ value: '', label: 'All years' }, ...recordYears([...view.history, ...view.pending], today).map(value => ({ value, label: value }))];
     ui.noTags = !tags.length;
     ui.hasTags = tags.length > 0;
-    ui.filterCount = filters.count ? String(filters.count) : '';
-    ui.noFilters = !filters.count;
-    ui.filterLabel = filters.count ? `Filters, ${filters.count} active` : 'Filters';
-    ui.filterSummary = filters.summary;
+    ui.filterCount = summary.count ? String(summary.count) : '';
+    ui.noFilters = !summary.count;
+    ui.filterLabel = summary.count ? `Filters, ${summary.count} active` : 'Filters';
+    ui.filterSummary = summary.summary;
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
     ui.noUpcomingHint = !upcomingHint({ filter, period, count: listing.count });
@@ -133,22 +149,77 @@ function transactionsScreen() {
   });
 }
 
+/**
+ * What Done would list, for the sheet's footer: "4 matches" and, on Activity, their total: what was spent or
+ * received, or the two netted when the type is All.
+ */
+function draftPreview(listing, { filter, kind, currency }) {
+  const matches = listing.count === 0 ? 'No matches' : listing.count === 1 ? '1 match' : `${listing.count} matches`;
+
+  if (filter !== 'activity' || !listing.count) return { matches, total: '' };
+
+  let total = 0;
+
+  for (const group of listing.groups) {
+    for (const day of group.days) {
+      for (const row of day.rows) total += row.record.kind === 'income' || kind === 'expense' ? row.record.amount : -row.record.amount;
+    }
+  }
+
+  return { matches, total: formatMoney(total, currency) };
+}
+
 /** The filter sheet's choices, from its draft copy, so nothing filters the list until Done. */
 function filterSheetScreen() {
-  if (ui.page !== 'transactions' || !data.book) return;
+  if (ui.page !== 'transactions' || !data.book || !ui.dashboard) return;
 
-  const { draftFilter: filter, draftKind: kind, draftTags: chosen, draftYear: year, draftMonth } = ui;
-  const { options, active } = tagFilterOptions(bookTags(data.book), chosen, openChartRow(data.book));
+  const book = data.book;
+  const { draftFilter: filter, draftKind: kind, draftYear: year, draftMonth, draftInclude: include, draftExclude: exclude, draftMatch: match } = ui;
   const month = year ? draftMonth : '';
+  const tagFilter = filterDetails({ include, exclude, match });
+  const { chartRow, byRow, summary } = listFilters(book, { tagFilter, chartOn: ui.draftChartRowOn, filter, kind, periodLabel: month || year });
+  const listing = transactionListing(book, rowView(ui.dashboard, chartRow, byRow), {
+    today: ui.today, filter, search: ui.search, kind, period: month ? `${year}-${month}` : year, tagFilter
+  });
+  const preview = draftPreview(listing, { filter, kind, currency: book.settings.currency });
+  // Every tag in use and Untagged, plus a chosen tag no record carries any more, so it can still be taken off.
+  const known = bookTags(book);
+  const knownKeys = new Set(known.map(tagKey));
+  const offered = [...known, ...[...include, ...exclude].filter(tag => tag !== UNTAGGED && !knownKeys.has(tagKey(tag)))];
+  const chosen = new Set(include.map(tagKey));
+  const taken = filterKeys({ include, exclude });
+  const includeChoices = tagChoices([...offered, UNTAGGED], taken, ui.includeSearch);
+  const excludeChoices = tagChoices([...offered, UNTAGGED], taken, ui.excludeSearch);
+  const count = list => `${list.length} selected`;
 
   batch(() => {
     ui.typeHidden = filter !== 'activity';
-    // "All tags" comes first and stands for no tag filter, so one tap clears every chosen tag.
-    ui.tagOptions = options;
-    ui.tagChoiceLabel = tagsLabel(active.map(option => option.label));
+    ui.noChartRow = !chartRow;
+    ui.chartRowLabel = chartRow?.label ?? '';
     ui.monthLocked = !year;
     ui.periodHidden = filter === 'recurring';
-    ui.draftNoFilters = !filterSummary({ filter, kind, tagLabels: active.map(option => option.label), periodLabel: month || year }).count;
+    ui.draftNoFilters = !summary.count;
+    ui.tagOptions = [
+      { value: '', label: 'All tags', checked: !include.length },
+      ...tagRows([...offered, UNTAGGED]).map(row => ({ value: row.tag, label: row.label, checked: chosen.has(row.key) }))
+    ];
+    ui.tagChoiceLabel = include.length ? filterLabels({ include, exclude: [], match: 'any' })[0] : 'All tags';
+    ui.tagsSimpleShown = !ui.draftTagsAdvanced;
+    ui.tagsAdvancedShown = ui.draftTagsAdvanced;
+    ui.includeChips = tagRows(include);
+    ui.excludeChips = tagRows(exclude);
+    ui.includeChoices = includeChoices;
+    ui.excludeChoices = excludeChoices;
+    ui.includeNoMatch = includeChoices.length > 0;
+    ui.excludeNoMatch = excludeChoices.length > 0;
+    ui.includeCount = count(include);
+    ui.excludeCount = count(exclude);
+    // Any or All only means something with two tags or more.
+    ui.matchHidden = include.length < 2;
+    ui.noTagsNote = !ui.tagsNote;
+    ui.draftMatches = preview.matches;
+    ui.draftTotal = preview.total;
+    ui.noDraftTotal = !preview.total;
   });
 }
 
@@ -218,20 +289,22 @@ function chartsScreen() {
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
 
-  // Hiding the rest leaves the chart's own tags as the whole: shares and the donut cover only them.
-  const total = hidden ? breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) : breakdown.spent;
+  const scoped = isFiltering(chart?.filter);
+  // What the chart totals: what its scope keeps, less Other when the rest is hidden. Shares and the donut cover only that.
+  const totalOf = part => part.spent - part.outside - (hidden ? part.other : 0);
+  const total = totalOf(breakdown);
   const viewName = ui.chartView;
+  // Scoped to a tag, an expense carrying nothing else has no tag of its own to show: it is not untagged.
+  const bareLabel = requiredKeys(chart?.filter).size ? 'No other tag' : 'Untagged';
 
   // Each row opens Transactions on exactly the expenses it counted (its `key`), so the list adds up to the row.
   // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
   const rowsOf = part => [
     ...part.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
-    ...(part.untagged > 0 ? [{ key: 'untagged', label: 'Untagged', amount: part.untagged, color: 'var(--series-other)' }] : []),
+    ...(part.untagged > 0 ? [{ key: 'untagged', label: bareLabel, amount: part.untagged, color: 'var(--series-other)' }] : []),
     ...(part.other > 0 && !hidden ? [{ key: 'other', label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
   ];
-  // What the chart totals: everything spent, or only the picked tags when the rest is hidden.
-  const totalOf = part => hidden ? part.slices.reduce((sum, slice) => sum + slice.amount, 0) : part.spent;
   const breakdownOf = (range, transactions = view.history) => spendingBreakdown(transactions, chart ?? { tags: [], rest: 'other' }, range, allTags);
   const shown = rowsOf(breakdown);
 
@@ -255,9 +328,9 @@ function chartsScreen() {
     ui.chartRows = rows;
     ui.chartGradient = rows.length ? donutGradient(rows, total) : '';
     ui.chartTotal = formatMoney(total, currency);
-    // Only these tags: the hole shows their total and what share of all spending it is, e.g. "5% of $2,247.94 spent".
-    ui.chartCaption = hidden && total ? `${percent(total, breakdown.spent)} of ${formatMoney(breakdown.spent, currency)} spent` : 'spent';
-    ui.chartEmpty = hidden && breakdown.spent > 0 ? 'Nothing tagged for this chart in this period.' : 'Expenses you record in this period appear here.';
+    // Covering part of the spending, the hole shows what share of all spending it is, e.g. "5% of $2,247.94 spent".
+    ui.chartCaption = (hidden || scoped) && total ? `${percent(total, breakdown.spent)} of ${formatMoney(breakdown.spent, currency)} spent` : 'spent';
+    ui.chartEmpty = (hidden || scoped) && breakdown.spent > 0 ? 'Nothing tagged for this chart in this period.' : 'Expenses you record in this period appear here.';
     ui.hasSpending = rows.length > 0;
     ui.noSpending = !rows.length;
     ui.chartSummary = rows.map(row => `${row.label} ${row.money}, ${row.share}`).join('; ');

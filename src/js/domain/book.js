@@ -1,4 +1,5 @@
 import { chartDetails } from './charts.js';
+import { renameInFilter, settledKeys } from './filters.js';
 import { addDays, isDate, laterDate, periodEnd } from './dates.js';
 import { transactionDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findTransaction, scheduledTransactions } from './recurrence.js';
@@ -330,8 +331,32 @@ export function renameTag(book, { from, to }) {
 
       return changed ? { ...record(schedule), periods, version } : schedule;
     }),
-    charts: (book.charts ?? []).map(chart => carries(chart.tags) || carries(chart.hidden)
-      ? chartDetails({ ...chart, tags: swap(chart.tags), ...(chart.hidden ? { hidden: swap(chart.hidden) } : {}) })
-      : chart)
+    charts: (book.charts ?? []).map(chart => [chart.tags, chart.hidden, chart.filter?.include, chart.filter?.exclude].some(carries) ? renamedChart(chart, swap) : chart)
   };
+}
+
+/**
+ * A chart with a tag renamed in every list it uses. When the rename merges a picked tag into one the chart's
+ * filter requires or excludes, a chart of picked tags could have no row left; the picked tags then win and leave
+ * the filter instead.
+ * @param {import('./charts.js').Chart} chart
+ * @param {(tags: string[]) => string[]} swap
+ * @returns {import('./charts.js').Chart}
+ */
+function renamedChart(chart, swap) {
+  const renamed = { ...chart, tags: swap(chart.tags) };
+
+  if (chart.hidden) renamed.hidden = swap(chart.hidden);
+  if (chart.filter) renamed.filter = renameInFilter(chart.filter, swap);
+
+  const picked = new Set(renamed.tags.map(tagKey));
+  const settled = settledKeys(renamed.filter);
+
+  if (renamed.filter && renamed.rest !== 'tags' && renamed.tags.every(tag => settled.has(tagKey(tag)))) {
+    const open = tags => tags.filter(tag => !picked.has(tagKey(tag)));
+
+    renamed.filter = { ...renamed.filter, include: open(renamed.filter.include), exclude: open(renamed.filter.exclude) };
+  }
+
+  return chartDetails(renamed);
 }

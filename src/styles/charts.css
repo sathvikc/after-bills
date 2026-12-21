@@ -124,3 +124,18 @@
   .chart-choices input:checked + span { border-color: Highlight; }
   .chart-swatch, .chart-bar span, .bar-fill { forced-color-adjust: none; }
 }
+.chart-pick { display: flex; flex-wrap: wrap; gap: .4rem; }
+/* Advanced filters fold under the chart's rows and say in one line what they do. */
+.chart-advanced { border: 1px solid var(--line); border-radius: .9rem; }
+.chart-advanced > summary { display: flex; align-items: center; gap: .65rem; padding: .7rem .75rem; cursor: pointer; list-style: none; }
+.chart-advanced > summary::-webkit-details-marker { display: none; }
+.chart-advanced > summary > .icon { flex: none; width: 1.1rem; height: 1.1rem; color: var(--muted); }
+.chart-advanced[open] > summary > .icon { transform: rotate(180deg); }
+.chart-advanced > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: .9rem; }
+.chart-advanced-title { display: grid; flex: 1 1 auto; min-width: 0; gap: .1rem; }
+.chart-advanced-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.chart-advanced-body { display: grid; gap: .6rem; padding: 0 .75rem .75rem; border-top: 1px solid var(--line-soft); padding-top: .75rem; }
+.chart-advanced-body > small { font-size: .8rem; line-height: 1.35; }
+.button.require-toggle { display: inline-flex; align-items: center; gap: .4rem; justify-self: start; min-height: 40px; font-weight: 650; text-decoration: none; }
+.button.require-toggle .icon { width: 1.05rem; height: 1.05rem; }
+.button.require-toggle[aria-expanded="true"] .icon:last-child { transform: rotate(180deg); }

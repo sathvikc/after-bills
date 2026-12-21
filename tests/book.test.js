@@ -5,7 +5,7 @@ import { changeSettings, deleteTransaction, deriveBook, renameTag, saveTransacti
 import { formatMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom, findTransaction } from '../src/js/domain/recurrence.js';
-import { withTags } from '../src/js/state/view-state.js';
+import { matchesFilter } from '../src/js/domain/filters.js';
 
 const today = '2026-01-10';
 const details = { kind: 'expense', description: '', category: '', amount: 100 };
@@ -13,6 +13,9 @@ const details = { kind: 'expense', description: '', category: '', amount: 100 };
 function add(book, id, amount, date, kind = 'expense') {
   return saveTransaction(book, { ...details, id, amount, date, kind, expectedVersion: null }, today);
 }
+
+/** Records carrying any of these tags, as one Transactions tag filter keeps them. */
+const withTags = (records, tags) => records.filter(matchesFilter({ include: tags, exclude: [], match: 'any' }));
 
 test('cash carries income, holds bills to the end of the month, and exposes a shortfall', () => {
   let book = emptyBook();

@@ -38,7 +38,7 @@ test('malformed records, unsupported formats and duplicate identifiers reject th
   const source = JSON.parse(exportBackup(withTransaction(emptyBook(), 'record', 200)));
 
   assert.throws(() => parseBackup('{'), /valid After Bills JSON/);
-  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 10 })), /not supported/);
+  assert.throws(() => parseBackup(JSON.stringify({ ...source, version: 11 })), /not supported/);
   const v8 = structuredClone(source);
 
   asVersion(v8, 8);

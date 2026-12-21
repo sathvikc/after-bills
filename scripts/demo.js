@@ -150,16 +150,19 @@ for (const [index, [kind, amount, description, anchor, frequency, tags, paycheck
   book = changeSchedule(book, { id: `demo-s${index + 1}`, expectedVersion: null, currency: 'USD', kind, amount, description, anchor, frequency, endsOn: null, paycheck, tags }, today);
 }
 
-// Charts next to the default All tags, one of each kind.
+// Charts next to the default All tags, one of each kind, then two scoped to trips: what a trip cost, and
+// everyday spending with trips left out, so dining on a trip never mixes with dining at home.
 const charts = [
   ['Merchants', ['Whole Foods', 'Trader Joes', 'Costco', 'Amazon', 'Amazon India'], 'hide'],
   ['Subscriptions', ['Subscriptions'], 'hide'],
   ['Fixed vs flexible', ['Housing', 'EMI', 'Utilities', 'Insurance', 'Subscriptions'], 'other'],
   ['India', ['India'], 'hide'],
-  ['Car costs', ['Car', 'Transport'], 'other']
+  ['Car costs', ['Car', 'Transport'], 'other'],
+  ['Trips', [], 'tags', { filter: { include: ['Travel'], exclude: [], match: 'any' } }],
+  ['Everyday', [], 'tags', { filter: { include: [], exclude: ['Travel'], match: 'any' } }]
 ];
 
-for (const [index, [name, tags, rest]] of charts.entries()) book = saveChart(book, { id: `demo-c${index + 1}`, name, tags, rest });
+for (const [index, [name, tags, rest, options]] of charts.entries()) book = saveChart(book, { id: `demo-c${index + 1}`, name, tags, rest, ...options });
 
 const json = exportBackup(book);
 const out = process.argv[2];

@@ -3,7 +3,7 @@ import { daysBetween, isDate } from './dates.js';
 import { transactionDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 9;
+const VERSION = 10;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -67,7 +67,8 @@ export function exportBackup(book, at) {
  * Version 3 added schedule end dates, version 4 paychecks and version 5 tags, so newer files must state them.
  * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts,
  * version 8 says what each chart does with spending outside its tags (older charts sum it into Other), and
- * version 9 renames the top-level record from `ledger` to `book` and its `entries` to `transactions`.
+ * version 9 renames the top-level record from `ledger` to `book` and its `entries` to `transactions`, and version 10
+ * adds a chart's tag `filter` ({include, exclude, match}), which an older app would drop without a word.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -137,7 +138,7 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, 9, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   // Backups before version 9 keep their records under the old names: `ledger`, holding `entries`.
   const old = backup.version < 9;
   const book = old ? backup.ledger : backup.book;

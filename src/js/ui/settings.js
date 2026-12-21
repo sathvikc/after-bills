@@ -1,5 +1,6 @@
 import { effect } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
+import { renameInFilter } from '../domain/filters.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { MAX_TAG_LENGTH, normalizeTags, settingsDetails, tagKey } from '../domain/records.js';
 import { APP_VERSION } from '../shell.js';
@@ -169,8 +170,8 @@ export function settingsView(notify) {
         const [to] = normalizeTags([ui.renameTo]);
 
         await actions.renameTag({ from, to: ui.renameTo });
-        // A Transactions filter ticking the old tag follows it to the new name.
-        ui.tags = [...new Set(ui.tags.map(key => key === tagKey(from) ? tagKey(to) : key))];
+        // A Transactions filter on the old tag follows it to the new name.
+        ui.tagFilter = renameInFilter(ui.tagFilter, tags => normalizeTags(tags.map(tag => tagKey(tag) === tagKey(from) ? to : tag), { limit: Infinity }));
         ui.renameFrom = '';
         ui.renameTo = '';
         notify(`Renamed #${from} to #${to}.`);

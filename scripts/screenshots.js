@@ -17,14 +17,14 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const STORE = `await import('/after-bills/src/js/state/store.js')`;
 const shots = [
   { name: 'home-light', scheme: 'light', setup: `location.hash = '#home'` },
-  { name: 'transactions-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tags: [], search: '', transactionsYear: '', transactionsMonth: '' }); location.hash = '#transactions'` },
+  { name: 'transactions-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tagFilter: { include: [], exclude: [], match: 'any' }, search: '', transactionsYear: '', transactionsMonth: '' }); location.hash = '#transactions'` },
   { name: 'charts-light', scheme: 'light', setup: `Object.assign(ui, { chartId: 'all-tags', chartView: 'share', chartUnit: 'month', chartStart: ui.today.slice(0, 8) + '01' }); location.hash = '#charts'` },
   { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-transaction').click()`, type: '4820' },
-  { name: 'upcoming-dark', scheme: 'dark', setup: `Object.assign(ui, { tags: [], search: '' }); location.hash = '#upcoming'` },
+  { name: 'upcoming-dark', scheme: 'dark', setup: `Object.assign(ui, { tagFilter: { include: [], exclude: [], match: 'any' }, search: '' }); location.hash = '#upcoming'` },
   {
     name: 'filters-dark',
     scheme: 'dark',
-    setup: `Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags: ['car', 'emi'], search: '', transactionsYear: ui.today.slice(0, 4), transactionsMonth: '' }); location.hash = '#transactions';
+    setup: `Object.assign(ui, { filter: 'activity', activityKind: 'expense', tagFilter: { include: ['Car', 'EMI'], exclude: [], match: 'any' }, tagsAdvanced: false, search: '', transactionsYear: ui.today.slice(0, 4), transactionsMonth: '' }); location.hash = '#transactions';
       await new Promise(r => setTimeout(r, 400)); document.querySelector('.filter-toggle').click(); document.querySelector('dialog[open] details.tag-dropdown').open = true`
   },
   // Settings reads its backup settings from storage when it opens, so these shots set the fields after that.

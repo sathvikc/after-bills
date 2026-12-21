@@ -20,7 +20,9 @@ const scope = new URL('../../../', import.meta.url).pathname;
  * derived from the book in `screen.js`. Bindings need every key to exist from the start.
  */
 export const ui = state({
-  today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all', tags: /** @type {string[]} */ ([]),
+  today: localToday(), storageError: '', offlineError: '', search: '', filter: 'activity', activityKind: 'all',
+  // The tag filter on Transactions, the same model a chart uses, and whether the sheet last showed it in Advanced.
+  tagFilter: /** @type {import('../domain/filters.js').TagFilter} */ ({ include: [], exclude: [], match: 'any' }), tagsAdvanced: false,
   page: 'home', pageTitle: 'Home', navHome: 'page', navTransactions: null, navCharts: null, navSettings: null, loading: true,
   noStorageError: true, noOfflineError: true, dashboard: null,
   available: '', isShort: false, cash: '', reserved: '',
@@ -30,12 +32,20 @@ export const ui = state({
   recentRows: [], hasRecent: false, billRows: [], hasBills: false,
   setupHidden: false, noSetup: true, cashDone: false, cashPending: true, incomeDone: false, incomePending: true,
   billsDone: false, billsPending: true, cashInput: '', cashError: '', noCashError: true,
-  typeHidden: false, tagOptions: [], noTags: true, hasTags: false, tagChoiceLabel: 'All tags',
+  typeHidden: false, noTags: true, hasTags: false, tagOptions: [], tagChoiceLabel: 'All tags',
+  // The Tags section of the filter sheet in Advanced: chips, Add tag menus and their searches, counts and Any/All.
+  includeChips: [], excludeChips: [], includeChoices: [], excludeChoices: [], includeSearch: '', excludeSearch: '',
+  includeCount: '', excludeCount: '', includeNoMatch: true, excludeNoMatch: true, matchHidden: true,
+  tagsSimpleShown: true, tagsAdvancedShown: false, tagsNote: '', noTagsNote: true,
+  draftMatches: '', draftTotal: '', noDraftTotal: true,
   transactionsYear: '', transactionsMonth: '', chartShownId: '',
-  // The chart row last opened from Charts, offered in the tag filter as its own choice: {chartId, key, label} or null.
-  chartRow: null,
+  // The chart row last opened from Charts ({chartId, key, label}, key '' for the whole chart, or null), and whether
+  // it filters the list. It stays offered in the filter sheet as its own choice while its chart exists.
+  chartRow: null, chartRowOn: false, noChartRow: true, chartRowLabel: '',
   // The filter sheet edits a copy; Done applies it, any other close discards it.
-  draftFilter: 'activity', draftKind: 'all', draftTags: /** @type {string[]} */ ([]), draftYear: '', draftMonth: '', draftNoFilters: true,
+  draftFilter: 'activity', draftKind: 'all', draftYear: '', draftMonth: '', draftNoFilters: true,
+  draftInclude: /** @type {string[]} */ ([]), draftExclude: /** @type {string[]} */ ([]), draftMatch: 'any', draftTagsAdvanced: false,
+  draftChartRowOn: false,
   yearOptions: [], monthLocked: true, periodHidden: false,
   filterCount: '', noFilters: true, filterLabel: 'Filters', filterSummary: '', groups: [], emptyStates: [], resultStatus: '',
   openingInput: '', openingLabel: 'Opening balance (USD)', theme: 'system', backupBusy: false,
@@ -269,7 +279,7 @@ async function importText(text, { keepPrevious = true } = {}) {
 
   if (keepPrevious) {
     // Filters picked for the old book could hide everything in the new one.
-    Object.assign(ui, { tags: [], search: '', transactionsYear: '', transactionsMonth: '' });
+    Object.assign(ui, { tagFilter: { include: [], exclude: [], match: 'any' }, tagsAdvanced: false, chartRowOn: false, search: '', transactionsYear: '', transactionsMonth: '' });
     await loadPrevious();
   }
 

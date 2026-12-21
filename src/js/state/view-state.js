@@ -1,5 +1,8 @@
 import { daysBetween, periodStart, stepPeriod } from '../domain/dates.js';
+import { isFiltering, matchesFilter, tagLabel } from '../domain/filters.js';
 import { tagKey } from '../domain/records.js';
+
+export { UNTAGGED } from '../domain/filters.js';
 
 /**
  * Records whose text fields contain the query, ignoring case.
@@ -118,17 +121,6 @@ export function tagDetail(record) {
 }
 
 /**
- * Short text for chosen tags: "All tags", up to two names, or the first and how many more.
- * @param {string[]} labels
- * @returns {string}
- */
-export function tagsLabel(labels) {
-  if (!labels.length) return 'All tags';
-
-  return labels.length > 2 ? `${labels[0]} +${labels.length - 1}` : labels.join(' · ');
-}
-
-/**
  * Years with recorded or scheduled money, newest first, always including this year.
  * @param {{settledOn?: string|null, date: string}[]} records
  * @param {string} today
@@ -142,34 +134,6 @@ export function recordYears(records, today) {
   return [...years].sort().reverse();
 }
 
-/** The filter value for records without tags. Tags never start with "#", so it cannot clash with one. */
-export const UNTAGGED = '#untagged';
-
-/** The filter value for a chart row opened from Charts. Like UNTAGGED, it cannot clash with a tag. */
-export const CHART_ROW = '#chart-row';
-
-/**
- * The tag filter's choices: All tags first, ticked when no tag is chosen, then the chart row opened from Charts (if
- * any), each tag in use and Untagged. A chosen tag that no record carries any more is dropped from `active`, so it
- * stops filtering.
- * @param {string[]} tags Tags in use, in the order to list them.
- * @param {string[]} chosen Chosen tag keys.
- * @param {{label: string}|null} [chartRow] The chart row opened from Charts, offered as a choice while it exists.
- * @returns {{options: {value: string, label: string, checked: boolean}[], active: {value: string, label: string}[]}}
- */
-export function tagFilterOptions(tags, chosen, chartRow = null) {
-  const choices = [
-    ...(chartRow ? [{ value: CHART_ROW, label: chartRow.label }] : []),
-    ...tags.map(tag => ({ value: tagKey(tag), label: `#${tag}` })), { value: UNTAGGED, label: 'Untagged' }
-  ];
-  const active = choices.filter(choice => chosen.includes(choice.value));
-
-  return {
-    options: [{ value: '', label: 'All tags', checked: !active.length }, ...choices.map(choice => ({ ...choice, checked: active.includes(choice) }))],
-    active
-  };
-}
-
 /**
  * Whether Upcoming says it shows this month and next: only with no year or month chosen and something listed.
  * @param {{filter: string, period: string, count: number}} options
@@ -177,24 +141,6 @@ export function tagFilterOptions(tags, chosen, chartRow = null) {
  */
 export function upcomingHint({ filter, period, count }) {
   return filter === 'upcoming' && !period && count > 0;
-}
-
-/**
- * Records carrying any of the tags, matched by their case-insensitive keys; UNTAGGED among them also keeps
- * records without tags. No tags keeps every record.
- * @template {{tags?: string[]}} T
- * @param {T[]} records
- * @param {string[]} tags
- * @returns {T[]}
- */
-export function withTags(records, tags) {
-  if (!tags.length) return records;
-
-  const keys = new Set(tags);
-
-  return records.filter(record => record.tags?.length
-    ? record.tags.some(item => keys.has(item.toLocaleLowerCase()))
-    : keys.has(UNTAGGED));
 }
 
 /**
@@ -306,17 +252,21 @@ const emptyStates = {
  * one untitled day.
  * @param {import('../domain/records.js').Book} book
  * @param {{pending: any[], history: any[], balances?: Map<string, bigint>}} view
- * @param {{today: string, filter: string, search: string, kind: string, tags: string[], period?: string}} options
- *   `period` is "YYYY" or "YYYY-MM" to keep one year or month.
+ * @param {{today: string, filter: string, search: string, kind: string, tagFilter?: import('../domain/filters.js').TagFilter,
+ *   period?: string}} options `period` is "YYYY" or "YYYY-MM" to keep one year or month; `tagFilter` keeps the
+ *   records it matches.
  */
-export function transactionListing(book, view, { today, filter, search, kind, tags, period = '' }) {
+export function transactionListing(book, view, { today, filter, search, kind, tagFilter, period = '' }) {
+  const byTag = isFiltering(tagFilter);
+  const passes = matchesFilter(tagFilter);
+  const tagged = records => byTag ? records.filter(passes) : records;
   let groups;
 
   if (filter === 'upcoming') {
     // Without a chosen year or month, Upcoming covers what is overdue, this month and next month.
     const until = upcomingUntil(today);
     const inPeriod = view.pending.filter(transaction => period ? transaction.date.startsWith(period) : transaction.date < until);
-    const items = searchRecords(withTags(inPeriod, tags), search);
+    const items = searchRecords(tagged(inPeriod), search);
     const dated = (records, options) => sectionsByDay(records, {
       prefix: 'u', dateOf: transaction => transaction.date, rowOf: transaction => listRow('pending', transaction, today), ...options
     });
@@ -331,7 +281,7 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
       })
     ];
   } else if (filter === 'recurring') {
-    const schedules = [...searchRecords(withTags(book.schedules, tags), search)].sort((a, b) => transactionName(a).localeCompare(transactionName(b)));
+    const schedules = [...searchRecords(tagged(book.schedules), search)].sort((a, b) => transactionName(a).localeCompare(transactionName(b)));
     // The next unpaid date of each schedule, overdue ones included.
     const next = new Map();
 
@@ -356,7 +306,7 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
   } else {
     const history = view.history.filter(transaction => transaction.settledOn.startsWith(period) && (kind === 'all' || transaction.kind === kind));
 
-    groups = sectionsByDay(searchRecords(withTags(history, tags), search), {
+    groups = sectionsByDay(searchRecords(tagged(history), search), {
       prefix: 'a', dateOf: transaction => transaction.settledOn, sectionOf: date => date.slice(0, 7), sectionTitle: monthTitle,
       dayTitle: date => dayLabel(date, today), rowOf: transaction => listRow('record', transaction, today, { balance: view.balances?.get(transaction.id) ?? null })
     });
@@ -364,10 +314,10 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
 
   groups = groups.filter(group => group.days.some(day => day.rows.length));
   const count = groups.reduce((total, group) => total + group.days.reduce((sum, day) => sum + day.rows.length, 0), 0);
-  const filtered = Boolean(search.trim() || tags.length || (period && filter !== 'recurring'));
+  const filtered = Boolean(search.trim() || byTag || (period && filter !== 'recurring'));
 
   const empty = count ? null : filtered
-    ? ['search', 'No matching transactions', tags.length || period ? 'Try a different search or filter.' : 'Try a different search.']
+    ? ['search', 'No matching transactions', byTag || period ? 'Try a different search or filter.' : 'Try a different search.']
     : emptyStates[filter === 'activity' && kind !== 'all' ? kind : filter];
 
   return { count, groups, empty: empty && { key: empty.join('|'), symbol: empty[0], title: empty[1], text: empty[2] } };
@@ -375,18 +325,41 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
 
 /**
  * How many choices differ from Activity with everything, and a short summary of them. The type applies to Activity only.
- * The chosen tags count as one choice; past two, the summary names the first and how many more.
- * The year or month applies to Activity and Upcoming only.
- * @param {{filter: string, kind: string, tagLabels: string[], periodLabel?: string}} options
+ * The chart row opened from Charts and each tag filter count as one choice each. The year or month applies to
+ * Activity and Upcoming only.
+ * @param {{filter: string, kind: string, filterLabels?: string[], chartLabel?: string, periodLabel?: string}} options
  * @returns {{count: number, summary: string}}
  */
-export function filterSummary({ filter, kind, tagLabels, periodLabel = '' }) {
+export function filterSummary({ filter, kind, filterLabels = [], chartLabel = '', periodLabel = '' }) {
   const parts = [
     filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
     filter === 'recurring' ? '' : periodLabel,
-    tagLabels.length ? tagsLabel(tagLabels) : ''
+    chartLabel,
+    ...filterLabels
   ].filter(Boolean);
 
   return { count: parts.length, summary: parts.join(' · ') };
+}
+
+/**
+ * Rows for a list of tags shown as removable chips: a stable key, the tag and how it reads.
+ * @param {string[]} tags
+ * @returns {{key: string, tag: string, label: string}[]}
+ */
+export function tagRows(tags) {
+  return tags.map(tag => ({ key: tagKey(tag), tag, label: tagLabel(tag) }));
+}
+
+/**
+ * The tags an Add tag menu offers: the given ones not taken yet whose label contains the search, ignoring case.
+ * @param {string[]} tags
+ * @param {Set<string>} taken Tag keys already used.
+ * @param {string} search
+ * @returns {{key: string, tag: string, label: string}[]}
+ */
+export function tagChoices(tags, taken, search) {
+  const query = search.trim().toLocaleLowerCase().replace(/^#/, '');
+
+  return tagRows(tags.filter(tag => !taken.has(tagKey(tag)))).filter(row => !query || row.label.toLocaleLowerCase().replace(/^#/, '').includes(query));
 }

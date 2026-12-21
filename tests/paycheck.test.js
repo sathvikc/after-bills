@@ -45,7 +45,7 @@ test('backups round-trip the paycheck flag and older backups import without a pa
   const book = schedule(emptyBook(), salary, '2026-01-01');
   const json = JSON.parse(exportBackup(book));
 
-  assert.equal(json.version, 9);
+  assert.equal(json.version, 10);
   assert.equal(json.book.settings.payday, undefined);
   assert.equal(replaceBook(emptyBook(), parseBackup(JSON.stringify(json))).schedules[0].paycheck, true);
 

@@ -35,8 +35,8 @@ test('each expense counts once, toward the first chart tag it carries in chart o
 test('the breakdown keeps to the period and reports income separately', () => {
   const november = spendingBreakdown(history, listed(['Car']), { from: '2026-11-01', to: '2026-11-30' });
 
-  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], untagged: 0, other: 0 });
-  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], untagged: 0, other: 0 });
+  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], untagged: 0, other: 0, outside: 0 });
+  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], untagged: 0, other: 0, outside: 0 });
   assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
@@ -129,7 +129,7 @@ test('books and backups from before charts get All tags or none, and backups car
   const source = saveChart(emptyBook(), { id: 'spend', name: 'Spending', tags: ['Food', 'Car'] });
   const text = exportBackup(source);
 
-  assert.equal(JSON.parse(text).version, 9);
+  assert.equal(JSON.parse(text).version, 10);
   assert.deepEqual(parseBackup(text).charts, source.charts);
 
   const v6 = JSON.parse(text);
@@ -371,7 +371,7 @@ test('a tag used only on income never gets a row, even when an expense shares th
 });
 
 test('a chart over an empty book or an empty month has no rows and no totals', () => {
-  assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0 });
+  assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0, outside: 0 });
   assert.deepEqual(usualTagOrder({ transactions: [], schedules: [] }), []);
 
   const quiet = spendingBreakdown(mixed, { tags: ['Rent'], rest: 'other' }, { from: '2026-10-01', to: '2026-10-31' }, []);

@@ -129,3 +129,59 @@
 .lock-action { width: 100%; margin-top: .5rem; }
 .lock-action + .lock-action { margin-top: 0; }
 .lock-error { color: var(--danger); font-size: .88rem; }
+
+/* Tag filters: the Tags heading with its Simple/Advanced action, cards for each side, chips and Add tag menus. */
+.filter-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 32px; }
+.button.mode-action { display: inline-flex; align-items: center; gap: .35rem; min-height: 32px; font-size: .86rem; font-weight: 650; text-decoration: none; }
+.button.mode-action .icon { width: 1.05rem; height: 1.05rem; }
+.tags-note { font-size: .82rem; }
+.tag-dropdown summary { gap: .5rem; }
+.tag-dropdown summary > .icon { flex: none; width: 1.1rem; height: 1.1rem; color: var(--muted); }
+.filter-cards { display: grid; gap: .6rem; }
+.filter-card { display: grid; gap: .55rem; padding: .75rem; border: 1px solid var(--line); border-radius: .9rem; }
+.filter-card-head { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.filter-card-head h3 { flex: 1 1 auto; margin: 0; font-size: .95rem; }
+.filter-card-count { flex: none; font-size: .8rem; }
+.filter-card-hint { margin: 0; font-size: .82rem; line-height: 1.35; }
+.filter-badge { display: grid; flex: none; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: .55rem; background: var(--subtle); color: var(--accent); }
+.filter-badge .icon { width: 1.05rem; height: 1.05rem; }
+.filter-card.exclude .filter-badge { background: var(--danger-bg); color: var(--danger); }
+.match-choice .segmented { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tag-chip-field { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .4rem; }
+.filter-chips { display: contents; margin: 0; padding: 0; list-style: none; }
+.filter-chip, .tag-add > .button.filter-add {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 40px;
+  max-width: 100%;
+  padding: .3rem .7rem .3rem .85rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--subtle);
+  color: var(--ink);
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.filter-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-chip .icon { flex: none; width: .9rem; height: .9rem; color: var(--muted); }
+.filter-chip.excluding { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.filter-chip:focus-visible, .tag-add > .button.filter-add:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Add tag opens its menu in place, under the chips, never as another sheet. */
+.tag-add { display: contents; }
+.tag-add > .button.filter-add { width: auto; padding-left: .7rem; border-style: dashed; border-color: var(--line); background: transparent; color: var(--muted); list-style: none; }
+.tag-add > .button.filter-add::-webkit-details-marker { display: none; }
+.tag-add > .button.filter-add .icon { width: 1rem; height: 1rem; }
+.tag-add[open] > .button.filter-add .icon:last-child { transform: rotate(180deg); }
+.tag-add-menu { display: grid; flex: 1 0 100%; gap: .5rem; padding: .6rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
+.tag-add-menu > p { margin: 0; font-size: .82rem; }
+.tag-add-options { display: flex; flex-wrap: wrap; gap: .35rem; max-height: 9.5rem; overflow-y: auto; overscroll-behavior: contain; }
+.tag-add-options:empty { display: none; }
+.button.tag-option { min-height: 36px; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .84rem; }
+.button.tag-option:hover { background: var(--subtle); }
+/* The footer previews what Done will show. */
+.draft-preview { display: grid; flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.2; }
+.draft-preview strong { font-size: .92rem; }
+.draft-preview span { font-size: .8rem; }

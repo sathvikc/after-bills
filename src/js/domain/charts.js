@@ -1,3 +1,4 @@
+import { filterDetails, isFiltering, matchesFilter, requiredKeys, settledKeys } from './filters.js';
 import { bookTags, normalizeTags, requireValid, tagKey, validId } from './records.js';
 
 export const MAX_CHART_NAME = 40;
@@ -6,7 +7,12 @@ export const MAX_CHART_NAME = 40;
  * What a chart does with spending outside its tags: 'other' sums it into one Other row; 'tags' gives each
  * remaining expense to its highest tag in chartOrder (listed tags, then the rest in usualTagOrder);
  * 'hide' leaves that spending out of the donut and the percentages, which cover only the chart's tags.
- * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide'}} Chart
+ * A chart's `filter` (the same tag filter Transactions uses) decides which expenses it looks at before any of
+ * that; `tags`, `rest` and `hidden` only group what it keeps. Tags the filter requires or excludes keep their place
+ * in `tags` but get no row while it does. An expense carrying several of the chart's tags always counts toward the
+ * highest of them, so each expense lands in one row and the rows add up.
+ * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide', hidden?: string[],
+ *   filter?: import('./filters.js').TagFilter}} Chart
  */
 
 /** The chart every new book starts with. Its fixed ID keeps backups from two devices from doubling it. */
@@ -22,16 +28,25 @@ export function chartDetails(value) {
   const name = typeof value.name === 'string' ? value.name.trim().replace(/\s+/g, ' ') : '';
 
   requireValid(name && name.length <= MAX_CHART_NAME, `Name the chart in ${MAX_CHART_NAME} characters or fewer.`);
+  const filter = filterDetails(value.filter);
   const tags = normalizeTags(value.tags, { limit: Infinity });
   // Charts saved before the choice existed sum the rest into Other.
   const rest = value.rest === 'tags' || value.rest === 'hide' ? value.rest : 'other';
+  const settled = settledKeys(filter);
 
   requireValid(tags.length > 0 || rest === 'tags', 'Pick at least one tag, or show every tag.');
+  // A tag the filter requires or excludes gets no row, so a chart of picked tags needs one the filter leaves open.
+  requireValid(rest === 'tags' || tags.some(tag => !settled.has(tagKey(tag))), 'Pick at least one tag the advanced filters do not require or exclude.');
   // A chart showing every tag can hide some: they get no row, and their expenses count toward their next tag.
   const listed = new Set(tags.map(tagKey));
   const hidden = rest === 'tags' ? normalizeTags(value.hidden ?? [], { limit: Infinity }).filter(tag => !listed.has(tagKey(tag))) : [];
+  const chart = { id: value.id, name, tags, rest };
 
-  return hidden.length ? { id: value.id, name, tags, rest, hidden } : { id: value.id, name, tags, rest };
+  // Optional fields are stored only when set, so charts without them read and export as they always did.
+  if (hidden.length) chart.hidden = hidden;
+  if (isFiltering(filter)) chart.filter = filter;
+
+  return chart;
 }
 
 /**
@@ -134,95 +149,153 @@ export function usualTagOrder(book) {
 }
 
 /**
+ * The tag keys a chart's filter settles (requires or excludes), which never get a row.
+ * @param {{filter?: import('./filters.js').TagFilter}} chart
+ * @returns {Set<string>}
+ */
+export function scopeKeys(chart) {
+  return settledKeys(chart.filter);
+}
+
+/**
+ * A function telling whether a chart looks at a transaction at all: it passes the chart's filter. A chart
+ * without one looks at everything.
+ * @param {{filter?: import('./filters.js').TagFilter}} chart
+ * @returns {(transaction: {tags?: string[]}) => boolean}
+ */
+export function chartScope(chart) {
+  return matchesFilter(chart.filter);
+}
+
+/**
  * The order a chart counts in: its listed tags, then, when it shows every tag, the rest of the book's tags in
- * the order given (usualTagOrder), leaving out hidden tags. The chart editor shows exactly this order.
- * @param {{tags: string[], rest: string, hidden?: string[]}} chart
+ * the order given (usualTagOrder), leaving out hidden tags. Tags the chart's filter settles are never in it. The chart editor shows
+ * exactly this order.
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
  * @param {string[]} allTags Every tag in the book, in usualTagOrder.
  * @returns {string[]}
  */
-export function chartOrder({ tags, rest, hidden = [] }, allTags) {
-  if (rest !== 'tags') return [...tags];
+export function chartOrder(chart, allTags) {
+  const scoped = scopeKeys(chart);
+  const tags = chart.tags.filter(tag => !scoped.has(tagKey(tag)));
 
-  const skipped = new Set([...tags, ...hidden].map(tagKey));
+  if (chart.rest !== 'tags') return tags;
 
-  return [...tags, ...allTags.filter(tag => !skipped.has(tagKey(tag)))];
+  const skipped = new Set([...tags, ...(chart.hidden ?? [])].map(tagKey));
+
+  return [...tags, ...allTags.filter(tag => !skipped.has(tagKey(tag)) && !scoped.has(tagKey(tag)))];
+}
+
+/**
+ * A function giving the tags of an expense that a chart counts, highest in the chart's order (chartOrder) first,
+ * never in the order the transaction was tagged in.
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
+ * @param {string[]} allTags
+ * @returns {(transaction: {tags?: string[]}) => string[]}
+ */
+function chartTags(chart, allTags) {
+  const rank = new Map(chartOrder(chart, allTags).map((tag, index) => [tagKey(tag), index]));
+  const skipped = new Set([...(chart.hidden ?? []).map(tagKey), ...scopeKeys(chart)]);
+  // A tag missing from allTags still gets a row on an every-tag chart, after all the known ones, unless it is hidden.
+  const place = tag => rank.get(tagKey(tag)) ?? (chart.rest === 'tags' && !skipped.has(tagKey(tag)) ? rank.size : undefined);
+
+  return transaction => (transaction.tags ?? []).filter(tag => place(tag) !== undefined).sort((a, b) => place(a) - place(b));
 }
 
 /**
  * A function giving the tag each expense counts toward on a chart: whichever of its tags comes first in the
  * chart's order (chartOrder), never the order the transaction was tagged in. Undefined means it falls outside the chart.
- * @param {{tags: string[], rest: string}} chart
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
  * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
  * @returns {(transaction: {tags?: string[]}) => string|undefined}
  */
 export function chartCounter(chart, allTags = []) {
-  const rank = new Map(chartOrder(chart, allTags).map((tag, index) => [tagKey(tag), index]));
-  const hidden = new Set((chart.hidden ?? []).map(tagKey));
-  // A tag missing from allTags still gets a row on an every-tag chart, after all the known ones, unless it is hidden.
-  const place = tag => rank.get(tagKey(tag)) ?? (chart.rest === 'tags' && !hidden.has(tagKey(tag)) ? rank.size : undefined);
+  const tagsOf = chartTags(chart, allTags);
 
-  return transaction => (transaction.tags ?? []).filter(tag => place(tag) !== undefined).sort((a, b) => place(a) - place(b))[0];
+  return transaction => tagsOf(transaction)[0];
 }
 
 /**
- * A function giving the chart row each expense counts toward: `t:` and the tag's key for a tag row, `untagged` on an
- * every-tag chart for an expense with no tags, and `other` for the rest. Each expense lands in exactly one row, so the
- * expenses of a row add up to the amount the chart shows for it.
- * @param {{tags: string[], rest: string, hidden?: string[]}} chart
+ * A function giving the chart row each expense counts toward: `t:` and the tag's key for a tag row, `untagged` on an every-tag
+ * chart for an expense with no tags besides the required ones, `other` for the rest, and `outside` for an
+ * expense outside the chart's scope. Each expense lands in exactly one row, so the expenses of a row add up to
+ * the amount the chart shows for it.
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
  * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
  * @returns {(transaction: {tags?: string[]}) => string}
  */
 export function chartRowKey(chart, allTags = []) {
-  const countedTag = chartCounter(chart, allTags);
+  const tagsOf = chartTags(chart, allTags);
+  const fits = chartScope(chart);
+  const required = requiredKeys(chart.filter);
 
   return transaction => {
-    const tag = countedTag(transaction);
+    if (!fits(transaction)) return 'outside';
 
-    if (tag !== undefined) return `t:${tagKey(tag)}`;
+    const counted = tagsOf(transaction);
 
-    return chart.rest === 'tags' && !transaction.tags?.length ? 'untagged' : 'other';
+    if (counted.length) return `t:${tagKey(counted[0])}`;
+
+    const bare = (transaction.tags ?? []).every(tag => required.has(tagKey(tag)));
+
+    return chart.rest === 'tags' && bare ? 'untagged' : 'other';
   };
 }
 
 /**
- * A period's posted money split by tag. Each expense counts once, toward the first of the chart's tags it
- * carries (the chart's order, not the transaction's). With rest 'tags', an expense carrying none of them counts
- * toward its highest tag in chartOrder. On such a chart an expense with no tags is Untagged; everything else left
- * over is Other (on an every-tag chart, expenses whose only tags are hidden). Slices, Untagged and Other add up to
- * what was spent. Charts of picked tags count untagged expenses in Other.
+ * A function telling whether a chart's total counts an expense: it is in the chart's scope and, when the chart
+ * hides the rest, on one of its rows. Income never counts. This is what the chart's list of transactions shows.
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
+ * @param {string[]} [allTags]
+ * @returns {(transaction: {kind: string, tags?: string[]}) => boolean}
+ */
+export function chartCounts(chart, allTags = []) {
+  const rowOf = chartRowKey(chart, allTags);
+
+  return transaction => {
+    if (transaction.kind !== 'expense') return false;
+
+    const row = rowOf(transaction);
+
+    return row !== 'outside' && !(chart.rest === 'hide' && row === 'other');
+  };
+}
+
+/**
+ * A period's posted money split by tag. Expenses outside the chart's scope count only in `spent` and `outside`.
+ * Each other expense counts once, toward the first of the chart's tags it carries (the chart's order, not the
+ * transaction's). With rest 'tags', an
+ * expense carrying none of the listed tags counts toward its highest tag in chartOrder. On such a chart an expense
+ * with no tags besides the required ones is Untagged; everything else left over is Other (on an every-tag chart,
+ * expenses whose only tags are hidden). Slices, Untagged, Other and outside add up to what was spent.
+ * Charts of picked tags count untagged expenses in Other.
  * @param {{kind: string, amount: number, settledOn: string|null, tags?: string[]}[]} history Posted transactions.
- * @param {{tags: string[], rest: string}} chart
+ * @param {{tags: string[], rest: string, hidden?: string[], filter?: import('./filters.js').TagFilter}} chart
  * @param {{from: string, to: string}} range Inclusive calendar dates.
  * @param {string[]} [allTags] Every tag in the book in usualTagOrder; needed when the chart shows every tag.
- * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], untagged: number, other: number}}
+ * @returns {{spent: number, received: number, slices: {tag: string, amount: number}[], untagged: number,
+ *   other: number, outside: number}}
  */
 export function spendingBreakdown(history, chart, range, allTags = []) {
-  const slices = new Map(chart.tags.map(tag => [tagKey(tag), { tag, amount: 0 }]));
+  const scoped = scopeKeys(chart);
+  const slices = new Map(chart.tags.filter(tag => !scoped.has(tagKey(tag))).map(tag => [tagKey(tag), { tag, amount: 0 }]));
   const countedTag = chartCounter(chart, allTags);
   const rowOf = chartRowKey(chart, allTags);
-  let spent = 0;
-  let received = 0;
-  let untagged = 0;
-  let other = 0;
+  const totals = { spent: 0, received: 0, untagged: 0, other: 0, outside: 0 };
 
   for (const transaction of history) {
     if (!transaction.settledOn || transaction.settledOn < range.from || transaction.settledOn > range.to) continue;
 
     if (transaction.kind === 'income') {
-      received += transaction.amount;
+      totals.received += transaction.amount;
       continue;
     }
 
-    spent += transaction.amount;
+    totals.spent += transaction.amount;
     const row = rowOf(transaction);
 
-    if (row === 'untagged') {
-      untagged += transaction.amount;
-      continue;
-    }
-
-    if (row === 'other') {
-      other += transaction.amount;
+    if (!row.startsWith('t:')) {
+      totals[row] += transaction.amount;
       continue;
     }
 
@@ -233,5 +306,7 @@ export function spendingBreakdown(history, chart, range, allTags = []) {
     slices.get(tagKey(tag)).amount += transaction.amount;
   }
 
-  return { spent, received, slices: [...slices.values()], untagged, other };
+  const { spent, received, untagged, other, outside } = totals;
+
+  return { spent, received, slices: [...slices.values()], untagged, other, outside };
 }

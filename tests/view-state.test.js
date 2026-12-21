@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { dayLabel, filterSummary, groupRuns, transactionListing, nextPerSchedule, recordYears, tagsLabel, dateLabel, upcomingUntil, tagFilterOptions, upcomingHint, monthlyCost, withTags, CHART_ROW, UNTAGGED } from '../src/js/state/view-state.js';
+import { dayLabel, filterSummary, groupRuns, transactionListing, nextPerSchedule, recordYears, dateLabel, upcomingUntil, upcomingHint, monthlyCost, tagChoices, tagRows, UNTAGGED } from '../src/js/state/view-state.js';
 import { transactionName, searchRecords, tagDetail } from '../src/js/state/view-state.js';
 import { frequencyLabel } from '../src/js/domain/records.js';
 
@@ -42,13 +42,13 @@ test('upcoming keeps every overdue and one-time transaction but only the next da
   assert.deepEqual(nextPerSchedule([], '2026-12-03'), []);
 });
 
-test('the filter summary names a non-default view, a type on Activity only, and the tags as one choice', () => {
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [] }), { count: 0, summary: '' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: ['#Car'] }), { count: 2, summary: 'Expenses · #Car' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: ['#Car', 'Untagged'] }), { count: 1, summary: '#Car · Untagged' });
-  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: ['#Car', '#EMI', '#Rent'] }), { count: 2, summary: 'Recurring · #Car +2' });
-  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'December 2026' }), { count: 1, summary: 'December 2026' });
+test('the filter summary names a non-default view, a type on Activity only, and each tag filter as one choice', () => {
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: [] }), { count: 0, summary: '' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', filterLabels: ['#Car'] }), { count: 2, summary: 'Expenses · #Car' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: ['#Car or Untagged'] }), { count: 1, summary: '#Car or Untagged' });
+  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', filterLabels: ['#Car or 2 more', 'Not #Rent'] }), { count: 3, summary: 'Recurring · #Car or 2 more · Not #Rent' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', filterLabels: [] }), { count: 1, summary: 'Upcoming' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: [], periodLabel: 'December 2026' }), { count: 1, summary: 'December 2026' });
 });
 
 test('every book view keeps records with any chosen tag', () => {
@@ -61,10 +61,10 @@ test('every book view keeps records with any chosen tag', () => {
   const options = { today: '2026-12-03', search: '', kind: 'all' };
   const ids = listing => listing.groups.flatMap(group => rowsOf(group).map(row => row.record.id));
 
-  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'activity', tags: ['car', '#untagged'] })), ['cash', 'fuel']);
-  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'upcoming', tags: ['emi'] })), ['emi']);
-  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'recurring', tags: ['car'] })), []);
-  assert.equal(transactionListing(book, view, { ...options, filter: 'recurring', tags: ['car'] }).empty.text, 'Try a different search or filter.');
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'activity', tagFilter: { include: ['car', '#untagged'], exclude: [], match: 'any' } })), ['cash', 'fuel']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'upcoming', tagFilter: { include: ['emi'], exclude: [], match: 'any' } })), ['emi']);
+  assert.deepEqual(ids(transactionListing(book, view, { ...options, filter: 'recurring', tagFilter: { include: ['car'], exclude: [], match: 'any' } })), []);
+  assert.equal(transactionListing(book, view, { ...options, filter: 'recurring', tagFilter: { include: ['car'], exclude: [], match: 'any' } }).empty.text, 'Try a different search or filter.');
 });
 
 test('a year or month keeps Activity and Upcoming to that period and names it in the summary', () => {
@@ -73,24 +73,23 @@ test('a year or month keeps Activity and Upcoming to that period and names it in
   const emi = { id: 'emi-1', kind: 'expense', amount: 38900, description: 'Car EMI', tags: ['EMI'], date: '2026-12-10', seriesId: 'emi' };
   const later = { ...emi, id: 'emi-2', date: '2027-01-10' };
   const view = { history: [rent, fuel], pending: [emi, later] };
-  const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+  const options = { today: '2026-12-04', search: '', kind: 'all' };
   const ids = listing => listing.groups.flatMap(group => rowsOf(group).map(row => row.record.id));
 
   assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026-11' })), ['fuel']);
   assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2026' })), ['rent', 'fuel']);
   assert.deepEqual(ids(transactionListing({ schedules: [] }, view, { ...options, filter: 'upcoming', period: '2027-01' })), ['emi-2']);
   assert.equal(transactionListing({ schedules: [] }, view, { ...options, filter: 'activity', period: '2025' }).empty.text, 'Try a different search or filter.');
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [], periodLabel: 'November 2026' }), { count: 1, summary: 'November 2026' });
-  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', tagLabels: [], periodLabel: '2026' }), { count: 1, summary: 'Recurring' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: [], periodLabel: 'November 2026' }), { count: 1, summary: 'November 2026' });
+  assert.deepEqual(filterSummary({ filter: 'recurring', kind: 'all', filterLabels: [], periodLabel: '2026' }), { count: 1, summary: 'Recurring' });
   assert.deepEqual(recordYears([...view.history, ...view.pending], '2026-12-04'), ['2027', '2026']);
-  assert.equal(tagsLabel([]), 'All tags');
 });
 
 
 test('Upcoming lists overdue, then each month with every date due in it, and Recurring lists active bills and income together with monthly totals, then stopped schedules', () => {
   const pending = (id, kind, amount, date, seriesId = null) => ({ id, kind, amount, date, seriesId, description: id, tags: [] });
   const view = { history: [], pending: [pending('late', 'expense', 500, '2026-12-01'), pending('emi', 'expense', 38900, '2026-12-10', 's-emi'), pending('pay', 'income', 412500, '2026-12-15', 's-pay'), pending('emi-2', 'expense', 38900, '2027-01-10', 's-emi')] };
-  const options = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+  const options = { today: '2026-12-04', search: '', kind: 'all' };
   const titles = listing => listing.groups.map(group => [group.title, group.spent, group.received, rowsOf(group).map(row => row.record.id)]);
 
   const upcoming = transactionListing({ schedules: [] }, view, { ...options, filter: 'upcoming' });
@@ -145,7 +144,7 @@ test('Activity keeps only the chosen type, and each empty result says what to ch
   const rent = { id: 'rent', kind: 'expense', amount: 165000, description: 'Rent', tags: [], settledOn: '2026-12-02' };
   const view = { history: [rent, pay], pending: [] };
   const book = { schedules: [] };
-  const options = { today: '2026-12-04', filter: 'activity', search: '', kind: 'all', tags: [] };
+  const options = { today: '2026-12-04', filter: 'activity', search: '', kind: 'all' };
   const ids = listing => listing.groups.flatMap(group => rowsOf(group).map(row => row.record.id));
 
   assert.deepEqual(ids(transactionListing(book, view, options)), ['rent', 'pay']);
@@ -166,23 +165,23 @@ test('Activity keeps only the chosen type, and each empty result says what to ch
   assert.equal(transactionListing(book, view, { ...options, search: 'zzz' }).empty.text, 'Try a different search.');
   assert.equal(transactionListing(book, view, { ...options, search: '   ' }).count, 2);
   assert.equal(transactionListing(book, view, { ...options, kind: 'income', search: 'rent' }).empty.title, 'No matching transactions');
-  assert.equal(transactionListing(book, view, { ...options, tags: ['Car'] }).empty.text, 'Try a different search or filter.');
+  assert.equal(transactionListing(book, view, { ...options, tagFilter: { include: ['Car'], exclude: [], match: 'any' } }).empty.text, 'Try a different search or filter.');
   assert.equal(transactionListing(book, view, { ...options, period: '2025' }).empty.text, 'Try a different search or filter.');
   assert.equal(transactionListing(book, view, { ...options, period: '2026-12', kind: 'income' }).count, 1);
 });
 
 test('the filter summary names the type on Activity only', () => {
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Income' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: [] }), { count: 1, summary: 'Expenses' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', tagLabels: [] }), { count: 0, summary: '' });
-  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', tagLabels: [] }), { count: 1, summary: 'Upcoming' });
-  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'all', tagLabels: ['Car'], periodLabel: '2026' }), { count: 3, summary: 'Upcoming · 2026 · Car' });
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', tagLabels: ['Car'], periodLabel: 'May 2026' }), { count: 3, summary: 'Income · May 2026 · Car' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', filterLabels: [] }), { count: 1, summary: 'Income' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', filterLabels: [] }), { count: 1, summary: 'Expenses' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: [] }), { count: 0, summary: '' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'income', filterLabels: [] }), { count: 1, summary: 'Upcoming' });
+  assert.deepEqual(filterSummary({ filter: 'upcoming', kind: 'all', filterLabels: ['Car'], periodLabel: '2026' }), { count: 3, summary: 'Upcoming · 2026 · Car' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'income', filterLabels: ['Car'], periodLabel: 'May 2026' }), { count: 3, summary: 'Income · May 2026 · Car' });
 });
 
 const pendingTransaction = (id, kind, amount, date, extra = {}) => ({ id, kind, amount, date, seriesId: null, description: id, tags: [], ...extra });
 const listedIds = listing => listing.groups.flatMap(group => rowsOf(group).map(row => row.record.id));
-const listOptions = { today: '2026-12-04', search: '', kind: 'all', tags: [] };
+const listOptions = { today: '2026-12-04', search: '', kind: 'all' };
 
 test('a weekly, every-2-weeks and monthly schedule cost a month by the year divided by twelve, rounded down to the cent', () => {
   assert.equal(monthlyCost({ amount: 1000, frequency: 'weekly' }), 4333n);
@@ -207,10 +206,10 @@ test('Upcoming narrowed by a tag, Untagged, a search and a month shows exactly w
   const view = { history: [], pending };
   const run = changes => listedIds(transactionListing({ schedules: [] }, view, { ...listOptions, filter: 'upcoming', ...changes }));
 
-  assert.deepEqual(run({ tags: ['car', UNTAGGED] }), ['cash', 'fuel', 'jan']);
-  assert.deepEqual(run({ tags: ['car', UNTAGGED], period: '2026-12' }), ['cash', 'fuel']);
-  assert.deepEqual(run({ tags: ['car', UNTAGGED], period: '2026-12', search: 'FUEL' }), ['fuel']);
-  assert.deepEqual(run({ tags: [UNTAGGED], search: 'fuel' }), []);
+  assert.deepEqual(run({ tagFilter: { include: ['car', UNTAGGED], exclude: [], match: 'any' } }), ['cash', 'fuel', 'jan']);
+  assert.deepEqual(run({ tagFilter: { include: ['car', UNTAGGED], exclude: [], match: 'any' }, period: '2026-12' }), ['cash', 'fuel']);
+  assert.deepEqual(run({ tagFilter: { include: ['car', UNTAGGED], exclude: [], match: 'any' }, period: '2026-12', search: 'FUEL' }), ['fuel']);
+  assert.deepEqual(run({ tagFilter: { include: [UNTAGGED], exclude: [], match: 'any' }, search: 'fuel' }), []);
   assert.deepEqual(run({ period: '2027' }), ['jan']);
   assert.deepEqual(run({ search: 'housing' }), ['rent']);
 });
@@ -306,14 +305,6 @@ test('record years use the day a payment was made, not the day it was due, and a
   assert.deepEqual(recordYears([{ settledOn: '2026-05-05', date: '2026-05-05' }, { settledOn: '2026-06-06', date: '2026-06-06' }], '2026-12-31'), ['2026']);
 });
 
-test('a filter summary names the first tag and how many more once three or more are chosen', () => {
-  assert.equal(tagsLabel(['Car']), 'Car');
-  assert.equal(tagsLabel(['Car', 'EMI']), 'Car · EMI');
-  assert.equal(tagsLabel(['Car', 'EMI', 'Fuel']), 'Car +2');
-  assert.equal(tagsLabel(['Car', 'EMI', 'Fuel', 'Tyres']), 'Car +3');
-  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', tagLabels: ['Car', 'EMI', 'Fuel'], periodLabel: '2026' }), { count: 3, summary: 'Expenses · 2026 · Car +2' });
-});
-
 test('searching Activity finds a payment by its settlement date, its type word or part of its description', () => {
   const history = [
     { id: 'a', kind: 'expense', amount: 1, description: 'Bus pass', tags: [], settledOn: '2026-12-03' },
@@ -328,38 +319,12 @@ test('searching Activity finds a payment by its settlement date, its type word o
   assert.deepEqual(run('2026-1'), ['a', 'b']);
 });
 
-test('tag filters match case-insensitively on records and never on a tag with a hash', () => {
-  const records = [{ tags: ['Car'] }, { tags: ['CAR', 'Fuel'] }, { tags: [] }];
-
-  assert.equal(withTags(records, ['car']).length, 2);
-  assert.equal(withTags(records, ['#car']).length, 0);
-  assert.equal(withTags(records, ['Car']).length, 0, 'filter keys are the lower-cased tags');
-});
-
 test('a moment shows its year and 12-hour time', async () => {
   const { momentLabel } = await import('../src/js/state/view-state.js');
   const label = momentLabel(new Date(2026, 11, 6, 20, 23));
 
   assert.match(label, /2026/);
   assert.match(label, /8:23\s?PM/i);
-});
-
-test('the tag filter lists All tags first, ticked only when no tag is chosen, and drops a chosen tag no record carries', () => {
-  const none = tagFilterOptions(['Car', 'EMI'], []);
-
-  assert.deepEqual(none.options.map(option => [option.value, option.label, option.checked]), [
-    ['', 'All tags', true], ['car', '#Car', false], ['emi', '#EMI', false], [UNTAGGED, 'Untagged', false]
-  ]);
-  assert.deepEqual(none.active, []);
-
-  const some = tagFilterOptions(['Car', 'EMI'], ['emi', UNTAGGED, 'gone']);
-
-  assert.deepEqual(some.options.filter(option => option.checked).map(option => option.label), ['#EMI', 'Untagged']);
-  assert.deepEqual(some.active.map(option => option.value), ['emi', UNTAGGED]);
-
-  // Only a tag that is gone was chosen: nothing filters, so All tags is ticked again.
-  assert.equal(tagFilterOptions(['Car'], ['gone']).options[0].checked, true);
-  assert.deepEqual(tagFilterOptions([], []).options.map(option => option.label), ['All tags', 'Untagged']);
 });
 
 test('Upcoming says it shows this month and next only with no year or month chosen and something listed', () => {
@@ -404,7 +369,7 @@ test('Activity splits each month into days, and every row carries the balance af
   const posted = (id, amount, settledOn) => ({ id, kind: 'expense', amount, settledOn, description: id, tags: [] });
   const history = [posted('c', 30, '2026-12-08'), posted('b', 20, '2026-12-08'), posted('a', 10, '2026-11-30')];
   const balances = new Map([['c', 40n], ['b', 70n], ['a', 90n]]);
-  const listing = transactionListing({ schedules: [] }, { history, pending: [], balances }, { today: '2026-12-08', filter: 'activity', search: '', kind: 'all', tags: [] });
+  const listing = transactionListing({ schedules: [] }, { history, pending: [], balances }, { today: '2026-12-08', filter: 'activity', search: '', kind: 'all' });
 
   assert.deepEqual(listing.groups.map(group => [group.key, group.days.map(day => [day.key, day.spent, day.rows.map(row => [row.record.id, row.balance, row.date])])]), [
     ['a:2026-12', [['a:2026-12:2026-12-08', 50n, [['c', 40n, ''], ['b', 70n, '']]]]],
@@ -413,13 +378,9 @@ test('Activity splits each month into days, and every row carries the balance af
   assert.equal(listing.count, 3);
 });
 
-test('a chart row opened from Charts is offered first in the tag filter, and filters only while ticked', () => {
-  const row = { label: 'Other in All tags' };
-  const opened = tagFilterOptions(['Car'], [CHART_ROW], row);
-
-  assert.deepEqual(opened.options.map(option => [option.value, option.checked]), [['', false], [CHART_ROW, true], ['car', false], [UNTAGGED, false]]);
-  assert.deepEqual(opened.active.map(option => option.label), ['Other in All tags']);
-  assert.equal(tagFilterOptions(['Car'], [], row).options[0].checked, true);
-  // Without a row to offer, the value is dropped like a tag no record carries any more.
-  assert.deepEqual(tagFilterOptions(['Car'], [CHART_ROW]).active, []);
+test('the filter summary counts the chart row and each tag filter once', () => {
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'all', filterLabels: ['#Food and #Vacation'] }), { count: 1, summary: '#Food and #Vacation' });
+  assert.deepEqual(filterSummary({ filter: 'activity', kind: 'expense', filterLabels: ['Not #Vacation'], chartLabel: 'Other in Trips', periodLabel: 'December 2026' }),
+    { count: 4, summary: 'Expenses · December 2026 · Other in Trips · Not #Vacation' });
 });
+

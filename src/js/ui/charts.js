@@ -1,23 +1,33 @@
 import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
-import { on } from 'lume-js/handlers';
+import { ariaAttr, on } from 'lume-js/handlers';
 import { ALL_TAGS_CHART, chartOrder, MAX_CHART_NAME, spendingTags, usualTagOrder } from '../domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
+import { filterDetails, filterKeys, filterLabels, isFiltering, UNTAGGED } from '../domain/filters.js';
 import { tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
-import { CHART_ROW } from '../state/view-state.js';
+import { tagChoices, tagRows } from '../state/view-state.js';
 import { closeOnBackdrop, emptyState, icon, node, segmentedChoice } from './components.js';
+import { filterCard, matchChoice, tagAddMenu, tagChipField } from './filters.js';
 import { bindView } from './views.js';
 
 /**
- * Open Transactions on the expenses for the chart's period with these tags ticked in the Tags filter; none means every expense.
- * @param {string[]} tags Tag filter values (tag keys, UNTAGGED or CHART_ROW).
+ * Open Transactions on the expenses for the chart's period that one row of the chart counted, or with key '' all
+ * the chart counted, so the list adds up to the amount shown. Other filters are cleared so nothing hides a part of it.
+ * @param {string} key A row key from chartRowKey, or '' for the whole chart.
+ * @param {string} label What the filter sheet calls the choice.
  */
-function openInTransactions(tags) {
+function openInTransactions(key, label) {
+  const chart = data.book?.charts.find(item => item.id === ui.chartShownId);
   const [year, month] = ui.chartStart.split('-');
 
-  Object.assign(ui, { filter: 'activity', activityKind: 'expense', tags, search: '', transactionsYear: year, transactionsMonth: ui.chartUnit === 'month' ? month : '' });
+  if (!chart) return;
+
+  Object.assign(ui, {
+    chartRow: { chartId: chart.id, key, label: label || `${chart.name} chart` }, chartRowOn: true, filter: 'activity', activityKind: 'expense',
+    tagFilter: filterDetails(null), search: '', transactionsYear: year, transactionsMonth: ui.chartUnit === 'month' ? month : ''
+  });
   location.hash = '#transactions';
 }
 
@@ -25,10 +35,7 @@ function openInTransactions(tags) {
 function openRow(row) {
   const chart = data.book?.charts.find(item => item.id === ui.chartShownId);
 
-  if (!chart) return;
-
-  ui.chartRow = { chartId: chart.id, key: row.key, label: `${row.label} in ${chart.name}` };
-  openInTransactions([CHART_ROW]);
+  if (chart) openInTransactions(row.key, `${row.label} in ${chart.name}`);
 }
 
 /**
@@ -47,11 +54,9 @@ function revealChip(chip) {
   else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
 }
 
-/** The whole chart in Transactions: a chart of only its picked tags ticks them all; the others cover every expense. */
+/** The whole chart in Transactions: every expense its total counts. */
 function openChart() {
-  const chart = data.book?.charts.find(item => item.id === ui.chartShownId);
-
-  openInTransactions(chart?.rest === 'hide' ? chart.tags.map(tagKey) : []);
+  openInTransactions('', '');
 }
 
 /** Step the chosen period back or forward by one. */
@@ -89,15 +94,59 @@ const restChoices = [
   ['hide', 'Only picked tags', 'Just these tags. Their shares add up to 100% of their own total.']
 ];
 
+/** A tag added to or taken off a draft list, matched by key. */
+const withTag = (tags, tag) => [...tags, tag];
+const withoutTag = (tags, tag) => tags.filter(item => tagKey(item) !== tagKey(tag));
+
+/**
+ * The chart's Advanced filters, folded away below its rows: tags that leave an expense out of the chart, then,
+ * behind Require additional tags, tags it must also have with Any or All. They decide which expenses the chart
+ * looks at; the picked tags above still decide its rows. Folding the section keeps what is set.
+ * @param {any} draft The chart sheet's draft store.
+ */
+function advancedFilters(draft) {
+  const exclude = tagChipField(draft, { chips: 'excludeChips', choices: 'excludeChoices', search: 'excludeSearch', noMatch: 'excludeNoMatch' }, {
+    label: 'Exclude tags', excluding: true, onAdd: tag => { draft.filterExclude = withTag(draft.filterExclude, tag); }, onRemove: tag => { draft.filterExclude = withoutTag(draft.filterExclude, tag); }
+  });
+  const include = tagChipField(draft, { chips: 'includeChips', choices: 'includeChoices', search: 'includeSearch', noMatch: 'includeNoMatch' }, {
+    label: 'Require tags', onAdd: tag => { draft.filterInclude = withTag(draft.filterInclude, tag); }, onRemove: tag => { draft.filterInclude = withoutTag(draft.filterInclude, tag); }
+  });
+
+  const element = node('details', { className: 'chart-advanced' },
+    node('summary', {},
+      node('span', { className: 'filter-badge', 'aria-hidden': 'true' }, icon('settings')),
+      node('span', { className: 'chart-advanced-title' }, node('strong', { text: 'Advanced filters' }), node('small', { className: 'muted', 'data-bind': 'advancedSummary' })),
+      icon('down')),
+    node('div', { className: 'chart-advanced-body' },
+      filterCard({ tone: 'exclude', title: 'Exclude tags', countKey: 'excludeCount', hint: 'Leaves the whole expense out of this chart if it has any of these tags.' }, exclude.element),
+      node('button', { type: 'button', className: 'button inline-link require-toggle', 'data-onclick': 'toggleRequire', 'data-aria-expanded': 'requireOpen' },
+        icon('plus'), node('span', { text: 'Require additional tags' }), icon('down')),
+      node('div', { 'data-hidden': 'requireHidden' },
+        filterCard({ tone: 'include', title: 'Require tags', countKey: 'includeCount', hint: 'Keeps only expenses that also have these tags.' },
+          matchChoice('chart-match', 'filterMatch', 'matchHidden'), include.element)),
+      node('small', { className: 'muted', text: 'A tag required or excluded here gets no row of its own. Shares cover only what these filters keep.' })));
+
+  return { element, dispose: () => { exclude.dispose(); include.dispose(); } };
+}
+
 /** The sheet that names a chart and orders its tags. Its draft lives in its own store until Save. */
 function chartSheet(notify) {
   const draft = state({
     id: '', name: '', picked: /** @type {string[]} */ ([]), hidden: /** @type {string[]} */ ([]), rest: 'other', title: '', isNew: true, noDelete: true, error: '', noError: true, busy: false,
-    pickedRows: [], availableRows: [], pickHint: '', noPickHint: false, tagsLabel: '', tagsHint: ''
+    pickedRows: [], availableRows: [], pickHint: '', noPickHint: false, tagsLabel: '', tagsHint: '', notPicked: false,
+    pickChoices: [], pickSearch: '', pickNoMatch: true,
+    // The chart's filter, kept apart from the tags that lay out its rows, and the controls derived from it.
+    filterInclude: /** @type {string[]} */ ([]), filterExclude: /** @type {string[]} */ ([]), filterMatch: 'any', requireOpen: false, requireHidden: true,
+    includeChips: [], excludeChips: [], includeChoices: [], excludeChoices: [], includeSearch: '', excludeSearch: '',
+    includeNoMatch: true, excludeNoMatch: true, includeCount: '', excludeCount: '', matchHidden: true, advancedSummary: ''
   });
 
   const picked = node('ol', { className: 'chart-picked' });
   const available = node('div', { className: 'tag-suggestions' });
+  const pick = tagAddMenu(draft, { choices: 'pickChoices', search: 'pickSearch', noMatch: 'pickNoMatch' }, {
+    label: 'this chart', onAdd: tag => { draft.picked = withTag(draft.picked, tag); }
+  });
+  const advanced = advancedFilters(draft);
 
   const dialog = node('dialog', { className: 'sheet', 'aria-labelledby': 'chart-sheet-title' },
     node('form', { method: 'dialog', 'data-onsubmit': 'save' },
@@ -117,8 +166,10 @@ function chartSheet(notify) {
           node('span', { id: 'chart-tags-label', 'data-bind': 'tagsLabel' }),
           node('small', { className: 'muted', 'data-bind': 'tagsHint' }),
           picked,
+          node('div', { className: 'chart-pick', 'data-hidden': 'notPicked' }, pick.element),
           node('p', { className: 'muted', 'data-bind': 'pickHint', 'data-hidden': 'noPickHint' }),
-          available)),
+          available),
+        advanced.element),
       node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
       node('div', { className: 'sheet-actions' },
         node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'noDelete', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
@@ -144,42 +195,83 @@ function chartSheet(notify) {
     save(event) {
       event.preventDefault();
       const everyTag = draft.rest === 'tags';
+      const filter = { include: draft.filterInclude, exclude: draft.filterExclude, match: draft.filterMatch };
       // Showing every tag, the whole order on screen is saved, so it never shifts as you add transactions.
-      const chart = { id: draft.id, name: draft.name, tags: everyTag ? draft.pickedRows.map(row => row.tag) : draft.picked, rest: draft.rest, hidden: everyTag ? draft.hidden : [] };
+      const chart = { id: draft.id, name: draft.name, tags: everyTag ? draft.pickedRows.map(row => row.tag) : draft.picked, rest: draft.rest, hidden: everyTag ? draft.hidden : [], filter };
 
       run(async () => {
         await actions.saveChart(chart);
         ui.chartId = chart.id;
       }, 'Chart saved.');
     },
-    remove: () => run(() => actions.deleteChart(draft.id), 'Chart deleted.')
+    remove: () => run(() => actions.deleteChart(draft.id), 'Chart deleted.'),
+    toggleRequire() {
+      draft.requireOpen = !draft.requireOpen;
+    }
   });
 
   const group = createCleanupGroup();
 
   closeOnBackdrop(dialog, () => !draft.busy);
-  group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
+  group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit'), ariaAttr('expanded')] }));
+  group.add(pick.dispose);
+  group.add(advanced.dispose);
 
   group.add(effect(() => {
     const tags = data.book ? (draft.rest === 'tags' ? usualTagOrder(data.book) : spendingTags(data.book)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
     // Showing every tag, the list is the chart's whole counting order: the saved order, then new tags in your usual order.
+    // The filter plays no part here: the rows are laid out the same whatever it keeps.
     const order = chartOrder({ tags: draft.picked, rest: draft.rest, hidden: draft.hidden }, tags);
 
     draft.pickedRows = order.map((tag, index) => ({ key: tagKey(tag), tag, index, first: index === 0, last: index === order.length - 1 }));
-    draft.availableRows = (everyTag ? draft.hidden : tags.filter(tag => !chosen.has(tagKey(tag)))).map(tag => ({ key: tagKey(tag), tag }));
+    draft.availableRows = (everyTag ? draft.hidden : []).map(tag => ({ key: tagKey(tag), tag }));
+    const choices = everyTag ? [] : tagChoices(tags, chosen, draft.pickSearch);
+
+    // Locals only: an effect that reads what it writes runs forever.
+    draft.pickChoices = choices;
+    draft.pickNoMatch = choices.length > 0;
+    draft.notPicked = everyTag;
     draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
     draft.tagsHint = everyTag
       ? 'An expense with several tags counts toward the one highest here. ✕ hides a tag: its expenses count toward their next tag, or Other when they have no other tag.'
       : 'An expense with several of these tags counts toward the one highest here.';
-    draft.pickHint = everyTag ? 'Hidden. Tap a tag to show it again:' : draft.picked.length ? 'Tap to add more:' : 'Tap tags to add them:';
-    draft.noPickHint = everyTag && !draft.hidden.length;
+    draft.pickHint = everyTag ? 'Hidden. Tap a tag to show it again:' : '';
+    draft.noPickHint = !everyTag || !draft.hidden.length;
+  }));
+
+  group.add(effect(() => {
+    const include = draft.filterInclude;
+    const exclude = draft.filterExclude;
+    const offered = data.book ? [...spendingTags(data.book), UNTAGGED] : [];
+    const taken = filterKeys({ include, exclude });
+    const labels = filterLabels(filterDetails({ include, exclude, match: draft.filterMatch }));
+
+    draft.includeChips = tagRows(include);
+    draft.excludeChips = tagRows(exclude);
+    const includeChoices = tagChoices(offered, taken, draft.includeSearch);
+    const excludeChoices = tagChoices(offered, taken, draft.excludeSearch);
+
+    draft.includeChoices = includeChoices;
+    draft.excludeChoices = excludeChoices;
+    draft.includeNoMatch = includeChoices.length > 0;
+    draft.excludeNoMatch = excludeChoices.length > 0;
+    draft.includeCount = `${include.length} selected`;
+    draft.excludeCount = `${exclude.length} selected`;
+    draft.matchHidden = include.length < 2;
+    draft.requireHidden = !draft.requireOpen;
+    // Folded, the section still says what it does, e.g. "Not #Work · Only #Travel".
+    draft.advancedSummary = isFiltering({ include, exclude, match: 'any' })
+      ? [...(exclude.length ? [labels.at(-1)] : []), ...(include.length ? [`Only ${labels[0]}`] : [])].join(' · ')
+      : 'Optional · No restrictions';
   }));
 
   // Editing the draft clears a stale error.
-  group.add(watch(draft, 'picked', () => { draft.error = ''; }, { immediate: false }));
-  group.add(watch(draft, 'rest', () => { draft.error = ''; }, { immediate: false }));
+  for (const key of ['picked', 'rest', 'filterInclude', 'filterExclude', 'filterMatch']) {
+    group.add(watch(draft, key, () => { draft.error = ''; }, { immediate: false }));
+  }
+
   group.add(watch(draft, 'error', error => { draft.noError = !error; }));
 
   group.add(repeat(picked, draft, 'pickedRows', {
@@ -228,10 +320,7 @@ function chartSheet(notify) {
     create(row, element) {
       element.type = 'button';
       element.className = 'button tag-suggestion';
-      element.addEventListener('click', () => {
-        if (draft.rest === 'tags') draft.hidden = draft.hidden.filter(tag => tag !== element.tag);
-        else draft.picked = [...draft.picked, element.tag];
-      });
+      element.addEventListener('click', () => { draft.hidden = draft.hidden.filter(tag => tag !== element.tag); });
     },
     update(row, element) {
       element.tag = row.tag;
@@ -242,12 +331,20 @@ function chartSheet(notify) {
   return {
     dialog,
     dispose: () => group.dispose(),
-    /** @param {{id: string, name: string, tags: string[]}} [chart] */
+    /** @param {import('../domain/charts.js').Chart} [chart] */
     open(chart) {
       Object.assign(draft, chart
         ? { id: chart.id, name: chart.name, picked: [...chart.tags], hidden: [...(chart.hidden ?? [])], rest: chart.rest, title: 'Edit chart', isNew: false, noDelete: chart.id === ALL_TAGS_CHART.id }
         : { id: crypto.randomUUID(), name: '', picked: [], hidden: [], rest: 'other', title: 'New chart', isNew: true, noDelete: true });
-      draft.error = '';
+
+      const filter = filterDetails(chart?.filter);
+
+      Object.assign(draft, {
+        filterInclude: [...filter.include], filterExclude: [...filter.exclude], filterMatch: filter.match, requireOpen: filter.include.length > 0,
+        pickSearch: '', includeSearch: '', excludeSearch: '', error: ''
+      });
+      // The menus and Advanced filters start folded; what is set shows in the section's summary.
+      for (const menu of dialog.querySelectorAll('details')) menu.open = false;
       dialog.showModal();
     }
   };

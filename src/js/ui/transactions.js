@@ -1,15 +1,55 @@
 import { state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
+import { filterDetails, isSimple } from '../domain/filters.js';
+import { tagKey } from '../domain/records.js';
 import { ui } from '../state/store.js';
 import { closeOnBackdrop, emptyState, icon, listHeading, node, segmentedChoice, transactionRows } from './components.js';
+import { filterCard, matchChoice, tagChipField } from './filters.js';
 import { bindView } from './views.js';
 
 const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2026, index, 1)));
 
+/** A tag added to or taken off one of the draft lists, matched by key. */
+const withTag = (tags, tag) => [...tags, tag];
+const withoutTag = (tags, tag) => tags.filter(item => tagKey(item) !== tagKey(tag));
+
+/**
+ * The Tags section. Simple is the tag list as it always was: tick tags, see transactions with any of them.
+ * Advanced replaces it in place with tags to include, Any or All, and tags to exclude.
+ */
+function tagSection() {
+  const simple = node('div', { className: 'tag-filter' });
+  const include = tagChipField(ui, { chips: 'includeChips', choices: 'includeChoices', search: 'includeSearch', noMatch: 'includeNoMatch' }, {
+    label: 'Include tags', onAdd: tag => { ui.draftInclude = withTag(ui.draftInclude, tag); }, onRemove: tag => { ui.draftInclude = withoutTag(ui.draftInclude, tag); }
+  });
+  const exclude = tagChipField(ui, { chips: 'excludeChips', choices: 'excludeChoices', search: 'excludeSearch', noMatch: 'excludeNoMatch' }, {
+    label: 'Exclude tags', excluding: true, onAdd: tag => { ui.draftExclude = withTag(ui.draftExclude, tag); }, onRemove: tag => { ui.draftExclude = withoutTag(ui.draftExclude, tag); }
+  });
+
+  const element = node('div', { className: 'filter-group tag-group' },
+    node('div', { className: 'filter-heading' },
+      node('p', { className: 'filter-label', text: 'Tags' }),
+      node('div', { 'data-hidden': 'noTags' },
+        node('button', { type: 'button', className: 'button inline-link mode-action', 'data-hidden': 'tagsAdvancedShown', 'data-onclick': 'showAdvancedTags' }, icon('settings'), 'Advanced'),
+        node('button', { type: 'button', className: 'button inline-link mode-action', 'data-hidden': 'tagsSimpleShown', 'data-onclick': 'showSimpleTags' }, icon('list'), 'Simple'))),
+    node('p', { className: 'notice tags-note', role: 'status', 'data-hidden': 'noTagsNote', 'data-bind': 'tagsNote' }),
+    node('div', { 'data-hidden': 'noTags' },
+      node('details', { className: 'tag-dropdown', 'data-hidden': 'tagsAdvancedShown' },
+        node('summary', {}, icon('tag'), node('span', { 'data-bind': 'tagChoiceLabel' })),
+        node('p', { className: 'muted', text: 'Shows transactions with any chosen tag.' }),
+        simple),
+      node('div', { className: 'filter-cards', 'data-hidden': 'tagsSimpleShown' },
+        filterCard({ tone: 'include', title: 'Include tags', countKey: 'includeCount' }, matchChoice('tags-match', 'draftMatch', 'matchHidden'), include.element),
+        filterCard({ tone: 'exclude', title: 'Exclude tags', countKey: 'excludeCount', hint: 'Removes the whole transaction if it has any of these tags.' }, exclude.element))),
+    node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to transactions to filter by them.' }));
+
+  return { element, simple, dispose: () => { include.dispose(); exclude.dispose(); } };
+}
+
 function filterSheet() {
   const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'draftFilter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'draftKind' });
-  const tags = node('div', { className: 'tag-filter' });
+  const tags = tagSection();
   const years = node('select', { 'data-bind': 'draftYear', 'aria-label': 'Year' });
   const months = node('select', { 'data-bind': 'draftMonth', 'aria-label': 'Month', 'data-disabled': 'monthLocked' },
     node('option', { value: '', text: 'All months' }),
@@ -29,15 +69,15 @@ function filterSheet() {
           node('p', { id: 'period-filter-label', className: 'filter-label', text: 'When' }),
           node('div', { className: 'period-filter' },
             node('span', { className: 'select-shell' }, years), node('span', { className: 'select-shell' }, months))),
-        node('div', { className: 'filter-group tag-group' },
-          node('p', { className: 'filter-label', text: 'Tags' }),
-          node('details', { className: 'tag-dropdown', 'data-hidden': 'noTags' },
-            node('summary', {}, node('span', { 'data-bind': 'tagChoiceLabel' })),
-            node('p', { className: 'muted', text: 'Shows transactions with any chosen tag.' }),
-            tags),
-          node('p', { className: 'muted', 'data-hidden': 'hasTags', text: 'Add tags to transactions to filter by them.' })),
+        node('div', { className: 'filter-group', 'data-hidden': 'noChartRow' },
+          node('p', { className: 'filter-label', text: 'From Charts' }),
+          node('label', { className: 'check-field' },
+            node('input', { type: 'checkbox', 'data-bind': 'draftChartRowOn' }), node('span', { 'data-bind': 'chartRowLabel' }))),
+        tags.element,
         node('div', { className: 'sheet-actions' },
           node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearDraft', 'data-disabled': 'draftNoFilters', text: 'Clear' }),
+          node('p', { className: 'draft-preview', role: 'status' },
+            node('strong', { 'data-bind': 'draftMatches' }), node('span', { className: 'muted', 'data-bind': 'draftTotal', 'data-hidden': 'noDraftTotal' })),
           node('button', { type: 'button', className: 'button primary', 'data-onclick': 'applyFilters', text: 'Done' }))))
   };
 }
@@ -108,29 +148,51 @@ export function createTransactionsView(editor, selectFilter) {
   const layout = node('div', { className: 'transactions-view' }, listing, sheet.dialog);
   let focusedResults = false;
 
+  const emptyTags = { draftInclude: [], draftExclude: [], draftMatch: 'any', includeSearch: '', excludeSearch: '', tagsNote: '' };
+
   Object.assign(ui, {
     openFilters() {
+      const { include, exclude, match } = ui.tagFilter;
+
       Object.assign(ui, {
-        draftFilter: ui.filter, draftKind: ui.activityKind, draftTags: [...ui.tags], draftYear: ui.transactionsYear, draftMonth: ui.transactionsMonth
+        draftFilter: ui.filter, draftKind: ui.activityKind, draftChartRowOn: ui.chartRowOn, draftYear: ui.transactionsYear, draftMonth: ui.transactionsMonth,
+        ...emptyTags, draftInclude: [...include], draftExclude: [...exclude], draftMatch: match,
+        // A filter the tag list cannot show opens in Advanced, so nothing in it is hidden.
+        draftTagsAdvanced: ui.tagsAdvanced || !isSimple(ui.tagFilter)
       });
+      for (const menu of sheet.dialog.querySelectorAll('details')) menu.open = false;
       sheet.dialog.showModal();
     },
     closeFilters: () => sheet.dialog.close(),
     applyFilters() {
       Object.assign(ui, {
-        filter: ui.draftFilter, activityKind: ui.draftKind, tags: ui.draftTags, transactionsYear: ui.draftYear, transactionsMonth: ui.draftYear ? ui.draftMonth : ''
+        filter: ui.draftFilter, activityKind: ui.draftKind, chartRowOn: ui.draftChartRowOn, transactionsYear: ui.draftYear, transactionsMonth: ui.draftYear ? ui.draftMonth : '',
+        tagFilter: filterDetails({ include: ui.draftInclude, exclude: ui.draftExclude, match: ui.draftMatch }), tagsAdvanced: ui.draftTagsAdvanced
       });
       sheet.dialog.close();
     },
     clearDraft() {
-      Object.assign(ui, { draftFilter: 'activity', draftKind: 'all', draftTags: [], draftYear: '', draftMonth: '' });
+      Object.assign(ui, { draftFilter: 'activity', draftKind: 'all', draftChartRowOn: false, draftYear: '', draftMonth: '', ...emptyTags });
     },
     clearFilters() {
-      ui.filter = 'activity';
-      ui.activityKind = 'all';
-      ui.tags = [];
-      ui.transactionsYear = '';
-      ui.transactionsMonth = '';
+      Object.assign(ui, {
+        filter: 'activity', activityKind: 'all', tagFilter: filterDetails(null), chartRowOn: false, transactionsYear: '', transactionsMonth: ''
+      });
+    },
+    showAdvancedTags() {
+      Object.assign(ui, { draftTagsAdvanced: true, tagsNote: '' });
+    },
+    // Simple keeps the included tags and says what it had to clear: excluded tags and All have no place in the list.
+    showSimpleTags() {
+      const cleared = [
+        ui.draftExclude.length ? (ui.draftExclude.length === 1 ? '1 excluded tag' : `${ui.draftExclude.length} excluded tags`) : '',
+        ui.draftMatch === 'all' && ui.draftInclude.length > 1 ? 'Match all' : ''
+      ].filter(Boolean);
+
+      Object.assign(ui, {
+        draftTagsAdvanced: false, draftExclude: [], draftMatch: 'any', excludeSearch: '', includeSearch: '',
+        tagsNote: cleared.length ? `Cleared ${cleared.join(' and ')}. Simple shows transactions with any chosen tag.` : ''
+      });
     }
   });
 
@@ -140,26 +202,29 @@ export function createTransactionsView(editor, selectFilter) {
   results.addEventListener('focusin', () => { focusedResults = true; });
   tools.addEventListener('focusin', () => { focusedResults = false; });
 
-  group.add(repeat(sheet.tags, ui, 'tagOptions', {
+  group.add(sheet.tags.dispose);
+
+  group.add(repeat(sheet.tags.simple, ui, 'tagOptions', {
     key: option => option.value,
     element: 'label',
     create(option, element) {
-      const input = node('input', { type: 'checkbox', value: option.value });
+      const input = node('input', { type: 'checkbox' });
 
       input.addEventListener('change', () => {
-        if (!input.value) {
+        if (!element.value) {
           // "All tags" clears the choice; unticking it while it is on leaves it on.
-          ui.draftTags = [];
+          ui.draftInclude = [];
           input.checked = true;
 
           return;
         }
 
-        ui.draftTags = input.checked ? [...ui.draftTags, input.value] : ui.draftTags.filter(tag => tag !== input.value);
+        ui.draftInclude = input.checked ? withTag(ui.draftInclude, element.value) : withoutTag(ui.draftInclude, element.value);
       });
       element.append(input, node('span'));
     },
     update(option, element) {
+      element.value = option.value;
       element.querySelector('input').checked = option.checked;
       element.querySelector('span').textContent = option.label;
     }
