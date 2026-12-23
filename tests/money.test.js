@@ -280,3 +280,17 @@ test('paste does not turn invalid or ambiguous decimals into different valid amo
 
   assert.throws(() => pastedMoney('100.5', 'JPY'), /Enter a whole amount/);
 });
+
+
+test('decorated whole pasted amounts stay major units and ambiguous three-digit groups are rejected', () => {
+  assert.equal(pastedMoney('$12', 'USD'), '12.00');
+  assert.equal(pastedMoney('12 €', 'USD'), '12.00');
+  assert.equal(pastedMoney('-$12', 'USD', { signed: true }), '-12.00');
+  assert.equal(pastedMoney('12', 'USD'), '0.12');
+  assert.equal(pastedMoney('0.123', 'KWD'), '0.123');
+  assert.equal(pastedMoney('1234.567', 'KWD'), '1234.567');
+  assert.equal(pastedMoney('1,234.567', 'KWD'), '1234.567');
+  for (const value of ['1,234', '1.234', '-12,345', '$12€']) {
+    assert.throws(() => pastedMoney(value, 'KWD', { signed: true }), Error, value);
+  }
+});

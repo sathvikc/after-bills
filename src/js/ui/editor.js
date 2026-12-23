@@ -648,6 +648,10 @@ export function createEditor(notify) {
     const input = form.elements.namedItem('amount');
     let amount;
 
+    // This action is a button rather than a form submission. A rejected paste may leave the
+    // previous valid amount in the field, but its custom validity must block recording it.
+    if (!input.reportValidity()) return;
+
     try {
       amount = parseMoney(input.value, data.book.settings.currency);
       input.setCustomValidity('');

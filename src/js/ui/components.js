@@ -91,21 +91,57 @@ const paths = {
 export function bankAmount(input, currency, options) {
   input.inputMode = 'numeric';
   let formattedPaste = false;
+  let beforePaste;
+  let lastValue = input.value;
 
   const reject = failure => {
     input.setCustomValidity(failure.message);
     input.reportValidity();
   };
 
+  input.addEventListener('focus', () => { lastValue = input.value; });
+  input.addEventListener('beforeinput', event => {
+    beforePaste = event.inputType === 'insertFromPaste'
+      ? { value: input.value, start: input.selectionStart, end: input.selectionEnd, text: event.data ?? (event.dataTransfer?.getData('text/plain') || undefined) }
+      : undefined;
+  });
   input.addEventListener('input', event => {
     input.setCustomValidity('');
     if (formattedPaste) return;
 
+    const previous = beforePaste?.value ?? lastValue;
+    const selection = beforePaste;
+    beforePaste = undefined;
+
     try {
-      // Some input paths report the paste only on the input event.
-      input.value = event.inputType === 'insertFromPaste'
-        ? pastedMoney(input.value, currency(), options) : typedMoney(input.value, currency(), options);
+      if (event.inputType === 'insertFromPaste') {
+        let text = event.data ?? selection?.text;
+
+        // Some platforms report a paste only on the native input event. Recover the inserted text
+        // from beforeinput's selection when available; never interpret a combined old/new field.
+        if (text == null && selection && selection.start != null && selection.end != null) {
+          const prefix = selection.value.slice(0, selection.start);
+          const suffix = selection.value.slice(selection.end);
+
+          if (input.value.startsWith(prefix) && input.value.endsWith(suffix) && input.value.length >= prefix.length + suffix.length) {
+            text = input.value.slice(prefix.length, input.value.length - suffix.length);
+          }
+        }
+
+        if (text == null && !previous) text = input.value;
+        if (text == null) throw new Error('Clear the amount and paste again.');
+
+        input.value = pastedMoney(text, currency(), options);
+      } else {
+        input.value = typedMoney(input.value, currency(), options);
+      }
+      lastValue = input.value;
     } catch (failure) {
+      if (event.inputType === 'insertFromPaste') {
+        input.value = previous;
+        lastValue = previous;
+        if (selection?.start != null && selection.end != null) input.setSelectionRange(selection.start, selection.end);
+      }
       reject(failure);
     }
   });
@@ -113,9 +149,12 @@ export function bankAmount(input, currency, options) {
     if (!event.clipboardData) return;
 
     event.preventDefault();
+    beforePaste = undefined;
+    lastValue = input.value;
 
     try {
       input.value = pastedMoney(event.clipboardData.getData('text/plain'), currency(), options);
+      lastValue = input.value;
       formattedPaste = true;
       input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
     } catch (failure) {

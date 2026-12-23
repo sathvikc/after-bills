@@ -76,9 +76,14 @@ export function typedMoney(text, currency, { signed = false } = {}) {
  * @returns {string}
  */
 export function pastedMoney(text, currency, options = {}) {
-  const value = text.trim().replace(/^(-?)\p{Sc}\s*/u, '$1').replace(/\s*\p{Sc}$/u, '');
+  const trimmed = text.trim();
+  const value = trimmed.replace(/^(-?)\p{Sc}\s*/u, '$1').replace(/\s*\p{Sc}$/u, '');
 
-  if (/^-?\d+$/.test(value)) {
+  // A currency mark identifies a whole amount, not bank-style keystrokes. Never interpret
+  // a decorated whole amount like $12 as twelve cents. Currency marks are formatting, not conversion.
+  if ((trimmed.match(/\p{Sc}/gu) ?? []).length > 1) throw new Error('Enter one amount.');
+
+  if (value === trimmed && /^-?\d+$/.test(value)) {
     if (!options.signed && value.startsWith('-')) throw new Error('Enter a positive amount.');
 
     const digits = value.replace(/^-?0*/, '');
@@ -87,6 +92,10 @@ export function pastedMoney(text, currency, options = {}) {
 
     return typedMoney(value, currency, options);
   }
+
+  // A single separator followed by three digits could be a thousands group, even in a
+  // three-decimal currency. Refuse the ambiguous shape instead of choosing a 1000x difference.
+  if (/^-?[1-9]\d{0,2}[.,]\d{3}$/.test(value)) throw new Error('Ambiguous amount. Type the amount with digits or paste an unambiguous decimal.');
 
   // A grouped value must have both separators and complete groups. A lone comma may be decimal.
   let decimal = value;

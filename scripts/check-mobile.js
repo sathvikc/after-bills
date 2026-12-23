@@ -132,9 +132,18 @@ try {
   await evaluate(`${amount}.focus(); ${amount}.value='';`);
   for (const digit of '4820') await send('Input.insertText', { text: digit });
   await check(`${amount}.value === '48.20'`, 'digit entry still fills cents from the right');
+  assert.equal(await paste('$12'), '12.00');
   assert.equal(await paste('12.3'), '12.30');
-  await evaluate(`${amount}.value='0.7'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))`);
-  await check(`${amount}.value==='0.70'`, 'input-only paste fallback preserves decimal value');
+  await evaluate(`${amount}.value='12.300.7'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste',data:'0.7'}))`);
+  await check(`${amount}.value==='0.70'`, 'input-only paste uses inserted data instead of the combined field');
+  await evaluate(`${amount}.value='48.20'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'})); ${amount}.setSelectionRange(0,2); ${amount}.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertFromPaste'})); ${amount}.value='12.3.20'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))`);
+  await check(`${amount}.value==='12.30'`, 'input-only paste with no data recovers the actual inserted text from the previous selection');
+  await evaluate(`${amount}.value='12.309'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))`);
+  await check(`${amount}.value==='12.30' && !${amount}.validity.valid`, 'unrecoverable paste restores previous amount and cannot save');
+  assert.equal(await paste('12.3'), '12.30');
+  await evaluate(`${amount}.focus(); ${amount}.setSelectionRange(0,2)`);
+  assert.equal(await paste('1.234'), '12.30');
+  await check(`${amount}.selectionStart===0 && ${amount}.selectionEnd===2`, 'rejected clipboard paste preserves the selection');
   assert.equal(await paste('12.3'), '12.30');
 
   await tap("document.querySelector('#description-input')");
@@ -167,6 +176,10 @@ try {
   await check("getComputedStyle(document.querySelector('#editor .sheet-actions')).position==='static'", 'keyboard leaves editing space instead of sticky footer');
   await evaluate("delete visualViewport.height; delete visualViewport.offsetTop; visualViewport.dispatchEvent(new Event('resize'))");
   await until("!document.querySelector('#editor').hasAttribute('data-keyboard')", 'viewport restored');
+  await evaluate("Object.defineProperties(visualViewport,{height:{configurable:true,get:()=>330},scale:{configurable:true,get:()=>1.4}});visualViewport.dispatchEvent(new Event('resize'))");
+  await wait(100);
+  await check("!document.querySelector('#editor').hasAttribute('data-keyboard')", 'pinched visual viewport is not treated as a keyboard');
+  await evaluate("delete visualViewport.height;delete visualViewport.scale;visualViewport.dispatchEvent(new Event('resize'))");
   const count = await evaluate(`(async()=> (${store}).data.book.transactions.length)()`);
   await tap("document.querySelector('#save-editor')");
   await until(`(async()=> (${store}).data.book.transactions.length===${count+1})()`, 'edited amount saved');
@@ -195,6 +208,29 @@ try {
   await check(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'Cancel leaves chart order untouched');
   await until("!document.documentElement.classList.contains('sheet-open')", 'order sheet released scroll lock');
 
+  // Keyboard reorder: the moved row stays focused, even when its former Up control becomes disabled.
+  await tap("document.querySelector('.chart-order')");
+  const movedName = await evaluate("document.querySelector('.chart-order-list li:nth-child(2) span').textContent");
+  await evaluate("document.querySelector('.chart-order-list li:nth-child(2) button:first-of-type').focus()");
+  await check(`document.activeElement.getAttribute('aria-label')===${JSON.stringify('Move '+movedName+' up')}`, 'keyboard can focus reorder control');
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,text:' '});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  await until(`document.querySelector('.chart-order-list li:first-child span').textContent===${JSON.stringify(movedName)}`, 'keyboard moved a chart');
+  await check(`document.activeElement.getAttribute('aria-label')===${JSON.stringify('Move '+movedName+' down')}`, 'keyboard focus follows the moved row to its enabled action');
+
+  // A different order committed while this draft is open must not be overwritten.
+  const concurrent = [...reordered].reverse();
+  await evaluate(`(async()=>{await (${store}).actions.reorderCharts(${JSON.stringify(concurrent)},${JSON.stringify(reordered)})})()`);
+  await tap("document.querySelector('.chart-order-list').closest('form').querySelector('button[type=submit]')");
+  await until("!!document.querySelector('.chart-order-list')?.closest('dialog[open]') && document.querySelector('.chart-order-list').closest('form').querySelector('[role=alert]').textContent.includes('charts changed')", 'stale order rejected');
+  await check(`(async()=>JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(concurrent))})()`, 'stale order cannot clobber another saved order');
+  const backedOrder = await evaluate(`(async()=>JSON.parse(await (${store}).actions.exportBackup()).book.charts.map(c=>c.id))()`);
+  assert.deepEqual(backedOrder, concurrent);
+  console.log('PASS backup keeps chart order');
+  await tap("document.querySelector('.chart-order-list').closest('form').querySelector('.sheet-actions .secondary')");
+  await evaluate(`(async()=>{await (${store}).actions.reorderCharts(${JSON.stringify(reordered)},${JSON.stringify(concurrent)})})()`);
+  await until("!document.documentElement.classList.contains('sheet-open')", 'stale order sheet released lock');
+
   // Long chart edit: lock the underlying page and scroll the actual dialog.
   await tap("document.querySelector('.chart-choices label')");
   await evaluate("document.querySelector('[data-onclick=editChart]').scrollIntoView({block:'center'})");
@@ -202,6 +238,17 @@ try {
   await tap("document.querySelector('[data-onclick=editChart]')");
   await until("!!document.querySelector('dialog[open] #chart-sheet-title')", 'chart editor');
   await check("document.documentElement.classList.contains('sheet-open') && getComputedStyle(document.body).position==='fixed'", 'modal freezes underlying document');
+  await tap("document.querySelector('dialog[open] .chart-advanced > summary')");
+  await tap("document.querySelector('dialog[open] .chart-advanced .tag-add > summary')");
+  await until("!!document.querySelector('dialog[open] .chart-advanced .tag-add[open]')", 'touch Add tag menu opened');
+  await check("document.activeElement!==document.querySelector('dialog[open] .chart-advanced .tag-add[open] input')", 'touch Add tag does not focus search');
+  await tap("document.querySelector('dialog[open] .chart-advanced .tag-add[open] > summary')");
+  await evaluate("document.querySelector('dialog[open] .chart-advanced .tag-add > summary').focus()");
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,text:' '});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  await until("document.activeElement===document.querySelector('dialog[open] .chart-advanced .tag-add[open] input')", 'keyboard Add tag moves focus to search');
+  console.log('PASS keyboard Add tag focuses search');
+  await evaluate("document.activeElement.blur();document.querySelector('dialog[open] .chart-advanced').open=false;document.querySelector('dialog[open]').scrollTop=0");
   const rect = await evaluate("(()=>{const d=document.querySelector('dialog[open]'); const r=d.getBoundingClientRect(); return {top:r.top,bottom:r.bottom,scroll:d.scrollHeight-d.clientHeight};})()");
   assert(rect.scroll > 100, 'a long chart can scroll');
   const start = Math.min(rect.bottom - 100, 530);
@@ -216,6 +263,7 @@ try {
   await until("!document.documentElement.classList.contains('sheet-open')", 'chart editor released lock');
   assert(Math.abs(await evaluate('window.scrollY') - prior) < 3, 'background scroll restored');
   console.log('PASS background scroll restored');
+  await check(`(async()=>{const {showSheet,disposeSheet}=await import('/after-bills/src/js/ui/components.js');const first=document.createElement('dialog'),second=document.createElement('dialog'); first.className=second.className='sheet';document.body.append(first,second);showSheet(first);showSheet(second);disposeSheet(second);const retained=document.documentElement.classList.contains('sheet-open')&&first.open;disposeSheet(first);const cleared=!document.documentElement.classList.contains('sheet-open');first.remove();second.remove();return retained&&cleared})()`, 'nested sheets keep the scroll lock until the last is disposed');
 
   // Emulate persistent hover from a touch tap and verify cosmetic hover is suppressed, while keyboard focus remains.
   await send('DOM.enable');
@@ -232,6 +280,17 @@ try {
 
   await evaluate("location.hash='#recurring'");
   await until("!!document.querySelector('.settle-tile:not([hidden])')", 'recurring unpaid records');
+
+  await tap("document.querySelector('.settle-tile:not([hidden])').closest('li').querySelector('.transaction-control')");
+  await until("document.querySelector('#editor').open && !!document.querySelector('#editor .schedule-card button')", 'pending recurring date editor');
+  const priorEditAmount = await evaluate(`${amount}.value`);
+  assert.equal(await paste('1.234'), priorEditAmount);
+  await check(`!${amount}.validity.valid`, 'rejected paste in recurring editor');
+  await tap("document.querySelector('#editor .schedule-card button')");
+  await wait(250);
+  await check(`document.querySelector('#editor').open && !${amount}.validity.valid`, 'Mark paid must not save the retained amount after a rejected paste');
+  await tap("document.querySelector('#close-editor')");
+  await until("!document.querySelector('#editor').open", 'pending editor closed');
   const target = await evaluate("(()=>{const row=document.querySelector('.settle-tile:not([hidden])').closest('li').row; return (row.occurrence??row.record).id;})()");
   await tap("document.querySelector('.settle-tile:not([hidden])')");
   await until(`(async()=> (${store}).data.book.transactions.some(t=>t.id===${JSON.stringify(target)} && !!t.settledOn))()`, 'intended recurring date settled');
@@ -245,6 +304,15 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.settle-tile:not([hidden]) .settle-mark')).backgroundColor"), markColor);
   console.log('PASS next recurring check remains unfilled even when hovered or keyboard-focused');
   await send('CSS.forcePseudoState', { nodeId: nextMark, forcedPseudoClasses: [] });
+
+  // With animation enabled, a concurrent write may advance the keyed recurring row before its delayed click finishes.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const raced = await evaluate(`(async()=>{const {actions,data,ui}=${store};const button=document.querySelector('.settle-tile:not([hidden])');const row=button.closest('li').row;const record=row.occurrence??row.record;button.click();await actions.settleTransaction({id:record.id,expectedVersion:record.version,currency:data.book.settings.currency,amount:record.amount,date:ui.today});return {id:record.id,seriesId:record.seriesId,amount:record.amount}})()`);
+  assert(raced.seriesId, 'recurring race fixture has a schedule');
+  const advanced = await until(`(()=>{const row=[...document.querySelectorAll('.schedule-row')].find(el=>el.row?.record.id===${JSON.stringify(raced.seriesId)});return row?.row.occurrence?.id!==${JSON.stringify(raced.id)}?row?.row.occurrence?.id:null})()`, 'concurrent settlement advances same keyed row');
+  await wait(500);
+  await check(`(async()=>{const {book}=(${store}).data;return book.transactions.some(t=>t.id===${JSON.stringify(raced.id)}&&t.amount===${raced.amount}&&t.status==='posted')&&!book.transactions.some(t=>t.id===${JSON.stringify(advanced)}&&t.status==='posted')})()`, 'delayed recurring tap cannot settle the advanced occurrence');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 
   // The same browser profile retains the new chart order after an offline reload (no network bypass).
   await until("!!navigator.serviceWorker.controller", 'offline service worker controls page');
