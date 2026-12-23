@@ -278,10 +278,11 @@ try {
   await until("!document.documentElement.classList.contains('sheet-open')", 'stale order sheet released lock');
 
   // Direct horizontal grips reorder without hijacking label taps/swipes.
-  const touchDrag = async (from, to, { cancel = false, mouse = false, hold = 0 } = {}) => {
+  const touchDrag = async (from, to, { cancel = false, mouse = false, hold = 0, press = 0 } = {}) => {
     if (mouse) await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...from });
     else await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
 
+    if (press) await wait(press);
     for (let i = 1; i <= 8; i++) {
       const point = { x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 };
       if (mouse) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...point });
@@ -294,7 +295,7 @@ try {
     else await send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
     await wait(180);
   };
-  const points = async (list, horizontal = false, from = 0, to = 1) => evaluate(`(()=>{const l=document.querySelector(${JSON.stringify(list)}); const a=l.children[${from}],b=l.children[${to}];a.scrollIntoView({block:'center',inline:'nearest'});const grip=a.querySelector('.chart-drag-grip').getBoundingClientRect(),target=b.getBoundingClientRect();return [{x:grip.left+grip.width/2,y:grip.top+grip.height/2},${horizontal ? '{x:target.right-4,y:target.top+target.height/2}' : '{x:target.left+20,y:target.bottom-4}'}]})()`);
+  const points = async (list, horizontal = false, from = 0, to = 1) => evaluate(`(()=>{const l=document.querySelector(${JSON.stringify(list)}); const a=l.children[${from}],b=l.children[${to}];a.scrollIntoView({block:'center',inline:'nearest'});const grip=(a.querySelector('.chart-drag-grip')??a).getBoundingClientRect(),target=b.getBoundingClientRect();return [{x:grip.left+grip.width/2,y:grip.top+grip.height/2},${horizontal ? '{x:a.offsetLeft<b.offsetLeft?target.right-4:target.left+4,y:target.top+target.height/2}' : '{x:target.left+20,y:target.bottom-4}'}]})()`);
   const orderKeys = selector => evaluate(`[...document.querySelector(${JSON.stringify(selector)}).children].map(row=>row.dataset.orderKey)`);
   const movedFirst = values => [values[1], values[0], ...values.slice(2)];
 
@@ -304,18 +305,34 @@ try {
   await touchDrag(...swipe);
   await check("document.querySelector('.chart-strip').scrollLeft>20", 'tab label swipe still scrolls horizontally');
   assert.deepEqual(await orderKeys('.chart-choices'), reordered);
+  await wait(850); // Native fling must end before beginning a stationary hold.
   await evaluate("document.querySelector('.chart-strip').scrollLeft=0");
-  const edgeTab = await evaluate("(()=>{const strip=document.querySelector('.chart-strip'),r=strip.getBoundingClientRect(),g=strip.querySelector('.chart-drag-grip').getBoundingClientRect();return [{x:g.left+g.width/2,y:g.top+g.height/2},{x:r.right-4,y:g.top+g.height/2}]})()");
-  await touchDrag(...edgeTab,{hold:650,cancel:true});
-  await check("document.querySelector('.chart-strip').scrollLeft>100", 'tab grip edge autoscrolls horizontal strip');
+  const edgeTab = await evaluate("(()=>{const strip=document.querySelector('.chart-strip'),r=strip.getBoundingClientRect(),g=strip.querySelector('.chart-choices label').getBoundingClientRect();return [{x:g.left+g.width/2,y:g.top+g.height/2},{x:r.right-4,y:g.top+g.height/2}]})()");
+  await touchDrag(...edgeTab,{press:450,hold:650,cancel:true});
+  await check("document.querySelector('.chart-strip').scrollLeft>20", 'held tab edge autoscrolls horizontal strip');
   assert.deepEqual(await orderKeys('.chart-choices'), reordered);
   await evaluate("document.querySelector('.chart-strip').scrollLeft=0");
+  const heldStill = await evaluate("(()=>{const e=document.querySelector('.chart-choices label');const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[heldStill]});
+  await wait(450);
+  await check("document.querySelector('.chart-choices').hasAttribute('data-dragging')", 'stationary long press visibly arms tab drag');
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await wait(180);
+  assert.deepEqual(await orderKeys('.chart-choices'),reordered);
+  await check(`(async()=> (${store}).ui.chartShownId===${JSON.stringify(selected)})()`, 'long press without movement does not select or reorder');
   const tabPoints = await points('.chart-choices', true);
-  await touchDrag(...tabPoints);
+  await touchDrag(...tabPoints,{press:450});
   const directTabOrder = movedFirst(reordered);
   await until(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(directTabOrder))})()`, 'direct chart tab drag committed');
   await check(`(async()=> (${store}).ui.chartShownId===${JSON.stringify(selected)})()`, 'direct tab drag preserves selected chart');
-  await evaluate(`(async()=>await (${store}).actions.reorderCharts(${JSON.stringify(reordered)},${JSON.stringify(directTabOrder)}))()`);
+  // Drag the last tab toward the earlier one after scrolling the strip to its far edge.
+  const lastToEarlier = await points('.chart-choices',true,reordered.length-1,reordered.length-2);
+  await touchDrag(...lastToEarlier,{press:450});
+  const reverseDrop = [...directTabOrder];
+  reverseDrop.splice(reverseDrop.length-2,0,reverseDrop.pop());
+  await until(`(async()=>JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reverseDrop))})()`,'last tab moves left from scrolled strip');
+  console.log('PASS last tab moves left from scrolled strip');
+  await evaluate(`(async()=>await (${store}).actions.reorderCharts(${JSON.stringify(reordered)},${JSON.stringify(reverseDrop)}))()`);
   await wait(200);
   await tap("document.querySelector('.chart-order')");
   await until("!!document.querySelector('dialog[open] .chart-order-list')", 'open drag order sheet');
@@ -332,40 +349,45 @@ try {
   await until("!document.querySelector('dialog[open]')", 'cancel dragged chart order');
   await check(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'discarded drag does not change chart tab order');
 
-  // Direct legend drag updates presentation only, not a tag's actual amount or counting priority.
+  // Chart row dragging and the editor operate on one display order.
   await tap("document.querySelector('.chart-choices label')");
   await until("document.querySelectorAll('.chart-rows li').length>3", 'several display rows');
   const legendBefore = await orderKeys('.chart-rows');
   const priorChart = await evaluate(`(async()=>{const {data,ui}=${store};return data.book.charts.find(c=>c.id===ui.chartShownId)})()`);
-  const legendAmounts = await evaluate("JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>[li.dataset.orderKey,li.row.money,li.row.share,li.row.color]).sort())");
+  const totalBefore = await evaluate("document.querySelector('.donut-hole strong').textContent");
+  const rowAmounts = await evaluate("JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>[li.dataset.orderKey,li.row.amount,li.row.color,li.row.share]).sort())");
   const legendPoints = await points('.chart-rows');
   await touchDrag(...legendPoints);
-  await until(`JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>li.dataset.orderKey))===${JSON.stringify(JSON.stringify(movedFirst(legendBefore)))}`, 'legend order moved');
-  await check(`JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>[li.dataset.orderKey,li.row.money,li.row.share,li.row.color]).sort())===${JSON.stringify(legendAmounts)}`, 'legend reorder preserves all money, shares and colors');
-  await check(`(async()=>{const {data,ui}=${store};return JSON.stringify(data.book.charts.find(c=>c.id===ui.chartShownId).tags)===${JSON.stringify(JSON.stringify(priorChart.tags))}})()`, 'legend drag did not modify allocation priority');
-  const legendMoved = movedFirst(legendBefore);
-  const orderedExport = await evaluate(`(async()=>{const {actions,ui}=${store};return JSON.parse(await actions.exportBackup()).book.charts.find(c=>c.id===ui.chartShownId).displayOrder})()`);
-  assert.deepEqual(orderedExport, legendMoved);
-  console.log('PASS legend order is exported with backup');
+  await until(`(async()=>{const {data,ui}=${store};const tags=data.book.charts.find(c=>c.id===ui.chartShownId).tags.map(t=>'t:'+t.toLowerCase());return tags.indexOf(${JSON.stringify(legendBefore[1])})<tags.indexOf(${JSON.stringify(legendBefore[0])})})()`, 'legend drag updates tag order');
+  await check(`document.querySelector('.donut-hole strong').textContent===${JSON.stringify(totalBefore)}`, 'legend reorder preserves total spending');
+  await check(`JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>[li.dataset.orderKey,li.row.amount,li.row.color,li.row.share]).sort())===${JSON.stringify(rowAmounts)}`, 'reorder preserves row amounts, shares and stable colors');
+  const changedChart = await evaluate(`(async()=>{const {data,ui}=${store};return data.book.charts.find(c=>c.id===ui.chartShownId)})()`);
+  await check("!document.querySelector('[data-onclick=orderRows]')", 'no duplicate Order rows sheet');
+  const legendMoved = await orderKeys('.chart-rows');
   for (const mode of ['bars','pace','share']) {
     await evaluate(`(async()=>{const {ui}=${store};ui.chartView=${JSON.stringify(mode)}})()`);
     assert.deepEqual(await orderKeys('.chart-rows'), legendMoved);
   }
-  console.log('PASS legend order shared between share, pace and bars');
-  const month = await evaluate(`(async()=> (${store}).ui.chartStart)()`);
-  await evaluate(`(async()=>{const {ui}=${store};ui.chartUnit='year';ui.chartStart=ui.chartStart.slice(0,4)+'-01-01'})()`);
-  const annual = await orderKeys('.chart-rows');
-  assert.deepEqual(annual.filter(key=>legendMoved.includes(key)),legendMoved.filter(key=>annual.includes(key)));
-  await evaluate(`(async()=>{const {ui}=${store};ui.chartUnit='month';ui.chartStart=${JSON.stringify(month)}})()`);
-  assert.deepEqual(await orderKeys('.chart-rows'),legendMoved);
-  console.log('PASS visible legend order remains stable across month and year');
-  await tap("document.querySelector('[data-onclick=orderRows]')");
-  await until("!!document.querySelector('dialog[open] #chart-legend-order-title')", 'display order sheet');
-  await tap("document.querySelector('dialog[open] .chart-order-list li:nth-child(2) button:first-of-type')");
-  await tap("document.querySelector('dialog[open] button[type=submit]')");
-  await until(`JSON.stringify([...document.querySelectorAll('.chart-rows li')].map(li=>li.dataset.orderKey))===${JSON.stringify(JSON.stringify(legendBefore))}`, 'display arrow order saved');
-  await check("!document.querySelector('dialog[open]')", 'display arrow sheet closed');
-  console.log('PASS display-only order has accessible arrow alternative');
+  console.log('PASS chart modes share display order');
+  const mixedAmount = await evaluate("document.querySelector('.chart-rows li[data-order-key=mixed]').row.amount");
+  for (const mode of ['share','pace','bars']) {
+    await evaluate(`(async()=>{const {ui}=${store};ui.chartView=${JSON.stringify(mode)}})()`);
+    await evaluate("document.querySelector('.chart-rows li[data-order-key=mixed] button').scrollIntoView({block:'center'})");
+    await wait(150);
+    await tap("document.querySelector('.chart-rows li[data-order-key=mixed] button')");
+    await until("location.hash==='#transactions' && !!document.querySelector('#transactions-results')", 'Mixed drilldown opens Transactions');
+    await check(`(async()=>{const {ui}=${store};return ui.chartRow.key==='mixed' && ui.groups.flatMap(g=>g.days.flatMap(d=>d.rows)).reduce((sum,row)=>sum+row.record.amount,0)===${mixedAmount}})()`, 'Mixed drilldown sums exactly to its chart row');
+    await check("document.querySelector('[data-hidden=noMixedHint]')?.hidden===false", 'Mixed drilldown explains matching tags');
+    await evaluate("location.hash='#charts'");
+    await until("!!document.querySelector('.chart-rows li[data-order-key=mixed]')", 'return to chart');
+  }
+  await evaluate(`(async()=>{const {ui}=${store};ui.chartView='share'})()`);
+
+  await tap("document.querySelector('[data-onclick=editChart]')");
+  await until("!!document.querySelector('dialog[open] #chart-sheet-title')", 'edit chart shares order');
+  assert.deepEqual((await orderKeys('dialog[open] .chart-picked')),changedChart.tags.map(t=>t.toLowerCase()));
+  await tap("document.querySelector('dialog[open] .sheet-actions .secondary')");
+  console.log('PASS chart editor reflects direct legend reorder');
   // Long chart edit: lock the underlying page and scroll the actual dialog.
   await tap("document.querySelector('.chart-choices label')");
   await evaluate("document.querySelector('[data-onclick=editChart]').scrollIntoView({block:'center'})");
@@ -377,13 +399,13 @@ try {
   const pickedPoints = await points(pickedList);
   await touchDrag(...pickedPoints);
   assert.deepEqual(await orderKeys(pickedList), movedFirst(pickedBefore));
-  console.log('PASS chart tag priority drag works with touch');
+  console.log('PASS chart tag-order drag works with touch');
   await tap("document.querySelector('dialog[open] .sheet-actions .secondary')");
   await until("!document.querySelector('dialog[open]')", 'discard priority drag');
   await tap("document.querySelector('[data-onclick=editChart]')");
   await until("!!document.querySelector('dialog[open] #chart-sheet-title')", 'reopen priority');
   assert.deepEqual(await orderKeys(pickedList), pickedBefore);
-  console.log('PASS cancelled chart priority draft is unchanged on reopen');
+  console.log('PASS cancelled chart order draft is unchanged on reopen');
   // A long chart list autoscrolls at the body edge without scrolling the frozen document.
   const dragStart = await evaluate("(()=>{const l=document.querySelector('dialog[open] .chart-picked');l.firstElementChild.scrollIntoView({block:'center'});const g=l.firstElementChild.querySelector('.chart-drag-grip').getBoundingClientRect(),b=l.closest('.sheet-body');return {from:{x:g.left+g.width/2,y:g.top+g.height/2},to:{x:g.left+g.width/2,y:b.getBoundingClientRect().bottom-8},before:b.scrollTop}})()");
   await touchDrag(dragStart.from,dragStart.to,{hold:750,cancel:true});
@@ -393,12 +415,12 @@ try {
   const mousePoints = await points(pickedList);
   await touchDrag(...mousePoints,{mouse:true});
   assert.deepEqual(await orderKeys(pickedList), movedFirst(pickedBefore));
-  console.log('PASS mouse drag uses same chart priority controller');
+  console.log('PASS mouse drag uses same chart order controller');
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await tap("document.querySelector('dialog[open] button[type=submit]')");
-  await until(`(async()=> {const {data,ui}=${store};return JSON.stringify(data.book.charts.find(c=>c.id===ui.chartShownId).tags.map(tag=>tag.toLocaleLowerCase()))===${JSON.stringify(JSON.stringify(movedFirst(pickedBefore)))}})()`,'dragged counting priority saved');
+  await until(`(async()=> {const {data,ui}=${store};return JSON.stringify(data.book.charts.find(c=>c.id===ui.chartShownId).tags.map(tag=>tag.toLocaleLowerCase()))===${JSON.stringify(JSON.stringify(movedFirst(pickedBefore)))}})()`,'dragged tag order saved');
   await until("!document.querySelector('dialog[open]')", 'priority save closed editor');
-  console.log('PASS chart editor drag persists counting priority when explicitly saved');
+  console.log('PASS chart editor drag persists display order when explicitly saved');
   await evaluate(`(async()=>await (${store}).actions.saveChart(${JSON.stringify(priorChart)}))()`);
   await wait(200);
   await tap("document.querySelector('[data-onclick=editChart]')");
@@ -437,7 +459,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 800, deviceScaleFactor: 1, mobile: false });
   await evaluate("document.querySelector('.chart-strip').scrollLeft=0");
   const desktopTabPoints = await points('.chart-choices', true);
-  await touchDrag(...desktopTabPoints,{mouse:true});
+  await touchDrag(...desktopTabPoints,{mouse:true,press:450});
   await until(`(async()=>JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(movedFirst(reordered)))})()`,'desktop mouse direct tab drop');
   await evaluate(`(async()=>await (${store}).actions.reorderCharts(${JSON.stringify(reordered)},${JSON.stringify(movedFirst(reordered))}))()`);
   await wait(200);
@@ -513,7 +535,7 @@ try {
   await send('Page.reload');
   await until(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'chart order retained offline');
   await until("!!document.querySelector('.chart-order')", 'charts rendered offline');
-  await check(`(async()=>JSON.stringify((${store}).data.book.charts.find(c=>c.id===${JSON.stringify(priorChart.id)}).displayOrder)===${JSON.stringify(JSON.stringify(legendBefore))})()`,'legend display order retained after offline reload');
+  await check(`(async()=>JSON.stringify((${store}).data.book.charts.find(c=>c.id===${JSON.stringify(priorChart.id)}).tags)===${JSON.stringify(JSON.stringify(priorChart.tags))})()`,'chart tag order retained after offline reload');
   await tap("document.querySelector('.chart-order')");
   await check("!!document.querySelector('dialog[open] .chart-order-list')", 'new chart order modal works after offline reload');
   assert.deepEqual(errors, [], 'No uncaught browser errors');

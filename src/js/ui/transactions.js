@@ -144,7 +144,8 @@ export function createTransactionsView(editor, selectFilter) {
 );
 
   const listing = node('section', { className: 'panel transactions-panel', 'aria-label': 'Transactions' },
-    tools, node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty,
+    tools, node('p', { className: 'muted', 'data-hidden': 'noMixedHint', text: 'These expenses match multiple chart tags. Edit a transaction to adjust its tags, or return to Charts to edit the chart.' }),
+    node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'resultStatus' }), results, empty,
     node('p', { className: 'muted upcoming-hint', 'data-hidden': 'noUpcomingHint' }, 'Showing this month and next. To see later dates, ',
       node('button', { type: 'button', className: 'button inline-link', 'data-onclick': 'openFilters', text: 'choose a month' }), '.'));
 

@@ -244,7 +244,7 @@ function chartSheet(notify) {
     const tags = data.book ? (draft.rest === 'tags' ? usualTagOrder(data.book) : spendingTags(data.book)) : [];
     const chosen = new Set(draft.picked.map(tagKey));
     const everyTag = draft.rest === 'tags';
-    // Showing every tag, the list is the chart's whole counting order: the saved order, then new tags in your usual order.
+    // Showing every tag, the list is the chart's whole display order: the saved order, then new tags in your usual order.
     // The filter plays no part here: the rows are laid out the same whatever it keeps.
     const order = chartOrder({ tags: draft.picked, rest: draft.rest, hidden: draft.hidden }, tags);
 
@@ -256,10 +256,10 @@ function chartSheet(notify) {
     draft.pickChoices = choices;
     draft.pickNoMatch = choices.length > 0;
     draft.notPicked = everyTag;
-    draft.tagsLabel = everyTag ? 'Counting order' : 'Picked tags, in order';
+    draft.tagsLabel = everyTag ? 'Tag order' : 'Picked tags, in order';
     draft.tagsHint = everyTag
-      ? 'Drag the handles or use the arrows. An expense with several tags counts toward the one highest here. ✕ hides a tag: its expenses count toward their next tag, or Other when they have no other tag.'
-      : 'Drag the handles or use the arrows. An expense with several of these tags counts toward the one highest here.';
+      ? 'Drag the handles or use the arrows. Expenses with multiple visible tags count in Mixed. ✕ hides a tag; expenses with only hidden tags go to Other.'
+      : 'Drag the handles or use the arrows. Expenses matching multiple picked tags count in Mixed.';
     draft.pickHint = everyTag ? 'Hidden. Tap a tag to show it again:' : '';
     draft.noPickHint = !everyTag || !draft.hidden.length;
   }));
@@ -392,18 +392,18 @@ function chartSheet(notify) {
   };
 }
 
-/** An accessible chart- or display-order draft with drag handles and move buttons. */
-function orderSheet(notify, legend = false) {
+/** An accessible chart-tab order draft with drag handles and move buttons. */
+function orderSheet(notify) {
   const draft = state({ rows: [], busy: false, error: '', noError: true, announcement: '', unchanged: true });
   const list = node('ol', { className: 'chart-order-list' });
-  const titleId = legend ? 'chart-legend-order-title' : 'chart-order-title';
+  const titleId = 'chart-order-title';
   const dialog = node('dialog', { className: 'sheet', 'aria-labelledby': titleId },
     node('form', { 'data-onsubmit': 'save' },
       node('div', { className: 'sheet-header' },
-        node('h2', { id: titleId, text: legend ? 'Reorder chart rows' : 'Reorder charts' }),
+        node('h2', { id: titleId, text: 'Reorder charts' }),
         iconButton('Close', 'close', 'close', { 'data-disabled': 'busy' })),
       node('div', { className: 'sheet-body' },
-        node('p', { className: 'muted', text: legend ? 'Drag handles or use arrows. This changes display order only, not which tag counts an expense.' : 'Drag chart handles or use the arrows to change the tab order.' }),
+        node('p', { className: 'muted', text: 'Drag chart handles or use the arrows to change the tab order.' }),
         list,
         node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'announcement' }),
         node('p', { className: 'notice danger', role: 'alert', 'data-hidden': 'noError', 'data-bind': 'error' })),
@@ -412,7 +412,6 @@ function orderSheet(notify, legend = false) {
         node('button', { type: 'submit', className: 'button primary', text: 'Save order', 'data-disabled': 'saveDisabled' }))));
   const group = createCleanupGroup();
   let expected = [];
-  let legendChartId, revision;
 
   function setRows(charts) {
     draft.rows = charts.map(({ id, name }, index) => ({ id, name, first: index === 0, last: index === charts.length - 1 }));
@@ -431,13 +430,10 @@ function orderSheet(notify, legend = false) {
         // Preserve the visible selection even if it was previously a fallback to the first chart.
         const selected = ui.chartShownId;
 
-        if (legend) await actions.reorderChartDisplay({ id: legendChartId, keys: draft.rows.map(row => row.id), expected, revision });
-        else {
-          await actions.reorderCharts(draft.rows.map(row => row.id), expected);
-          ui.chartId = selected;
-        }
+        await actions.reorderCharts(draft.rows.map(row => row.id), expected);
+        ui.chartId = selected;
         dialog.close();
-        notify(legend ? 'Display order saved.' : 'Chart order saved.');
+        notify('Chart order saved.');
       } catch (failure) {
         draft.error = failure.message;
         queueMicrotask(() => { const body = dialog.querySelector('.sheet-body'); body.scrollTop = body.scrollHeight; });
@@ -513,12 +509,10 @@ function orderSheet(notify, legend = false) {
     dialog,
     dispose: () => { disposeSheet(dialog); group.dispose(); },
     open() {
-      const charts = legend ? ui.chartRows.map(row => ({ id: row.key, name: row.label })) : data.book?.charts ?? [];
+      const charts = data.book?.charts ?? [];
 
       if (charts.length < 2) return;
 
-      legendChartId = ui.chartShownId;
-      revision = data.book?.revision;
       expected = charts.map(chart => chart.id);
       Object.assign(draft, { error: '', announcement: '' });
       setRows(charts);
@@ -536,7 +530,6 @@ export function createChartsView(notify) {
   const group = createCleanupGroup();
   const sheet = chartSheet(notify);
   const order = orderSheet(notify);
-  const legendOrder = orderSheet(notify, true);
   const choices = node('div', { className: 'chart-choices', role: 'radiogroup', 'aria-label': 'Chart' });
   const rows = node('ul', { className: 'chart-rows' });
   const units = node('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'Period' });
@@ -594,15 +587,14 @@ export function createChartsView(notify) {
         node('div', { className: 'chart-switcher' },
           node('div', { className: 'chart-strip' }, choices,
             node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
-          node('button', { type: 'button', className: 'button ghost chart-order', 'data-onclick': 'orderCharts', 'data-hidden': 'cannotReorderCharts', 'aria-label': 'Reorder charts' }, icon('list'), 'Order')),
+          node('button', { type: 'button', className: 'button ghost chart-order', 'data-onclick': 'orderCharts', 'data-hidden': 'cannotReorderCharts', 'aria-label': 'Reorder charts', title: 'Hold a chart tab to drag, or use Order' }, icon('list'), 'Order')),
+        node('small', { className: 'muted chart-hold-hint', 'data-hidden': 'cannotReorderCharts', text: 'Hold a chart tab to reorder' }),
         node('div', { className: 'chart-actions' }, views,
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart', 'aria-label': 'Show these transactions' }, icon('transactions'), 'List'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
         node('div', { 'data-hidden': 'noSpending' },
           node('div', { className: 'chart-view' }, donut, pace, bars),
-          node('div', { className: 'chart-legend-actions', 'data-hidden': 'cannotReorderRows' },
-            node('small', { className: 'muted', text: 'Display order only' }),
-            node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'orderRows', 'aria-label': 'Reorder chart rows' }, icon('list'), 'Order rows')),
+          node('small', { className: 'muted', 'data-hidden': 'cannotReorderRows', text: 'Drag tags to reorder. Multi-tag matches count in Mixed.' }),
           rows),
         node('div', { 'data-hidden': 'hasSpending' },
           empty)),
@@ -617,7 +609,6 @@ export function createChartsView(notify) {
     chartNext: () => step(1),
     newChart: () => sheet.open(),
     orderCharts: () => order.open(),
-    orderRows: () => legendOrder.open(),
     async addAllTags() {
       try {
         await actions.saveChart({ ...ALL_TAGS_CHART, tags: [] });
@@ -638,7 +629,7 @@ export function createChartsView(notify) {
   let tabSaving = false;
   const tabKeys = () => ui.chartChoices.map(choice => choice.value);
   group.add(dragOrder(choices, {
-    keys: tabKeys, horizontal: true, enabled: () => !tabSaving,
+    keys: tabKeys, horizontal: true, hold: true, enabled: () => !tabSaving,
     async move(key, next, expected) {
       const ids = movedOrder(tabKeys(), id => id, key, next, expected);
 
@@ -660,7 +651,7 @@ export function createChartsView(notify) {
   }));
 
   let rowsSaving = false;
-  const legendKeys = () => ui.chartRows.map(row => row.key);
+  const legendKeys = () => ui.chartRows.filter(row => row.key.startsWith('t:')).map(row => row.key);
   const legendContext = () => JSON.stringify([ui.chartShownId, ui.chartUnit, ui.chartStart, data.book?.revision]);
   group.add(dragOrder(rows, {
     keys: legendKeys, context: legendContext, enabled: () => !rowsSaving,
@@ -671,8 +662,8 @@ export function createChartsView(notify) {
 
       rowsSaving = true;
       try {
-        await actions.reorderChartDisplay({ id: ui.chartShownId, keys, expected, revision: data.book?.revision });
-        notify('Display order saved.');
+        await actions.reorderChartTags({ id: ui.chartShownId, keys, expected, revision: data.book?.revision });
+        notify('Tag order saved.');
       } catch (failure) {
         notify(failure.message, { error: true });
       } finally {
@@ -688,17 +679,18 @@ export function createChartsView(notify) {
       const input = node('input', { type: 'radio', name: 'chart', value: choice.value });
 
       input.addEventListener('change', () => { ui.chartId = input.value; });
-      element.append(input, dragGrip(), node('span', { className: 'chart-choice-label' }));
+      element.append(input, node('span', { className: 'chart-choice-label' }));
     },
     update(choice, element) {
       element.querySelector('input').checked = choice.selected;
       element.dataset.orderKey = choice.value;
       element.querySelector('.chart-choice-label').textContent = choice.label;
-      element.classList.toggle('single-chart', ui.cannotReorderCharts);
 
-      if (choice.selected) revealChip(element);
     }
   }));
+  group.add(watch(ui, 'chartShownId', () => queueMicrotask(() => {
+    if (choices.isConnected) { const selected = choices.querySelector('label:has(input:checked)'); if (selected) revealChip(selected); }
+  })));
 
   group.add(repeat(units, ui, 'chartUnitChoices', {
     key: choice => choice.value,
@@ -748,7 +740,7 @@ export function createChartsView(notify) {
     update(row, element) {
       element.row = row;
       element.dataset.orderKey = row.key;
-      element.classList.toggle('single-chart', ui.cannotReorderRows);
+      element.classList.toggle('single-chart', ui.cannotReorderRows || !row.key.startsWith('t:'));
       const open = element.querySelector('.chart-row');
 
       open.setAttribute('aria-label', `${row.label}, ${row.money}, ${row.share}. Show transactions`);
@@ -783,10 +775,9 @@ export function createChartsView(notify) {
   group.add(watch(ui, 'chartGradient', gradient => donut.style.setProperty('--donut', gradient || 'none')));
   group.add(bindView(layout));
   // The sheet binds to its own draft store, so it joins the page only after the page's bindings exist.
-  layout.append(sheet.dialog, order.dialog, legendOrder.dialog);
+  layout.append(sheet.dialog, order.dialog);
   group.add(() => sheet.dispose());
   group.add(() => order.dispose());
-  group.add(() => legendOrder.dispose());
 
   return { layout, dispose: () => group.dispose() };
 }

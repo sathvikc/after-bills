@@ -1,4 +1,4 @@
-import { l as logWarn, a as logError } from "./shared-CSogao2W.mjs";
+import { a as logWarn, l as logError } from "./shared-DmpHYKx7.mjs";
 const MAX_FLUSH_ITERATIONS = 100;
 let batchDepth = 0;
 const batchedStates = /* @__PURE__ */ new Set();
@@ -28,7 +28,7 @@ function flushBatchedStates() {
   if (iterations >= MAX_FLUSH_ITERATIONS) {
     batchedStates.clear();
     logError(
-      "[Lume.js state] Maximum batch flush iterations reached (100). This usually indicates an infinite loop caused by an effect or computed mutating state it depends on."
+      "[Lume.js state] Maximum batch flush iterations reached (100). Likely an infinite loop: an effect or computed is mutating state it depends on."
     );
   }
 }
@@ -43,7 +43,7 @@ function batch(fn) {
     result = fn();
     if (result && typeof result.then === "function") {
       logWarn(
-        "[Lume.js batch] batch() received an async function. Only writes before the first await are batched; later writes flush via normal microtasks."
+        "[Lume.js batch] batch() received an async function. Only writes before the first await are batched."
       );
     }
     return result;
@@ -59,18 +59,32 @@ const REACTIVE_BRAND = Symbol.for("lume.reactive");
 const readers = /* @__PURE__ */ new Set();
 const BLOCKED_KEYS = /* @__PURE__ */ new Set(["__proto__", "constructor", "prototype"]);
 function withReadObserver(onRead, fn) {
+  const nested = readers.has(onRead);
   readers.add(onRead);
   try {
     return fn();
   } finally {
-    readers.delete(onRead);
+    if (!nested) readers.delete(onRead);
   }
 }
+function deliver(subs, key, value) {
+  let i = 0;
+  while (i < subs.length) {
+    const fn = subs[i];
+    try {
+      fn(value);
+    } catch (err) {
+      logError(`[Lume.js state] Error notifying subscriber for key "${String(key)}":`, err);
+    }
+    if (subs[i] === fn) i++;
+  }
+}
+let chainIterations = 0;
 function state(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
     throw new Error("state() requires a plain object");
   }
-  if (Object.isFrozen(obj) || Object.isSealed(obj)) {
+  if (Object.isSealed(obj)) {
     throw new Error("state() requires a mutable plain object");
   }
   const listeners = /* @__PURE__ */ Object.create(null);
@@ -78,14 +92,18 @@ function state(obj) {
   const pendingEffects = /* @__PURE__ */ new Set();
   const beforeFlushHooks = [];
   let flushScheduled = false;
+  let flushStart = 0;
   let listenerCount = 0;
   function runBeforeFlushHooks() {
-    for (let i = 0; i < beforeFlushHooks.length; i++) {
+    let i = 0;
+    while (i < beforeFlushHooks.length) {
+      const hook = beforeFlushHooks[i];
       try {
-        beforeFlushHooks[i]();
+        hook();
       } catch (err) {
         logError("[Lume.js state] Error in beforeFlush hook:", err);
       }
+      if (beforeFlushHooks[i] === hook) i++;
     }
   }
   function notifySubscribers() {
@@ -96,19 +114,7 @@ function state(obj) {
     const entries = Array.from(pendingNotifications);
     pendingNotifications.clear();
     for (const [key, value] of entries) {
-      if (listeners[key]) {
-        const subs = listeners[key];
-        let i = 0;
-        while (i < subs.length) {
-          const fn = subs[i];
-          try {
-            fn(value);
-          } catch (err) {
-            logError(`[Lume.js state] Error notifying subscriber for key "${String(key)}":`, err);
-          }
-          if (subs[i] === fn) i++;
-        }
-      }
+      if (listeners[key] && Object.is(obj[key], value)) deliver(listeners[key], key, value);
     }
   }
   function flushStep() {
@@ -119,14 +125,14 @@ function state(obj) {
     return effects;
   }
   function scheduleFlush() {
-    if (enqueueIfBatching(flushStep)) return;
-    if (flushScheduled) return;
+    if (enqueueIfBatching(flushStep) || flushScheduled) return;
     flushScheduled = true;
+    flushStart = chainIterations;
     queueMicrotask(() => {
-      let iterations = 0;
+      let iterations = flushStart;
       try {
         while ((pendingNotifications.size > 0 || pendingEffects.size > 0) && iterations < MAX_FLUSH_ITERATIONS) {
-          iterations++;
+          chainIterations = ++iterations;
           const effects = flushStep();
           for (let i = 0; i < effects.length; i++) {
             try {
@@ -138,11 +144,10 @@ function state(obj) {
         }
       } finally {
         flushScheduled = false;
+        chainIterations = 0;
       }
       if (iterations >= MAX_FLUSH_ITERATIONS) {
-        logError(
-          "[Lume.js state] Maximum flush iterations reached (100). This usually indicates an infinite loop caused by an effect or computed mutating state it depends on."
-        );
+        logError("[Lume.js state] Maximum flush iterations reached (100). Likely an infinite loop: an effect or computed is mutating state it depends on.");
       }
     });
   }
@@ -154,20 +159,20 @@ function state(obj) {
     if (!listeners[key]) listeners[key] = [];
     if (listeners[key].length >= MAX_SUBSCRIBERS) {
       logError(
-        `[Lume.js state] Subscriber limit (${MAX_SUBSCRIBERS}) reached for key "${String(key)}". ${kind} ignored — it will NOT receive updates. This usually means subscriptions are created in a loop without cleanup.`
+        `[Lume.js state] Subscriber limit (${MAX_SUBSCRIBERS}) reached for key "${String(key)}". ${kind} ignored, so it won't update. Are subscriptions created in a loop without cleanup?`
       );
       return noopUnsubscribe;
     }
     listeners[key].push(fn);
     listenerCount++;
+    let live = true;
     return () => {
-      if (listeners[key]) {
-        const idx = listeners[key].indexOf(fn);
-        if (idx !== -1) {
-          listeners[key].splice(idx, 1);
-          listenerCount--;
-          if (listeners[key].length === 0) delete listeners[key];
-        }
+      if (live) {
+        live = false;
+        const subs = listeners[key];
+        subs.splice(subs.indexOf(fn), 1);
+        listenerCount--;
+        if (subs.length === 0) delete listeners[key];
       }
     };
   }
@@ -222,7 +227,16 @@ function state(obj) {
     if (typeof fn !== "function") {
       throw new Error("Subscriber must be a function");
     }
-    const unsubscribe = addListener(key, fn, "New subscriber");
+    let listener = fn;
+    if (pendingNotifications.has(key)) {
+      const seen = obj[key];
+      let first = true;
+      listener = (v) => {
+        if (!first || !Object.is(v, seen)) fn(v);
+        first = false;
+      };
+    }
+    const unsubscribe = addListener(key, listener, "New subscriber");
     if (unsubscribe === noopUnsubscribe) return unsubscribe;
     fn(proxy[key]);
     return unsubscribe;
@@ -230,9 +244,10 @@ function state(obj) {
   return proxy;
 }
 export {
+  MAX_FLUSH_ITERATIONS as M,
   REACTIVE_BRAND as R,
   batch as b,
   state as s,
   withReadObserver as w
 };
-//# sourceMappingURL=shared-Bnfa359X.mjs.map
+//# sourceMappingURL=shared-BGPEGgc_.mjs.map

@@ -26,7 +26,7 @@ const trips = { tags: [], rest: 'tags', filter: filter(['Vacation']) };
 const everyday = { tags: [], rest: 'tags', filter: filter([], ['vacation']) };
 
 /** Every part of a breakdown, which together must make up what was spent. */
-const parts = breakdown => breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) + breakdown.untagged + breakdown.other + breakdown.outside;
+const parts = breakdown => breakdown.slices.reduce((sum, slice) => sum + slice.amount, 0) + breakdown.untagged + breakdown.mixed + breakdown.other + breakdown.outside;
 const rowsOf = (chart, records = history) => Object.fromEntries(records.filter(item => item.kind === 'expense').map(item => [item.id, chartRowKey(chart, allTags)(item)]));
 
 test('a chart only with a tag counts just those expenses, and the tag gets no row of its own', () => {
@@ -45,12 +45,13 @@ test('a chart that leaves a tag out counts everything else, so trip food never m
   const breakdown = spendingBreakdown(history, everyday, december, allTags);
   const food = breakdown.slices.find(slice => slice.tag === 'Food');
 
-  assert.equal(food.amount, 10000);
+  assert.equal(food.amount, 4000);
+  assert.equal(breakdown.mixed, 6000);
   assert.equal(breakdown.outside, 2500 + 18000 + 1200);
   assert.equal(breakdown.untagged, 500);
   assert.equal(parts(breakdown), breakdown.spent);
   assert.deepEqual(rowsOf(everyday), {
-    groceries: 't:food', dinner: 't:food', 'beach-food': 'outside', hotel: 'outside', souvenir: 'outside', fuel: 't:car', cash: 'untagged'
+    groceries: 'mixed', dinner: 't:food', 'beach-food': 'outside', hotel: 'outside', souvenir: 'outside', fuel: 't:car', cash: 'untagged'
   });
 });
 
@@ -63,13 +64,13 @@ test('a chart filter of all tags needs every one, and an excluded tag drops an e
   assert.equal(chartScope({ filter: filter([], ['Food']) })(posted('x', 1, undefined)), true);
 });
 
-test('an expense with several of the chart tags counts once, toward the highest in the chart order', () => {
+test('an expense with several eligible chart tags counts once in Mixed independent of tag ordering', () => {
   // On Trips the beach food carries Food and the filtered tag: only Food counts.
   assert.equal(rowsOf(trips)['beach-food'], 't:food');
-  // A hidden tag does not count; on a chart of picked tags, the order of the picked tags decides.
+  // A hidden tag does not count; on a chart of picked tags, several picked tags count in Mixed.
   assert.equal(rowsOf({ tags: [], rest: 'tags', hidden: ['Groceries'] }).groceries, 't:food');
-  assert.equal(rowsOf({ tags: ['Food', 'Groceries'], rest: 'other' }).groceries, 't:food');
-  assert.equal(rowsOf({ tags: ['Groceries', 'Food'], rest: 'other' }).groceries, 't:groceries');
+  assert.equal(rowsOf({ tags: ['Food', 'Groceries'], rest: 'other' }).groceries, 'mixed');
+  assert.equal(rowsOf({ tags: ['Groceries', 'Food'], rest: 'other' }).groceries, 'mixed');
 });
 
 test('what a chart counts is what its List shows, and it adds up to the chart total', () => {
@@ -121,7 +122,7 @@ test('every expense lands in exactly one row whatever the chart, and the rows ad
 
     for (const slice of breakdown.slices) assert.equal(sum(`t:${slice.tag.toLowerCase()}`), slice.amount);
 
-    for (const key of ['untagged', 'other', 'outside']) assert.equal(sum(key), breakdown[key], `${key} ${JSON.stringify(valid)}`);
+    for (const key of ['untagged', 'mixed', 'other', 'outside']) assert.equal(sum(key), breakdown[key], `${key} ${JSON.stringify(valid)}`);
   }
 });
 

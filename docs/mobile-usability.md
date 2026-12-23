@@ -73,3 +73,37 @@ edge scrolling and cancellation, direct and modal ordering, chart selection
 preservation, amounts/shares/colors/priority invariance for display order, explicit
 priority Save/Cancel, period/view changes, backup and offline reload. The
 Chromium test does not replace real iPhone Safari testing.
+
+## Unified chart order, Mixed and hold-to-reorder (0.62.3)
+
+Press and hold a chart tab for 380 ms, then drag. Ordinary taps select, and moving
+before the hold threshold keeps normal horizontal scrolling. The Order sheet
+retains keyboard-accessible arrows. Once a hold is active the insertion marker
+and edge scroll use the shared reorder controller. Cancel leaves order untouched.
+
+Chart rows now follow the same display order as Edit chart. There is no second
+Order rows sheet. Dragging tag rows updates the saved display order, never the
+allocation of expenses. Mixed, Other and Untagged are not movable. The relative
+positions of tags absent from the period are retained. Every tag uses its default
+order until an explicit reorder, which saves the same complete order as the editor.
+Legacy displayOrder metadata remains readable and exportable, but is ignored for
+rendering rather than silently replacing the order saved in Edit.
+
+**Grouping decision:** the owner's clarified rule is that two or more distinct
+eligible tag matches count once in Mixed, never under either individual tag.
+Exactly one eligible tag counts toward that tag. Filter-required/excluded and
+hidden tags do not qualify; no-match behavior (Other, Untagged, or excluded)
+is unchanged. All 12 remote branches and 202 reachable commits were searched:
+the original chart commit 0ece602 and later 0de1c27, d34f568, ef1e7d2 and 558ff70
+used priority order; no earlier Mixed bucket implementation was found. This
+change implements the clarified rule; distributions change on upgrade where
+multiple tags match, but period totals, transaction data and backup format do not.
+Mixed opens its exact transactions with a short explanation; tags can be reviewed
+and edited normally. Share, Pace and Bars share the same classification.
+Reordering preserves the per-row amount, share and color.
+
+The local Lume.js modules and license are from the npm lume-js@2.7.0 published
+tarball (matching GitHub v2.7.0, commit 7c25ae37a895cc199c3c706bbf8f6b71e7eb627e;
+SHA-512 iouB72dc7ZmctL9GwwkR3tVNR/P3tbuaYdQwd0l/ljFEFMPhqyfujFdKosaujc/q493r5ATbYDJhvqgduGucow==).
+All used modules, their shared chunks and source maps are in the offline shell.
+No CDN or new runtime dependency is introduced.

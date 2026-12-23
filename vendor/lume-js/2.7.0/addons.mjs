@@ -1,30 +1,36 @@
-import { R as REACTIVE_BRAND } from "./shared-Bnfa359X.mjs";
-import { e as effect, a as applyBindValue, w as whenReady, c as createBinder, i as inNestedScope } from "./shared-Cp9UQNUO.mjs";
-import { a as logError, l as logWarn } from "./shared-CSogao2W.mjs";
+import { R as REACTIVE_BRAND } from "./shared-BGPEGgc_.mjs";
+import { e as effect, a as applyBindValue, w as whenReady, c as createBinder, i as inNestedScope } from "./shared-B7DH9W4Q.mjs";
+import { l as logError, a as logWarn } from "./shared-DmpHYKx7.mjs";
 function computed(fn) {
   if (typeof fn !== "function") {
     throw new Error("computed() requires a function");
   }
   let cachedValue;
   let isInitialized = false;
-  let disposed = false;
   const subscribers = [];
-  const cleanupEffect = effect(() => {
-    if (disposed) return;
-    try {
-      const newValue = fn();
-      if (!isInitialized || !Object.is(newValue, cachedValue)) {
-        cachedValue = newValue;
-        isInitialized = true;
-        subscribers.forEach((callback) => callback(cachedValue));
+  const notify = () => {
+    let i = 0;
+    while (i < subscribers.length) {
+      const callback = subscribers[i];
+      try {
+        callback(cachedValue);
+      } catch (error) {
+        logError("[Lume.js computed] Error in subscriber:", error);
       }
+      if (subscribers[i] === callback) i++;
+    }
+  };
+  const cleanupEffect = effect(() => {
+    let newValue;
+    try {
+      newValue = fn();
     } catch (error) {
       logError("[Lume.js computed] Error in computation:", error);
-      if (!isInitialized || cachedValue !== void 0) {
-        cachedValue = void 0;
-        isInitialized = true;
-        subscribers.forEach((callback) => callback(cachedValue));
-      }
+    }
+    if (!isInitialized || !Object.is(newValue, cachedValue)) {
+      cachedValue = newValue;
+      isInitialized = true;
+      notify();
     }
   });
   return {
@@ -62,7 +68,6 @@ function computed(fn) {
      * Clean up computed value and stop tracking
      */
     dispose() {
-      disposed = true;
       cleanupEffect();
       subscribers.length = 0;
       isInitialized = false;
@@ -70,7 +75,7 @@ function computed(fn) {
   };
 }
 function watch(store, key, callback, { immediate = true } = {}) {
-  if (!store.$subscribe) {
+  if (!store?.$subscribe) {
     throw new Error("store must be created with state()");
   }
   let deliver = immediate;
@@ -177,15 +182,17 @@ function defaultFocusPreservation(container) {
   if (!shouldRestore) return null;
   let selectionStart = null;
   let selectionEnd = null;
+  let selectionDirection;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     selectionStart = activeEl.selectionStart;
     selectionEnd = activeEl.selectionEnd;
+    selectionDirection = activeEl.selectionDirection;
   }
   return () => {
     if (document.body.contains(activeEl)) {
       activeEl.focus();
       if (selectionStart !== null && selectionEnd !== null) {
-        activeEl.setSelectionRange(selectionStart, selectionEnd);
+        activeEl.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
       }
     }
   };
@@ -368,14 +375,16 @@ function repeat(container, store, arrayKey, options) {
   }
   const selection = select && trackSelection(select, store, rows);
   function disposeRow(k, row) {
-    if (row.cleanup) {
-      try {
-        row.cleanup();
-      } catch (err) {
-        logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
-      }
+    try {
+      if (row.cleanup) row.cleanup();
+    } catch (err) {
+      logError(`[Lume.js] repeat(): cleanup error for key "${k}":`, err);
     }
-    if (typeof remove === "function") remove(row.item, row.el);
+    try {
+      if (typeof remove === "function") remove(row.item, row.el);
+    } catch (err) {
+      logError(`[Lume.js] repeat(): remove error for key "${k}":`, err);
+    }
   }
   function teardown() {
     if (selection) selection.unsub();
@@ -388,11 +397,7 @@ function repeat(container, store, arrayKey, options) {
   if (typeof store.$subscribe === "function") {
     unsubscribe = store.$subscribe(arrayKey, updateList);
   } else if (typeof store.subscribe === "function") {
-    const subResult = store.subscribe(() => updateList());
-    updateList();
-    unsubscribe = typeof subResult === "function" ? subResult : () => {
-      subResult?.unsubscribe?.();
-    };
+    unsubscribe = subscribeGeneric(store, updateList);
   } else {
     updateList();
     logWarn("[Lume.js] repeat(): store is not reactive (no $subscribe or subscribe method)");
@@ -403,6 +408,20 @@ function repeat(container, store, arrayKey, options) {
     teardown();
   };
 }
+function subscribeGeneric(store, updateList) {
+  let rendered = false;
+  const subResult = store.subscribe(() => {
+    rendered = true;
+    updateList();
+  });
+  if (!rendered) updateList();
+  return typeof subResult === "function" ? subResult : () => {
+    subResult?.unsubscribe?.();
+  };
+}
+const DIM = "color: #888; font-weight: bold";
+const KEYSTYLE = "color: #2196F3; font-weight: bold";
+const PLAIN = "color: inherit";
 let globalEnabled = true;
 let globalFilter = null;
 const stats = /* @__PURE__ */ new Map();
@@ -454,7 +473,7 @@ function createDebugPlugin(options = {}) {
     name: `debug:${label}`,
     onInit: () => {
       if (globalEnabled) {
-        console.log(`%c[${label}]%c initialized`, "color: #888; font-weight: bold", "color: inherit");
+        console.log(`%c[${label}]%c initialized`, DIM, PLAIN);
       }
     },
     onGet: (key, value) => {
@@ -465,10 +484,10 @@ function createDebugPlugin(options = {}) {
       if (globalEnabled && getOpt("logGet", false) && matchesFilter(key)) {
         console.log(
           `%c[${label}]%c GET %c${key}%c = ${formatValue(value)}`,
-          "color: #888; font-weight: bold",
+          DIM,
           "color: #4CAF50",
-          "color: #2196F3; font-weight: bold",
-          "color: inherit"
+          KEYSTYLE,
+          PLAIN
         );
       }
       return value;
@@ -481,10 +500,10 @@ function createDebugPlugin(options = {}) {
       if (globalEnabled && getOpt("logSet", true) && matchesFilter(key)) {
         console.log(
           `%c[${label}]%c SET %c${key}%c: ${formatValue(oldValue)} → ${formatValue(newValue)}`,
-          "color: #888; font-weight: bold",
+          DIM,
           "color: #FF9800",
-          "color: #2196F3; font-weight: bold",
-          "color: inherit"
+          KEYSTYLE,
+          PLAIN
         );
         if (getOpt("trace", false)) {
           console.trace(`%c[${label}] Stack trace for ${key}`, "color: #888");
@@ -496,9 +515,9 @@ function createDebugPlugin(options = {}) {
       if (globalEnabled && matchesFilter(key)) {
         console.log(
           `%c[${label}]%c SUBSCRIBE %c${key}`,
-          "color: #888; font-weight: bold",
+          DIM,
           "color: #9C27B0",
-          "color: #2196F3; font-weight: bold"
+          KEYSTYLE
         );
       }
     },
@@ -510,10 +529,10 @@ function createDebugPlugin(options = {}) {
       if (globalEnabled && getOpt("logNotify", true) && matchesFilter(key)) {
         console.log(
           `%c[${label}]%c NOTIFY %c${key}%c = ${formatValue(value)}`,
-          "color: #888; font-weight: bold",
+          DIM,
           "color: #E91E63",
-          "color: #2196F3; font-weight: bold",
-          "color: inherit"
+          KEYSTYLE,
+          PLAIN
         );
       }
     }
@@ -525,14 +544,14 @@ const debug = {
    */
   enable() {
     globalEnabled = true;
-    console.log("%c[lume-debug]%c Logging enabled", "color: #888; font-weight: bold", "color: #4CAF50");
+    console.log("%c[lume-debug]%c Logging enabled", DIM, "color: #4CAF50");
   },
   /**
    * Disable debug logging globally
    */
   disable() {
     globalEnabled = false;
-    console.log("%c[lume-debug]%c Logging disabled", "color: #888; font-weight: bold", "color: #F44336");
+    console.log("%c[lume-debug]%c Logging disabled", DIM, "color: #F44336");
   },
   /**
    * Check if debug logging is currently enabled
@@ -548,9 +567,9 @@ const debug = {
   filter(pattern) {
     globalFilter = pattern;
     if (pattern === null) {
-      console.log("%c[lume-debug]%c Filter cleared", "color: #888; font-weight: bold", "color: inherit");
+      console.log("%c[lume-debug]%c Filter cleared", DIM, PLAIN);
     } else {
-      console.log(`%c[lume-debug]%c Filter set: ${pattern}`, "color: #888; font-weight: bold", "color: inherit");
+      console.log(`%c[lume-debug]%c Filter set: ${pattern}`, DIM, PLAIN);
     }
   },
   /**
@@ -583,12 +602,12 @@ const debug = {
   logStats() {
     const result = this.stats();
     if (Object.keys(result).length === 0) {
-      console.log("%c[lume-debug]%c No stats collected yet", "color: #888; font-weight: bold", "color: inherit");
+      console.log("%c[lume-debug]%c No stats collected yet", DIM, PLAIN);
       return result;
     }
-    console.group("%c[lume-debug] Statistics", "color: #888; font-weight: bold");
+    console.group("%c[lume-debug] Statistics", DIM);
     for (const [label, data] of Object.entries(result)) {
-      console.group(`%c${label}`, "color: #2196F3; font-weight: bold");
+      console.group(`%c${label}`, KEYSTYLE);
       const tableData = [];
       const allKeys = /* @__PURE__ */ new Set([
         ...Object.keys(data.gets),
@@ -616,7 +635,7 @@ const debug = {
    */
   resetStats() {
     stats.clear();
-    console.log("%c[lume-debug]%c Stats reset", "color: #888; font-weight: bold", "color: inherit");
+    console.log("%c[lume-debug]%c Stats reset", DIM, PLAIN);
   }
 };
 function withPlugins(store, plugins = []) {
@@ -881,7 +900,7 @@ function observe(root, store, handlers) {
     }
   };
   const removed = (node) => {
-    if (node.nodeType === 1 && !root.contains(node)) {
+    if (node.nodeType === 1 && (!root.contains(node) || inNestedScope(node, root))) {
       unbind(node);
       for (const el of node.getElementsByTagName("*")) unbind(el);
     }

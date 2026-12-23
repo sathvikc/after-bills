@@ -1,5 +1,5 @@
-import { w as withReadObserver } from "./shared-Bnfa359X.mjs";
-import { l as logWarn, a as logError } from "./shared-CSogao2W.mjs";
+import { w as withReadObserver, M as MAX_FLUSH_ITERATIONS } from "./shared-BGPEGgc_.mjs";
+import { a as logWarn, l as logError } from "./shared-DmpHYKx7.mjs";
 const boolHandler = (name) => ({
   attr: `data-${name}`,
   apply(el, val) {
@@ -89,11 +89,18 @@ function applyHandler(el, store, path, handler) {
   return watchPath(store, path, (val) => handler.apply(el, val));
 }
 function handleDataBind(el, store, path, bindingMap) {
-  const input = isFormInput(el);
-  return watchPath(store, path, (val, target, key) => {
-    if (input && bindingMap.get(el)?.target !== target) bindingMap.set(el, { target, key });
+  if (!isFormInput(el)) return watchPath(store, path, (val) => applyBindValue(el, val));
+  const slot = {};
+  bindingMap.set(el, slot);
+  const stop = watchPath(store, path, (val, target, key) => {
+    slot.target = target;
+    slot.key = key;
     applyBindValue(el, val);
   });
+  return () => {
+    if (stop) stop();
+    bindingMap.delete(el);
+  };
 }
 function watchPath(store, path, onValue) {
   return path ? link(store, path.split("."), 0, path, onValue) : null;
@@ -127,7 +134,7 @@ function applyBindValue(el, val) {
   if (el.tagName === "INPUT") {
     if (el.type === "checkbox") el.checked = Boolean(val);
     else if (el.type === "radio") el.checked = el.value === String(val);
-    else el.value = val ?? "";
+    else if (!Object.is(getInputValue(el), val)) el.value = val ?? "";
   } else if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") {
     el.value = val ?? "";
   } else {
@@ -156,9 +163,12 @@ function autoTrackedEffect(fn) {
   let seen = 0;
   let added = 0;
   let isRunning = false;
+  let rerun = false;
+  let passes = 0;
+  let disposed = false;
   const context = {};
   const onRead = (proxy, key, registerEffect) => {
-    if (currentEffect !== context) return;
+    if (currentEffect !== context || disposed) return;
     let byKey = deps.get(proxy);
     if (!byKey) {
       byKey = /* @__PURE__ */ new Map();
@@ -189,7 +199,12 @@ function autoTrackedEffect(fn) {
     }
   }
   function run() {
-    if (isRunning) return;
+    if (disposed) return;
+    if (isRunning) {
+      rerun = true;
+      return;
+    }
+    rerun = false;
     gen = ++runGen;
     seen = 0;
     added = 0;
@@ -206,9 +221,20 @@ function autoTrackedEffect(fn) {
       isRunning = false;
     }
     if (seen + added > 0 && seen < totalDeps - added) sweep();
+    if (!rerun) {
+      passes = 0;
+    } else if (++passes < MAX_FLUSH_ITERATIONS) {
+      run();
+    } else {
+      passes = 0;
+      logError(
+        "[Lume.js effect] Maximum re-runs reached (100). Likely an infinite loop: an effect or computed is mutating state it depends on."
+      );
+    }
   }
   run();
   return () => {
+    disposed = true;
     for (const byKey of deps.values()) {
       for (const rec of byKey.values()) rec.unsub();
     }
@@ -224,17 +250,12 @@ function effect(fn, deps) {
     return autoTrackedEffect(fn);
   }
   const cleanups = [];
-  let isRunning = false;
   const execute = () => {
-    if (isRunning) return;
-    isRunning = true;
     try {
       fn();
     } catch (error) {
       logError("[Lume.js effect] Error in effect:", error);
       throw error;
-    } finally {
-      isRunning = false;
     }
   };
   let scheduled = false;
@@ -285,4 +306,4 @@ export {
   inNestedScope as i,
   whenReady as w
 };
-//# sourceMappingURL=shared-Cp9UQNUO.mjs.map
+//# sourceMappingURL=shared-B7DH9W4Q.mjs.map

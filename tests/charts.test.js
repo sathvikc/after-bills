@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { renameTag } from '../src/js/domain/book.js';
-import { ALL_TAGS_CHART, orderDisplayRows, reorderChartDisplay, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, reorderCharts, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, orderDisplayRows, reorderChartTags, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, reorderCharts, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -23,44 +23,46 @@ const history = [
   posted('cash', 'expense', 500, '2026-12-02', [])
 ];
 
-test('each expense counts once, toward the first chart tag it carries in chart order', () => {
+test('each expense counts once: single matches get a tag, multiple matches get Mixed', () => {
   const carFirst = spendingBreakdown(history, listed(['Car', 'Transport', 'Dining']), december);
 
-  assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 1850 }, { tag: 'Transport', amount: 0 }, { tag: 'Dining', amount: 2440 }]);
+  assert.deepEqual(carFirst.slices, [{ tag: 'Car', amount: 0 }, { tag: 'Transport', amount: 0 }, { tag: 'Dining', amount: 2440 }]);
   assert.equal(carFirst.other, 165500);
+  assert.equal(carFirst.mixed, 1850);
   assert.equal(carFirst.spent, 169790);
-  assert.equal(carFirst.slices.reduce((total, slice) => total + slice.amount, carFirst.other), carFirst.spent);
-  assert.deepEqual(spendingBreakdown(history, listed(['Transport', 'Car']), december).slices.map(slice => slice.amount), [1850, 0]);
+  assert.equal(carFirst.slices.reduce((total, slice) => total + slice.amount, carFirst.other + carFirst.mixed), carFirst.spent);
+  assert.deepEqual(spendingBreakdown(history, listed(['Transport', 'Car']), december).slices.map(slice => slice.amount), [0, 0]);
 });
 
 test('the breakdown keeps to the period and reports income separately', () => {
   const november = spendingBreakdown(history, listed(['Car']), { from: '2026-11-01', to: '2026-11-30' });
 
-  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], untagged: 0, other: 0, outside: 0 });
-  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], untagged: 0, other: 0, outside: 0 });
+  assert.deepEqual(november, { spent: 4820, received: 412500, slices: [{ tag: 'Car', amount: 4820 }], untagged: 0, mixed: 0, other: 0, outside: 0 });
+  assert.deepEqual(spendingBreakdown(history, listed(['Car']), { from: '2026-10-01', to: '2026-10-31' }), { spent: 0, received: 0, slices: [{ tag: 'Car', amount: 0 }], untagged: 0, mixed: 0, other: 0, outside: 0 });
   assert.equal(spendingBreakdown(history, listed(['Car']), { from: '2026-01-01', to: '2026-12-31' }).slices[0].amount, 6670);
 });
 
-test('showing every tag counts in the chart order: listed tags first, then every other tag most used first', () => {
+test('every-tag chart groups multi-tag matches into Mixed regardless of order', () => {
   // The book's tags, most used first (bookTags order).
   const allTags = ['Transport', 'Car', 'dining', 'Work', 'Housing', 'Salary'];
   const all = spendingBreakdown(history, ALL_TAGS_CHART, december, allTags);
 
-  // The car wash is tagged Transport, Car: Transport is used more, so it counts there whatever the transaction's order.
-  assert.deepEqual(all.slices, [{ tag: 'Transport', amount: 1850 }, { tag: 'dining', amount: 2440 }, { tag: 'Housing', amount: 165000 }]);
+  // Both the car wash and lunch match two visible tags. They are counted once in Mixed.
+  assert.deepEqual(all.slices, [{ tag: 'Housing', amount: 165000 }]);
   assert.equal(all.untagged, 500);
+  assert.equal(all.mixed, 4290);
   assert.equal(all.other, 0);
-  assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.untagged), all.spent);
+  assert.equal(all.slices.reduce((total, slice) => total + slice.amount, all.untagged + all.mixed), all.spent);
 
   const both = [posted('a', 'expense', 100, '2026-12-01', ['Whole Foods', 'Groceries']), posted('b', 'expense', 200, '2026-12-02', ['Groceries', 'Whole Foods'])];
 
-  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Groceries', 'Whole Foods']).slices, [{ tag: 'Groceries', amount: 300 }]);
-  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Whole Foods', 'Groceries']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
-  assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december, ['Groceries', 'Whole Foods']).slices, [{ tag: 'Whole Foods', amount: 300 }]);
+  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Groceries', 'Whole Foods']).mixed, 300);
+  assert.deepEqual(spendingBreakdown(both, ALL_TAGS_CHART, december, ['Whole Foods', 'Groceries']).mixed, 300);
+  assert.deepEqual(spendingBreakdown(both, { tags: ['Whole Foods'], rest: 'tags' }, december, ['Groceries', 'Whole Foods']).mixed, 300);
 
-  // Listing Car first moves the car wash to it; a tag the book list lacks still gets a row after the rest.
-  assert.deepEqual(spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december, allTags).slices[0], { tag: 'Car', amount: 1850 });
-  assert.equal(chartCounter(ALL_TAGS_CHART, ['Car'])({ tags: ['Unknown', 'Car'] }), 'Car');
+  // Displaying Car first does not change Mixed; unknown visible tags still match.
+  assert.deepEqual(spendingBreakdown(history, { tags: ['Car'], rest: 'tags' }, december, allTags).slices[0], { tag: 'Car', amount: 0 });
+  assert.equal(chartCounter(ALL_TAGS_CHART, ['Car'])({ tags: ['Unknown', 'Car'] }), undefined);
   assert.equal(chartCounter(ALL_TAGS_CHART, [])({ tags: ['Unknown'] }), 'Unknown');
   assert.equal(chartCounter({ tags: ['Car'], rest: 'other' }, allTags)({ tags: ['Transport'] }), undefined);
   assert.deepEqual(chartOrder({ tags: ['Rent'], rest: 'tags' }, ['car', 'Rent', 'Amazon', 'bills']), ['Rent', 'car', 'Amazon', 'bills']);
@@ -184,7 +186,7 @@ test('unmoved tags follow the order you usually type them in, judged only on tra
 
   assert.ok(order.indexOf('Groceries') < order.indexOf('Whole Foods'));
   assert.ok(order.indexOf('Costco') < order.indexOf('Groceries'));
-  assert.equal(chartCounter(ALL_TAGS_CHART, order)({ tags: ['Whole Foods', 'Groceries'] }), 'Groceries');
+  assert.equal(chartCounter(ALL_TAGS_CHART, order)({ tags: ['Whole Foods', 'Groceries'] }), undefined);
 
   // A loop (A before B, B before C, C before A) still gives every tag one place.
   const loop = usualTagOrder({ schedules: [], transactions: [['A', 'B'], ['B', 'C'], ['C', 'A']].map(transaction) });
@@ -212,7 +214,7 @@ test('a hidden tag gets no row on an every-tag chart; its expenses count toward 
 
   const count = chartCounter(chart, ['Costco', 'Groceries', 'Household']);
 
-  assert.equal(count({ tags: ['Costco', 'Groceries', 'Household'] }), 'Groceries');
+  assert.equal(count({ tags: ['Costco', 'Groceries', 'Household'] }), undefined);
   assert.equal(count({ tags: ['Costco'] }), undefined);
   assert.equal(chartDetails({ id: 'c', name: 'C', tags: ['Car'], rest: 'other', hidden: ['Costco'] }).hidden, undefined);
 
@@ -290,7 +292,7 @@ test('a tag the book list has not seen still counts on an every-tag chart unless
 
   assert.equal(counter({ tags: ['New'] }), 'New');
   assert.equal(counter({ tags: ['Gifts'] }), undefined);
-  assert.equal(counter({ tags: ['New', 'Food'] }), 'Food');
+  assert.equal(counter({ tags: ['New', 'Food'] }), undefined);
   assert.equal(counter({ tags: ['Gifts', 'new'] }), 'new');
 });
 
@@ -338,7 +340,7 @@ test('on every kind of chart the rows, Untagged and Other add up to what was spe
     const rows = result.slices.reduce((sum, slice) => sum + slice.amount, 0);
 
     assert.equal(result.spent, total, JSON.stringify(chart));
-    assert.equal(rows + result.untagged + result.other, total, JSON.stringify(chart));
+    assert.equal(rows + result.mixed + result.untagged + result.other, total, JSON.stringify(chart));
     assert.equal(result.received, 99999, JSON.stringify(chart));
   }
 });
@@ -372,7 +374,7 @@ test('a tag used only on income never gets a row, even when an expense shares th
 });
 
 test('a chart over an empty book or an empty month has no rows and no totals', () => {
-  assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, other: 0, outside: 0 });
+  assert.deepEqual(spendingBreakdown([], { tags: [], rest: 'tags' }, december, []), { spent: 0, received: 0, slices: [], untagged: 0, mixed: 0, other: 0, outside: 0 });
   assert.deepEqual(usualTagOrder({ transactions: [], schedules: [] }), []);
 
   const quiet = spendingBreakdown(mixed, { tags: ['Rent'], rest: 'other' }, { from: '2026-10-01', to: '2026-10-31' }, []);
@@ -457,8 +459,9 @@ test('each expense opens under exactly one chart row, and the expenses of a row 
   const sum = key => groceries.filter(item => rowOf(item) === key).reduce((total, item) => total + item.amount, 0);
 
   // A row with a picked tag never lands in Other, even when it also carries a tag the chart did not pick.
-  assert.deepEqual(groceries.map(rowOf), ['t:groceries', 't:groceries', 'other', 'other', 't:emi']);
+  assert.deepEqual(groceries.map(rowOf), ['t:groceries', 't:groceries', 'other', 'other', 'mixed']);
   assert.equal(sum('other'), breakdown.other);
+  assert.equal(sum('mixed'), breakdown.mixed);
   assert.equal(sum('t:houston home'), 0);
   for (const slice of breakdown.slices) assert.equal(sum(`t:${slice.tag.toLowerCase()}`), slice.amount);
 
@@ -492,24 +495,19 @@ test('reordering refuses stale, missing or duplicated chart identifiers', () => 
   assert.equal(reorderCharts(edited, ['a', 'all-tags'], ['all-tags', 'a']).charts[0].name, 'Updated');
 });
 
-test('display order rearranges only rendered row keys, retains hidden period slots and survives backup', () => {
-  const book = saveChart(emptyBook(), { id: 'sample', name: 'Sample', tags: ['Car', 'Transport'], rest: 'other' });
+test('visible tag reorder uses the editor order, retains absent slots, ignores legacy display metadata', () => {
+  const book = saveChart(emptyBook(), { id: 'sample', name: 'Sample', tags: ['Car', 'Absent', 'Transport'], rest: 'other', displayOrder: ['other', 't:transport', 't:car'] });
   const chart = book.charts.at(-1);
-  const expected = ['t:car', 't:transport', 'other'];
-  const ordered = reorderChartDisplay(book, { id: chart.id, keys: ['other', 't:transport', 't:car'], expected, revision: book.revision });
+  const expected = ['t:car', 't:transport'];
+  const rows = ['other', 't:transport', 't:car'].map(key => ({ key }));
+  assert.deepEqual(orderDisplayRows(rows, chart).map(row => row.key), [...expected, 'other']);
+  const ordered = reorderChartTags(book, { id: chart.id, keys: ['t:transport', 't:car'], expected, revision: book.revision });
   const changed = ordered.charts.at(-1);
-
-  assert.deepEqual(changed.tags, chart.tags);
-  assert.deepEqual(spendingBreakdown(history, changed, december), spendingBreakdown(history, chart, december));
-  assert.equal(chartRowKey(changed)(history[2]), chartRowKey(chart)(history[2]));
-  const rows = ['t:car', 'untagged', 't:transport', 'other'].map(key => ({ key }));
-  assert.deepEqual(orderDisplayRows(rows, changed).map(row => row.key), ['other', 't:transport', 't:car', 'untagged']);
+  assert.deepEqual(changed.tags, ['Transport', 'Absent', 'Car']);
+  assert.deepEqual(orderDisplayRows(rows, changed).map(row => row.key), ['t:transport', 't:car', 'other']);
   assert.deepEqual(parseBackup(exportBackup(ordered)).charts, ordered.charts);
-  const partial = reorderChartDisplay(ordered, { id: chart.id, keys: ['t:car', 'other'], expected: ['other', 't:car'], revision: ordered.revision });
-  assert.deepEqual(partial.charts.at(-1).displayOrder, ['t:car', 't:transport', 'other']);
-  assert.deepEqual(saveChart(partial, { id: chart.id, name: 'Edited', tags: ['Transport'], rest: 'other' }).charts.at(-1).displayOrder, partial.charts.at(-1).displayOrder);
-  assert.throws(() => reorderChartDisplay({ ...ordered, revision: ordered.revision + 1 }, { id: chart.id, keys: expected, expected, revision: ordered.revision }), /chart changed/);
-  assert.throws(() => reorderChartDisplay(ordered, { id: chart.id, keys: ['t:car', 't:car'], expected: ['other', 't:car'], revision: ordered.revision }), /Keep every/);
+  assert.throws(() => reorderChartTags({ ...ordered, revision: ordered.revision + 1 }, { id: chart.id, keys: expected, expected, revision: ordered.revision }), /chart changed/);
+  assert.throws(() => reorderChartTags(ordered, { id: chart.id, keys: ['t:car', 't:car'], expected: ['other', 't:car'], revision: ordered.revision }), /Keep every/);
   assert.throws(() => chartDetails({ ...chart, displayOrder: ['unexpected'] }), /Invalid chart display row/);
 });
 
@@ -521,4 +519,18 @@ test('display ordering follows a tag rename/merge including every-tag chart with
 
   assert.deepEqual(renamed.charts[0].displayOrder, ['t:transport', 'untagged', 'other']);
   assert.deepEqual(renamed.charts[0].tags, []);
+});
+
+test('every-tag reorder changes only display, never counting', () => {
+  const book = { ...emptyBook(), transactions: [...history, posted('car-alone', 'expense', 100, '2026-12-01', ['Car'])] };
+  const chart = book.charts[0];
+  const usual = usualTagOrder(book);
+  const initial = chartOrder(chart, usual);
+  const expected = initial.filter(tag => ['car', 'transport'].includes(tag.toLowerCase())).map(tag => `t:${tag.toLowerCase()}`);
+  assert.deepEqual(chart.tags, []);
+  const next = reorderChartTags(book, { id: chart.id, keys: [...expected].reverse(), expected, revision: book.revision }).charts[0];
+  assert.equal(chartRowKey(chart, usual)(history[2]), 'mixed');
+  assert.equal(chartRowKey(next, usual)(history[2]), 'mixed');
+  assert.deepEqual(next.tags.filter(tag => !['car','transport'].includes(tag.toLowerCase())), initial.filter(tag => !['car','transport'].includes(tag.toLowerCase())));
+  assert.equal(spendingBreakdown(history, next, december, usual).mixed, spendingBreakdown(history, chart, december, usual).mixed);
 });

@@ -2,7 +2,7 @@ import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
 import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
-import { deleteChart, reorderChartDisplay, reorderCharts, saveChart } from '../domain/charts.js';
+import { deleteChart, reorderChartTags, reorderCharts, saveChart } from '../domain/charts.js';
 import { changeFromOccurrence, changeRecordAndSchedule, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
@@ -43,7 +43,7 @@ export const ui = state({
   transactionsYear: '', transactionsMonth: '', chartShownId: '',
   // The chart row last opened from Charts ({chartId, key, label}, key '' for the whole chart, or null), and whether
   // it filters the list. It stays offered in the filter sheet as its own choice while its chart exists.
-  chartRow: null, chartRowOn: false, noChartRow: true, chartRowLabel: '',
+  chartRow: null, chartRowOn: false, noChartRow: true, chartRowLabel: '', noMixedHint: true,
   // The filter sheet edits a copy; Done applies it, any other close discards it.
   draftFilter: 'activity', draftKind: 'all', draftYear: '', draftMonth: '', draftNoFilters: true,
   draftInclude: /** @type {string[]} */ ([]), draftExclude: /** @type {string[]} */ ([]), draftMatch: 'any', draftTagsAdvanced: false,
@@ -339,7 +339,7 @@ export const actions = {
   saveChart: input => write(book => saveChart(book, input)),
   deleteChart: id => write(book => deleteChart(book, id)),
   reorderCharts: (ids, expected) => write(book => reorderCharts(book, ids, expected)),
-  reorderChartDisplay: input => write(book => reorderChartDisplay(book, input)),
+  reorderChartTags: input => write(book => reorderChartTags(book, input)),
   renameTag: input => write(book => renameTag(book, input)),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.

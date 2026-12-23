@@ -142,6 +142,7 @@ function transactionsScreen() {
     ui.noFilters = !summary.count;
     ui.filterLabel = summary.count ? `Filters, ${summary.count} active` : 'Filters';
     ui.filterSummary = summary.summary;
+    ui.noMixedHint = !(byRow && ui.chartRow?.key === 'mixed');
     ui.groups = listing.groups;
     ui.emptyStates = listing.empty ? [listing.empty] : [];
     ui.noUpcomingHint = !upcomingHint({ filter, period, count: listing.count });
@@ -292,8 +293,9 @@ function chartsScreen() {
   const everyTag = chart?.rest === 'tags';
   const hidden = chart?.rest === 'hide';
   const net = breakdown.received - breakdown.spent;
-  // A tag keeps its color whatever the period: its place in the chart, then its place in the book's tag list.
-  const slots = new Map(chartOrder(chart ?? { tags: [], rest: 'other' }, allTags).map((tag, index) => [tagKey(tag), index]));
+  // Use book tag slots for consistent colors across periods and drag ordering.
+  const colorTags = [...new Set([...allTags.map(tagKey), ...(chart?.tags ?? []).map(tagKey).sort()])];
+  const slots = new Map(colorTags.map((key, index) => [key, index]));
   const periods = [];
 
   for (let period = latest; period >= earliest; period = stepPeriod(unit, period, -1)) periods.push({ value: period, label: periodLabel(unit, period) });
@@ -307,13 +309,14 @@ function chartsScreen() {
   const bareLabel = requiredKeys(chart?.filter).size ? 'No other tag' : 'Untagged';
 
   // Each row opens Transactions on exactly the expenses it counted (its `key`), so the list adds up to the row.
-  // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
+  // A period's rows: tags in editor order, then Mixed, Untagged and Other. The same rows color the donut and each month's bar.
   const rowsOf = part => orderDisplayRows([
     ...part.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
+    ...(part.mixed > 0 ? [{ key: 'mixed', label: 'Mixed', amount: part.mixed, color: 'var(--series-mixed)' }] : []),
     ...(part.untagged > 0 ? [{ key: 'untagged', label: bareLabel, amount: part.untagged, color: 'var(--series-other)' }] : []),
     ...(part.other > 0 && !hidden ? [{ key: 'other', label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
-  ], chart);
+  ], chart, allTags);
   const breakdownOf = (range, transactions = view.history) => spendingBreakdown(transactions, chart ?? { tags: [], rest: 'other' }, range, allTags);
   const shown = rowsOf(breakdown);
 
@@ -336,7 +339,7 @@ function chartsScreen() {
     ui.chartNet = formatMoney(net, currency);
     ui.chartNetNegative = net < 0;
     ui.chartRows = rows;
-    ui.cannotReorderRows = rows.length < 2;
+    ui.cannotReorderRows = rows.filter(row => row.key.startsWith('t:')).length < 2;
     ui.chartGradient = rows.length ? donutGradient(rows, total) : '';
     ui.chartTotal = formatMoney(total, currency);
     // Covering part of the spending, the hole shows what share of all spending it is, e.g. "5% of $2,247.94 spent".

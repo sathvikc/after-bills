@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.62.2';
+export const APP_VERSION = '0.62.3';
 
 export const APP_SHELL = [
   './',
@@ -45,10 +45,16 @@ export const APP_SHELL = [
   './src/styles/forms.css',
   './src/styles/layout.css',
   './src/styles/tokens.css',
-  './vendor/lume-js/2.6.0/addons.mjs',
-  './vendor/lume-js/2.6.0/handlers.mjs',
-  './vendor/lume-js/2.6.0/index.mjs',
-  './vendor/lume-js/2.6.0/shared-Bnfa359X.mjs',
-  './vendor/lume-js/2.6.0/shared-CSogao2W.mjs',
-  './vendor/lume-js/2.6.0/shared-Cp9UQNUO.mjs'
+  './vendor/lume-js/2.7.0/addons.mjs',
+  './vendor/lume-js/2.7.0/addons.mjs.map',
+  './vendor/lume-js/2.7.0/handlers.mjs',
+  './vendor/lume-js/2.7.0/handlers.mjs.map',
+  './vendor/lume-js/2.7.0/index.mjs',
+  './vendor/lume-js/2.7.0/index.mjs.map',
+  './vendor/lume-js/2.7.0/shared-B7DH9W4Q.mjs',
+  './vendor/lume-js/2.7.0/shared-B7DH9W4Q.mjs.map',
+  './vendor/lume-js/2.7.0/shared-BGPEGgc_.mjs',
+  './vendor/lume-js/2.7.0/shared-BGPEGgc_.mjs.map',
+  './vendor/lume-js/2.7.0/shared-DmpHYKx7.mjs',
+  './vendor/lume-js/2.7.0/shared-DmpHYKx7.mjs.map'
 ];

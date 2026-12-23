@@ -1,4 +1,4 @@
-import { l as logWarn } from "./shared-CSogao2W.mjs";
+import { a as logWarn } from "./shared-DmpHYKx7.mjs";
 const show = {
   attr: "data-show",
   apply(el, val) {
@@ -18,23 +18,6 @@ function boolAttr(name) {
       el.toggleAttribute(name, Boolean(val));
     }
   };
-}
-function ariaAttr(name) {
-  const fullName = name.startsWith("aria-") ? name : `aria-${name}`;
-  return {
-    attr: `data-${fullName}`,
-    apply(el, val) {
-      el.setAttribute(fullName, val ? "true" : "false");
-    }
-  };
-}
-function classToggle(...names) {
-  return names.map((name) => ({
-    attr: `data-class-${name}`,
-    apply(el, val) {
-      el.classList.toggle(name, Boolean(val));
-    }
-  }));
 }
 const DANGEROUS_SCHEME = /^(?:javascript:|vbscript:|data:text\/html)/;
 const IGNORED_URL_CHARS = /[\u0000-\u0020\u007F]/g;
@@ -59,6 +42,60 @@ function stringAttr(name) {
       el.setAttribute(name, strVal);
     }
   };
+}
+const ARIA_STRING_ATTRS = [
+  "current",
+  "live",
+  "relevant",
+  "haspopup",
+  "sort",
+  "autocomplete",
+  "orientation",
+  "label",
+  "describedby",
+  "labelledby",
+  "controls",
+  "owns",
+  "activedescendant",
+  "errormessage",
+  "details",
+  "flowto",
+  "valuenow",
+  "valuemin",
+  "valuemax",
+  "valuetext",
+  "colcount",
+  "colindex",
+  "colspan",
+  "rowcount",
+  "rowindex",
+  "rowspan",
+  "level",
+  "setsize",
+  "posinset",
+  "placeholder",
+  "roledescription",
+  "keyshortcuts",
+  "braillelabel",
+  "brailleroledescription"
+];
+function ariaAttr(name) {
+  const fullName = name.startsWith("aria-") ? name : `aria-${name}`;
+  if (ARIA_STRING_ATTRS.includes(fullName.slice(5))) return stringAttr(fullName);
+  return {
+    attr: `data-${fullName}`,
+    apply(el, val) {
+      el.setAttribute(fullName, val ? "true" : "false");
+    }
+  };
+}
+function classToggle(...names) {
+  return names.map((name) => ({
+    attr: `data-class-${name}`,
+    apply(el, val) {
+      el.classList.toggle(name, Boolean(val));
+    }
+  }));
 }
 const attached = /* @__PURE__ */ new WeakMap();
 function on(...types) {
@@ -165,42 +202,6 @@ const ARIA_BOOL_ATTRS = [
   "multiline",
   "readonly",
   "atomic"
-];
-const ARIA_STRING_ATTRS = [
-  "current",
-  "live",
-  "relevant",
-  "haspopup",
-  "sort",
-  "autocomplete",
-  "orientation",
-  "label",
-  "describedby",
-  "labelledby",
-  "controls",
-  "owns",
-  "activedescendant",
-  "errormessage",
-  "details",
-  "flowto",
-  "valuenow",
-  "valuemin",
-  "valuemax",
-  "valuetext",
-  "colcount",
-  "colindex",
-  "colspan",
-  "rowcount",
-  "rowindex",
-  "rowspan",
-  "level",
-  "setsize",
-  "posinset",
-  "placeholder",
-  "roledescription",
-  "keyshortcuts",
-  "braillelabel",
-  "brailleroledescription"
 ];
 function htmlAttrs() {
   return [

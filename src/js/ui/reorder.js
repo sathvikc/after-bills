@@ -1,18 +1,21 @@
 /**
- * Give a keyed list a pointer-only grip. The draft is untouched until drop,
+ * Give a keyed list a pointer grip or deliberate hold gesture. The draft is untouched until drop,
  * so a cancelled gesture, stale row or closed sheet never changes its order.
  * Keyboard and screen-reader users retain each row's move buttons.
  */
-export function dragOrder(list, { keys, move, enabled = () => true, horizontal = false, context = () => null }) {
+export function dragOrder(list, { keys, move, enabled = () => true, horizontal = false, hold = false, context = () => null }) {
   const dialog = list.closest('dialog');
   const body = list.closest(horizontal ? '.chart-strip' : '.sheet-body');
   const scope = dialog ?? document;
   const coordinate = event => horizontal ? event.clientX : event.clientY;
   const viewport = () => body?.getBoundingClientRect() ?? { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
   let active;
-  let frame, marker, suppressedPointer;
+  let frame, marker, suppressedPointer, timer;
 
-  const rows = () => [...list.children];
+  const rows = () => {
+    const visible = new Set(keys());
+    return [...list.children].filter(row => visible.has(row.dataset.orderKey));
+  };
   const sameOrder = (a, b) => a.length === b.length && a.every((key, index) => key === b[index]);
 
   function clearPreview() {
@@ -23,8 +26,9 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
   function finish() {
     if (!active) return;
 
-    const { grip, pointer, row, moved } = active;
-    if (moved) suppressedPointer = pointer;
+    const { grip, pointer, row, moved, armed, touch } = active;
+    if (moved || armed && hold) suppressedPointer = touch ? true : pointer;
+    clearTimeout(timer);
     active = undefined;
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
@@ -32,7 +36,7 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
     row.removeAttribute('data-dragging');
     list.removeAttribute('data-dragging');
 
-    if (grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer);
+    if (!touch && grip.hasPointerCapture(pointer)) grip.releasePointerCapture(pointer);
   }
 
   function valid() {
@@ -93,37 +97,49 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
     if (active && delta && current !== previous) frame = requestAnimationFrame(tick);
   }
 
-  function start(event) {
+  function arm() {
+    if (!valid()) { finish(); return; }
+    active.armed = true;
+    active.row.setAttribute('data-dragging', '');
+    list.setAttribute('data-dragging', '');
+  }
+
+  function begin(event, touch = false) {
     if (active && !event.isPrimary) finish();
     suppressedPointer = undefined;
     if (active || !enabled() || !event.isPrimary || event.button !== 0) return;
-
-    const grip = event.target.closest?.('.chart-drag-grip');
+    const grip = hold ? event.target.closest?.('[data-order-key]') : event.target.closest?.('.chart-drag-grip');
     const row = grip?.closest('[data-order-key]');
     const order = keys();
 
     if (!row || row.parentElement !== list || order.length < 2 || !order.includes(row.dataset.orderKey)) return;
-
-    event.preventDefault();
-
-    try {
-      grip.setPointerCapture(event.pointerId);
-    } catch {
-      return;
+    if (!hold) event.preventDefault();
+    if (!touch) {
+      try { grip.setPointerCapture(event.pointerId); } catch { return; }
     }
-
     active = { grip, row, pointer: event.pointerId, key: row.dataset.orderKey, order, startX: event.clientX, startY: event.clientY,
-      position: coordinate(event), context: context(), moved: false, next: order.indexOf(row.dataset.orderKey) };
+      position: coordinate(event), context: context(), moved: false, armed: !hold, touch, next: order.indexOf(row.dataset.orderKey) };
+    if (hold) timer = setTimeout(arm, 380);
+  }
+
+  function start(event) {
+    if (hold && event.pointerType === 'touch') return;
+    begin(event);
   }
 
   function drag(event) {
+    if (hold && event.pointerType === 'touch') return;
     if (!active || active.pointer !== event.pointerId) return;
 
+    if (!active.armed) {
+      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) > 8) finish();
+      return;
+    }
     active.position = coordinate(event);
+    event.preventDefault();
 
     if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 5) return;
 
-    event.preventDefault();
     if (!active.moved) {
       active.moved = true;
       active.row.setAttribute('data-dragging', '');
@@ -135,6 +151,7 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
   }
 
   function drop(event) {
+    if (hold && event.pointerType === 'touch') return;
     if (!active || active.pointer !== event.pointerId) return;
 
     if (!valid()) {
@@ -143,20 +160,43 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
       return;
     }
 
+    if (!active.armed) { finish(); return; }
     active.position = coordinate(event);
     preview();
     if (!active) return;
 
-    const { moved, key, next, order } = active;
+    const { moved, key, next, order, armed } = active;
+    if (hold && armed) event.preventDefault();
     const bounds = viewport();
     const area = list.getBoundingClientRect();
-    const inside = event.clientX >= Math.max(bounds.left, area.left) && event.clientX <= Math.min(bounds.right, area.right) && event.clientY >= Math.max(bounds.top, area.top) && event.clientY <= Math.min(bounds.bottom, area.bottom);
+    const inside = event.clientX >= (horizontal ? bounds.left : Math.max(bounds.left, area.left)) && event.clientX <= (horizontal ? bounds.right : Math.min(bounds.right, area.right)) && event.clientY >= Math.max(bounds.top, area.top) && event.clientY <= Math.min(bounds.bottom, area.bottom);
     finish();
 
     if (moved && inside && next !== order.indexOf(key)) move(key, next, order);
   }
 
-  const cancel = event => { if (active?.pointer === event.pointerId) finish(); };
+  // Touch Events deliberately preserve normal scrolling until the long press fires.
+  // Cancel the pending gesture on movement, multiple fingers or touchcancel.
+  const touchEvent = (event, point) => ({ target: event.target, pointerId: point.identifier, isPrimary: true, button: 0,
+    clientX: point.clientX, clientY: point.clientY, preventDefault: () => { if (event.cancelable) event.preventDefault(); } });
+  const startTouch = event => {
+    if (event.touches.length !== 1 || !event.cancelable) { finish(); suppressedPointer = undefined; return; }
+    begin(touchEvent(event, event.changedTouches[0]), true);
+  };
+  const moveTouch = event => {
+    if (!active?.touch) return;
+    const point = [...event.touches].find(touch => touch.identifier === active.pointer);
+    if (event.touches.length !== 1 || !point || (active.armed && !event.cancelable)) { finish(); return; }
+    drag(touchEvent(event, point));
+  };
+  const endTouch = event => {
+    if (!active?.touch) return;
+    const point = [...event.changedTouches].find(touch => touch.identifier === active.pointer);
+    if (point) drop(touchEvent(event, point));
+  };
+  const cancelTouch = () => { if (active?.touch) finish(); };
+  const contextmenu = event => { if (hold && active) event.preventDefault(); };
+  const cancel = event => { if (!active?.touch && active?.pointer === event.pointerId) finish(); };
   const hide = () => { if (document.hidden) finish(); };
   const escape = event => {
     if (!active || event.key !== 'Escape') return;
@@ -166,7 +206,7 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
     finish();
   };
   const click = event => {
-    if (event.target.closest?.('.chart-drag-grip') || (suppressedPointer !== undefined && event.detail > 0 && (event.pointerId === suppressedPointer || event.pointerId === undefined))) {
+    if (event.target.closest?.('.chart-drag-grip') || (suppressedPointer !== undefined && event.detail > 0 && (suppressedPointer === true || event.pointerId === suppressedPointer || event.pointerId === undefined))) {
       suppressedPointer = undefined;
       event.preventDefault();
       event.stopPropagation();
@@ -175,6 +215,11 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
 
   const events = [['pointerdown', start], ['pointermove', drag], ['pointerup', drop], ['pointercancel', cancel], ['lostpointercapture', cancel]];
   for (const [type, handler] of events) list.addEventListener(type, handler);
+  const touchEvents = [['touchstart', startTouch], ['touchmove', moveTouch], ['touchend', endTouch], ['touchcancel', cancelTouch]];
+  if (hold) {
+    for (const [type, handler] of touchEvents) list.addEventListener(type, handler, { passive: false });
+    list.addEventListener('contextmenu', contextmenu);
+  }
   list.addEventListener('click', click, true);
   scope.addEventListener('keydown', escape, true);
   document.addEventListener('visibilitychange', hide);
@@ -183,6 +228,10 @@ export function dragOrder(list, { keys, move, enabled = () => true, horizontal =
   return () => {
     finish();
     for (const [type, handler] of events) list.removeEventListener(type, handler);
+    if (hold) {
+      for (const [type, handler] of touchEvents) list.removeEventListener(type, handler);
+      list.removeEventListener('contextmenu', contextmenu);
+    }
     list.removeEventListener('click', click, true);
     scope.removeEventListener('keydown', escape, true);
     document.removeEventListener('visibilitychange', hide);

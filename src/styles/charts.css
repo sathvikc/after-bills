@@ -32,7 +32,7 @@
 .chart-new { display: inline-flex; flex: none; align-items: center; gap: .3rem; min-height: 36px; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .84rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .chart-new:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chart-choices input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.chart-choices .chart-choice-label { display: inline-flex; white-space: nowrap; align-items: center; min-height: 36px; padding: .3rem .75rem .3rem 0; color: var(--muted); font-size: .84rem; font-weight: 650; }
+.chart-choices .chart-choice-label { display: inline-flex; white-space: nowrap; align-items: center; min-height: 36px; padding: .3rem .75rem; color: var(--muted); font-size: .84rem; font-weight: 650; }
 .chart-choices label:has(input:checked) { border-color: var(--accent); background: var(--subtle); }
 .chart-choices label:has(input:checked) .chart-choice-label { color: var(--ink); }
 .chart-choices label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -152,8 +152,8 @@
 
 
 /* Only the grip takes over a touch gesture; the rest of the sheet scrolls normally. */
-.chart-drag-grip { display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: .45rem; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.chart-drag-grip .icon { pointer-events: none; width: 1.15rem; height: 1.15rem; }
+.chart-drag-grip { display: grid; place-items: center; width: 26px; min-height: 44px; border-radius: .45rem; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chart-drag-grip .icon { pointer-events: none; width: .85rem; height: .85rem; }
 .chart-picked li[data-dragging], .chart-order-list li[data-dragging] { opacity: .55; background: var(--subtle); }
 [data-dragging] .chart-drag-grip { cursor: grabbing; }
 .chart-picked li[data-drop], .chart-order-list li[data-drop] { position: relative; }
@@ -162,20 +162,18 @@
 [data-drop="after"]::after { bottom: -4px; }
 
 
-.chart-choices .chart-drag-grip { position: relative; z-index: 1; width: 32px; min-height: 40px; }
-.chart-choices .chart-drag-grip .icon { width: .95rem; height: .95rem; }
-.chart-choices label.single-chart .chart-drag-grip, .chart-rows li.single-chart .chart-drag-grip { display: none; }
-.chart-choices label.single-chart .chart-choice-label { padding-inline-start: .75rem; }
+.chart-rows li.single-chart .chart-drag-grip { display: none; }
 .chart-choices label[data-dragging], .chart-rows li[data-dragging] { opacity: .55; background: var(--subtle); }
 .chart-choices label[data-drop]::after { content: ''; position: absolute; top: .15rem; bottom: .15rem; width: 3px; background: var(--accent); border-radius: 99px; pointer-events: none; }
 .chart-choices label[data-drop="before"]::after { left: -4px; }
 .chart-choices label[data-drop="after"]::after { right: -4px; }
 
-.chart-legend-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-bottom: .15rem; }
-.chart-legend-actions .button { display: inline-flex; align-items: center; gap: .3rem; }
-.chart-legend-actions .icon { width: 1rem; height: 1rem; }
 .chart-rows li { display: flex; align-items: center; gap: .15rem; }
 .chart-rows .chart-row { min-width: 0; flex: 1; column-gap: .35rem; }
-.chart-rows .chart-drag-grip { flex: none; width: 36px; }
+.chart-rows .chart-drag-grip { flex: none; width: 26px; }
 .chart-rows li[data-drop] { position: relative; }
 .chart-rows li[data-drop]::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--accent); pointer-events: none; }
+
+.chart-choices label { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chart-choices { flex: none; }
+.chart-hold-hint { margin-top: -.9rem; font-size: .72rem; }
