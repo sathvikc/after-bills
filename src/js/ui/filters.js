@@ -20,12 +20,26 @@ export function tagAddMenu(store, keys, { label, onAdd }) {
       options,
       node('p', { className: 'muted', 'data-hidden': keys.noMatch, text: 'No tag matches.' })));
 
+  let keyboardOpen = false;
+  element.querySelector('summary').addEventListener('click', event => {
+    keyboardOpen = event.detail === 0;
+  });
   element.addEventListener('toggle', () => {
     if (!element.open) return;
 
-    search.focus({ preventScroll: true });
-    // Bring the menu into view under its own button, so it stays clear which list the tags go to.
-    element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // Tapping Add tag should show choices first, not immediately cover them with a phone keyboard.
+    if (keyboardOpen) search.focus({ preventScroll: true });
+
+    // Reveal the search field inside its own scrolling area, never pan the page.
+    for (let area = element.parentElement; area; area = area.parentElement) {
+      if (!/^(auto|scroll)$/.test(getComputedStyle(area).overflowY) || area.scrollHeight <= area.clientHeight) continue;
+
+      const field = search.getBoundingClientRect();
+      const bounds = area.getBoundingClientRect();
+
+      if (field.bottom > bounds.bottom - 8) area.scrollTop += field.bottom - bounds.bottom + 8;
+      break;
+    }
   });
 
   const stop = repeat(options, store, keys.choices, {
@@ -34,11 +48,14 @@ export function tagAddMenu(store, keys, { label, onAdd }) {
     create(row, button) {
       button.type = 'button';
       button.className = 'button tag-option';
-      button.addEventListener('click', () => {
+      button.addEventListener('click', event => {
+        const keyboard = button.matches(':focus-visible') && event.pointerType !== 'touch';
+
         onAdd(button.tag);
-        // The picked tag leaves the menu: start the next search afresh, with focus still in it.
         store[keys.search] = '';
-        search.focus({ preventScroll: true });
+
+        if (keyboard) search.focus({ preventScroll: true });
+        else if (document.activeElement === search) search.blur();
       });
     },
     update(row, button) {

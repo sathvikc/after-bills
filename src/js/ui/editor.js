@@ -209,8 +209,8 @@ function deriveSheet() {
   const chosen = new Set(tags.map(tagKey));
   // Re-ranked as tags and the description change, so the next suggestion is the tag that usually goes with them.
   const choices = data.book ? tagChoices(data.book, tags, kind, description, repeating) : known.map(tag => ({ tag, matched: false }));
-  const offered = choices.filter(({ tag }) => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 8);
-  const options = data.book && mode !== 'confirm' ? descriptionSuggestions(data.book, description, kind) : [];
+  const offered = choices.filter(({ tag }) => !chosen.has(tagKey(tag)) && tagKey(tag).includes(typed)).slice(0, 4);
+  const options = data.book && mode !== 'confirm' ? descriptionSuggestions(data.book, description, kind, 3) : [];
   const open = descriptionFocused && !descriptionDismissed && options.length > 0;
   const what = recorded ? 'payment' : 'date';
 
@@ -330,8 +330,11 @@ export function createEditor(notify) {
           const remove = node('button', { type: 'button', className: 'button tag-remove' }, icon('close'));
 
           remove.addEventListener('click', () => {
+            const keyboard = remove.matches(':focus-visible');
+
             sheet.tags = sheet.tags.filter(item => tagKey(item) !== tagKey(element.tag));
-            fields.querySelector('.tag-input').focus();
+
+            if (keyboard) fields.querySelector('.tag-input').focus({ preventScroll: true });
           });
 
           element.className = 'tag-chip';
@@ -352,10 +355,17 @@ export function createEditor(notify) {
           element.type = 'button';
           element.className = 'button tag-suggestion';
 
-          element.addEventListener('click', () => {
-            commitTags([element.option.label]);
+          element.addEventListener('click', event => {
+            const input = fields.querySelector('.tag-input');
+            const keyboard = element.matches(':focus-visible') && event.pointerType !== 'touch';
+
+            if (!commitTags([element.option.label])) return;
+
             sheet.tagText = '';
-            fields.querySelector('.tag-input').focus();
+
+            // A tap is enough to add a tag: don't raise the keyboard again just because a chip was selected.
+            if (keyboard) input.focus({ preventScroll: true });
+            else if (document.activeElement === input) input.blur();
           });
         },
         update(option, element) {
@@ -379,7 +389,11 @@ export function createEditor(notify) {
           element.setAttribute('role', 'option');
           // Keep focus in the box, so the list does not close before the tap lands.
           for (const type of ['pointerdown', 'mousedown']) element.addEventListener(type, event => event.preventDefault());
-          element.addEventListener('click', () => chooseDescription(element.option.label));
+          element.addEventListener('click', event => {
+            chooseDescription(element.option.label);
+
+            if (event.pointerType === 'touch' || matchMedia('(hover: none)').matches) fields.querySelector('#description-input').blur();
+          });
         },
         update(option, element) {
           element.option = option;

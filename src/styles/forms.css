@@ -163,3 +163,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .schedule-card p > .muted { display: block; font-size: .86rem; }
 .schedule-card > .button { justify-self: start; }
 .card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Suggestions use a little inline room on a phone instead of covering the next field. Search narrows the list. */
+@media (max-width: 640px) {
+  .combo-list { position: static; max-height: 9rem; margin-top: .3rem; box-shadow: none; overscroll-behavior: contain; }
+}
+.sheet[data-keyboard] .combo-list { position: static; max-height: 9rem; margin-top: .3rem; box-shadow: none; overscroll-behavior: contain; }

@@ -181,7 +181,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .tag-add[open] > .button.filter-add .icon:last-child { transform: rotate(180deg); }
 .tag-add-menu { display: grid; flex: 1 0 100%; gap: .5rem; padding: .6rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
 .tag-add-menu > p { margin: 0; font-size: .82rem; }
-.tag-add-options { display: flex; flex-wrap: wrap; gap: .35rem; }
+.tag-add-options { display: flex; flex-wrap: wrap; align-content: start; gap: .35rem; max-height: 8.5rem; overflow-y: auto; overscroll-behavior: contain; }
 .tag-add-options:empty { display: none; }
 .button.tag-option { min-height: 36px; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .84rem; }
 .button.tag-option:hover { background: var(--subtle); }
@@ -210,3 +210,16 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .draft-preview { display: grid; flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.2; }
 .draft-preview strong { font-size: .92rem; }
 .draft-preview span { font-size: .8rem; }
+
+/* The software keyboard often reduces only the visual viewport, not vh/dvh. Fit the sheet above it.
+   The footer is part of the scroll on a reduced viewport so it doesn't steal the remaining editing space. */
+.sheet[data-keyboard] {
+  position: fixed;
+  inset: auto 0 var(--sheet-visual-bottom, 0px);
+  margin: 0 auto;
+  max-height: calc(var(--sheet-visual-height, 100dvh) - .5rem);
+  scroll-padding-bottom: .75rem;
+}
+.sheet[data-keyboard] .sheet-actions { position: static; padding-bottom: .7rem; }
+.filter-sheet[data-keyboard] { display: block; overflow-y: auto; }
+.filter-sheet[data-keyboard] .tag-group { max-height: calc(var(--sheet-visual-height, 100dvh) / 2); }

@@ -232,7 +232,45 @@ export function showSheet(dialog) {
 
   openSheets.get(dialog)?.();
   lockSheetScroll();
-  let x, y, inside;
+  let x, y, inside, viewportFrame;
+  const viewport = window.visualViewport;
+
+  const fitViewport = () => {
+    viewportFrame = undefined;
+
+    if (!dialog.open) return;
+
+    // A zoomed page also has a smaller visual viewport; leave its layout and pinch zoom alone.
+    const keyboard = viewport && Math.abs(viewport.scale - 1) < .02 && window.innerHeight - viewport.height > 80;
+
+    dialog.toggleAttribute('data-keyboard', Boolean(keyboard));
+
+    if (!keyboard) {
+      dialog.style.removeProperty('--sheet-visual-height');
+      dialog.style.removeProperty('--sheet-visual-bottom');
+
+      return;
+    }
+
+    dialog.style.setProperty('--sheet-visual-height', `${viewport.height}px`);
+    dialog.style.setProperty('--sheet-visual-bottom', `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+
+    // Keep the focused control visible inside the sheet without asking the root viewport to scroll.
+    const active = document.activeElement;
+
+    if (!dialog.contains(active) || !active.matches('input:not([type="radio"], [type="checkbox"]), textarea, select')) return;
+
+    const bounds = dialog.getBoundingClientRect();
+    const field = active.getBoundingClientRect();
+    const top = Math.max(bounds.top, viewport.offsetTop) + 8;
+    const bottom = Math.min(bounds.bottom, viewport.offsetTop + viewport.height) - 8;
+
+    if (field.bottom > bottom) dialog.scrollTop += field.bottom - bottom;
+    else if (field.top < top) dialog.scrollTop -= top - field.top;
+  };
+  const fitSoon = () => {
+    if (viewportFrame === undefined) viewportFrame = requestAnimationFrame(fitViewport);
+  };
 
   const start = event => {
     if (event.touches.length !== 1) {
@@ -281,6 +319,16 @@ export function showSheet(dialog) {
     dialog.removeEventListener('close', cleanup);
     dialog.removeEventListener('touchstart', start);
     dialog.removeEventListener('touchmove', move);
+    dialog.removeEventListener('focusin', fitSoon);
+    viewport?.removeEventListener('resize', fitSoon);
+    viewport?.removeEventListener('scroll', fitSoon);
+    window.removeEventListener('resize', fitSoon);
+
+    if (viewportFrame !== undefined) cancelAnimationFrame(viewportFrame);
+
+    dialog.removeAttribute('data-keyboard');
+    dialog.style.removeProperty('--sheet-visual-height');
+    dialog.style.removeProperty('--sheet-visual-bottom');
     openSheets.delete(dialog);
     unlockSheetScroll();
   };
@@ -289,9 +337,14 @@ export function showSheet(dialog) {
   dialog.addEventListener('close', cleanup);
   dialog.addEventListener('touchstart', start, { passive: true });
   dialog.addEventListener('touchmove', move, { passive: false });
+  dialog.addEventListener('focusin', fitSoon);
+  viewport?.addEventListener('resize', fitSoon);
+  viewport?.addEventListener('scroll', fitSoon);
+  window.addEventListener('resize', fitSoon);
 
   try {
     dialog.showModal();
+    fitSoon();
   } catch (failure) {
     cleanup();
 
