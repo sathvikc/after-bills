@@ -525,12 +525,23 @@ export function transactionRows(editor) {
           node('span', { className: 'settle-mark', 'aria-hidden': 'true' }, icon('check')));
         // The tapped row fills its check and fades before it leaves, so the row that slides up is clearly another one.
         parts.settle.addEventListener('click', async () => {
-          if (element.classList.contains('settling')) return;
+          if (parts.settle.disabled || element.settlingId) return;
 
+          // Capture the occurrence at activation: a recurring row can be reused for its next date.
+          const transaction = element.row.occurrence ?? element.row.record;
+
+          element.settlingId = transaction.id;
+          parts.settle.disabled = true;
           element.classList.add('settling');
-          await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280));
-          await editor.settle(element.row.occurrence ?? element.row.record, parts.settle);
-          element.classList.remove('settling');
+
+          try {
+            await new Promise(resolve => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280));
+            await editor.settle(transaction, parts.settle);
+          } finally {
+            delete element.settlingId;
+            parts.settle.disabled = false;
+            element.classList.remove('settling');
+          }
         });
         element.append(parts.settle);
       }
@@ -577,6 +588,7 @@ export function transactionRows(editor) {
         const due = type === 'schedule' && row.occurrence ? `, ${dateLabel(row.occurrence.date, today)}` : '';
 
         element.classList.toggle('pending-row', settles);
+        element.classList.toggle('settling', Boolean(settles && element.settlingId === (row.occurrence ?? record).id));
         parts.settle.hidden = !settles;
         recordTile(parts.mark, record);
         parts.settle.setAttribute('aria-label', `${record.kind === 'income' ? 'Mark received' : 'Mark paid'}: ${title}${due}`);

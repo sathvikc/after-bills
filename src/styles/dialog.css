@@ -184,7 +184,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .tag-add-options { display: flex; flex-wrap: wrap; align-content: start; gap: .35rem; max-height: 8.5rem; overflow-y: auto; overscroll-behavior: contain; }
 .tag-add-options:empty { display: none; }
 .button.tag-option { min-height: 36px; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .84rem; }
-.button.tag-option:hover { background: var(--subtle); }
+@media (hover: hover) and (pointer: fine) { .button.tag-option:hover { background: var(--subtle); } }
 /* In Advanced, Show, Type and When fold into one line so the tags get the sheet, and only the tags scroll. */
 .filter-basics { display: grid; gap: .9rem; }
 .filter-fold {

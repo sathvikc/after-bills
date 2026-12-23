@@ -47,7 +47,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   text-decoration: none;
 }
 .nav-link .icon { width: 1.16rem; height: 1.16rem; }
-.nav-link:hover { background: var(--subtle); }
+@media (hover: hover) and (pointer: fine) { .nav-link:hover { background: var(--subtle); } }
 .nav-link[aria-current] { background: var(--selection); color: var(--accent); }
 #add-transaction {
   position: fixed;
@@ -59,7 +59,7 @@ html { scroll-padding-top: 5rem; scroll-padding-bottom: 5.5rem; }
   border-radius: 999px;
   box-shadow: var(--shadow-float);
 }
-#add-transaction:active:not(:disabled) { box-shadow: var(--shadow-float-pressed); }
+@media (hover: hover) and (pointer: fine) { #add-transaction:active:not(:disabled) { box-shadow: var(--shadow-float-pressed); } }
 #add-transaction > span[aria-hidden] { font-size: 1.35rem; font-weight: 500; line-height: 1; }
 
 #main {

@@ -69,7 +69,7 @@
   cursor: pointer;
 }
 .chart-row > .icon { width: .9rem; height: .9rem; color: var(--muted); }
-.chart-row:enabled:hover .chart-row-name { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .chart-row:enabled:hover .chart-row-name { text-decoration: underline; } }
 /* A row with nothing to open: same look, no chevron or pointer. */
 .chart-row:disabled { cursor: default; opacity: 1; }
 .chart-row:disabled > .icon { visibility: hidden; }

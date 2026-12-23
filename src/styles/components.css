@@ -13,11 +13,11 @@
   white-space: nowrap;
 }
 .button.primary { background: var(--accent); color: var(--on-accent); }
-.button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+@media (hover: hover) and (pointer: fine) { .button.primary:hover:not(:disabled) { background: var(--accent-hover); } }
 .button.primary.destructive { background: var(--danger-bg); color: var(--danger); border-color: currentColor; }
 .button.secondary { background: var(--paper); color: var(--ink); border-color: var(--line); }
 .button.ghost, .button.icon-button { background: transparent; color: var(--muted); }
-.button:is(.secondary, .ghost, .icon-button):hover:not(:disabled) { background: var(--subtle); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .button:is(.secondary, .ghost, .icon-button):hover:not(:disabled) { background: var(--subtle); color: var(--ink); } }
 .button:disabled { opacity: .58; }
 .button.small { padding: .35rem .72rem; font-size: .8rem; }
 .button.icon-button { width: 44px; padding: 0; }
@@ -77,7 +77,7 @@
   text-decoration: underline;
   text-underline-offset: .2em;
 }
-.quiet-link:hover { color: var(--accent-hover); }
+@media (hover: hover) and (pointer: fine) { .quiet-link:hover { color: var(--accent-hover); } }
 .quiet-link .icon { width: .82rem; height: .82rem; }
 .home-summary { display: grid; min-width: 0; }
 @media (forced-colors: active) {
@@ -200,7 +200,7 @@
 .backup-error { margin: 0; color: var(--danger); font-size: .84rem; }
 .search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .button.filter-toggle { position: relative; width: 44px; padding: 0; border-color: var(--line); background: var(--subtle); color: var(--muted); }
-.button.filter-toggle:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .button.filter-toggle:hover { color: var(--ink); } }
 .filter-toggle .icon { width: 1.1rem; height: 1.1rem; }
 .filter-count {
   position: absolute;
@@ -309,11 +309,10 @@
 .settle-mark { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 1.5px var(--line); color: var(--muted); }
 .settle-mark .icon { width: .62rem; height: .62rem; stroke-width: 3; }
 .settle-tile:focus-visible .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
-.settle-tile:focus-visible .settle-mark, .pending-row.settling .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.pending-row.settling .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 /* Touch screens keep :hover on whatever sits under the finger, which after a tap is the next row: hover only with a pointer. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .settle-tile:hover .tile { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--accent); }
-  .settle-tile:hover .settle-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
   .transaction-control:hover { background: var(--subtle); }
 }
 .pending-row.settling .transaction-control { opacity: .45; transition: opacity .25s; }
