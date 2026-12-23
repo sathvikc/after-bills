@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { currencies, formatMoney, isMoney, moneyInput, parseMoney, typedMoney } from '../src/js/domain/money.js';
+import { currencies, formatMoney, isMoney, moneyInput, parseMoney, pastedMoney, typedMoney } from '../src/js/domain/money.js';
 
 test('an amount is a safe whole number of minor units, positive unless a signed one is allowed', () => {
   assert.equal(isMoney(1), true);
@@ -258,4 +258,25 @@ test('negative zero never reaches the screen', () => {
   assert.equal(formatMoney(-0, 'USD'), '$0.00');
   assert.equal(moneyInput(-0, 'USD'), '0.00');
   assert.ok(Object.is(parseMoney('-0.00', 'USD', { signed: true }), 0));
+});
+
+test('pasted decimals are major-unit amounts, including shortened fractions and both decimal separators', () => {
+  for (const [text, expected] of [['12.3', '12.30'], ['0.7', '0.70'], ['12,3', '12.30'], ['.5', '0.50'], ['5.', '5.00'],
+    ['$1,234.56', '1234.56'], ['€1.234,5', '1234.50'], ['12', '0.12'], ['0.00', '']]) {
+    assert.equal(pastedMoney(text, 'USD'), expected, text);
+  }
+
+  assert.equal(pastedMoney('1,234.56', 'KWD'), '1234.560');
+  assert.equal(pastedMoney('1.2', 'KWD'), '1.200');
+  assert.equal(pastedMoney('100', 'JPY'), '100');
+  assert.equal(pastedMoney('-.5', 'USD', { signed: true }), '-0.50');
+  assert.equal(pastedMoney('0.00', 'USD', { signed: true }), '0.00');
+});
+
+test('paste does not turn invalid or ambiguous decimals into different valid amounts', () => {
+  for (const text of ['1,234', '1.234', '1e3', '1.2.3', '10000000000.00', '-1.5', '$abc']) {
+    assert.throws(() => pastedMoney(text, 'USD'), Error, text);
+  }
+
+  assert.throws(() => pastedMoney('100.5', 'JPY'), /Enter a whole amount/);
 });

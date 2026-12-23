@@ -1,6 +1,6 @@
 import { backupFileName } from '../domain/backup.js';
 import { daysBetween } from '../domain/dates.js';
-import { formatMoney, typedMoney } from '../domain/money.js';
+import { formatMoney, pastedMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
@@ -90,8 +90,23 @@ const paths = {
  */
 export function bankAmount(input, currency, options) {
   input.inputMode = 'numeric';
-  input.addEventListener('input', () => {
-    input.value = typedMoney(input.value, currency(), options);
+  input.addEventListener('input', event => {
+    input.setCustomValidity('');
+    // The explicit paste handler already formatted the amount. Do not treat that amount as digits again.
+    if (event.inputType !== 'insertFromPaste') input.value = typedMoney(input.value, currency(), options);
+  });
+  input.addEventListener('paste', event => {
+    if (!event.clipboardData) return;
+
+    event.preventDefault();
+
+    try {
+      input.value = pastedMoney(event.clipboardData.getData('text/plain'), currency(), options);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+    } catch (failure) {
+      input.setCustomValidity(failure.message);
+      input.reportValidity();
+    }
   });
 
   return input;

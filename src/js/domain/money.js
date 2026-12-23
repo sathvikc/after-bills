@@ -68,6 +68,36 @@ export function typedMoney(text, currency, { signed = false } = {}) {
 }
 
 /**
+ * Interpret a pasted decimal as a whole amount, not keystrokes. Plain digits still use the bank-style
+ * entry convention. Accept unambiguous grouped decimals and reject malformed or ambiguous separators.
+ * @param {string} text
+ * @param {string} currency
+ * @param {{signed?: boolean}} [options]
+ * @returns {string}
+ */
+export function pastedMoney(text, currency, options = {}) {
+  const value = text.trim().replace(/^(-?)\p{Sc}\s*/u, '$1').replace(/\s*\p{Sc}$/u, '');
+
+  if (/^-?\d+$/.test(value)) {
+    if (!options.signed && value.startsWith('-')) throw new Error('Enter a positive amount.');
+
+    return typedMoney(value, currency, options);
+  }
+
+  // A grouped value must have both separators and complete groups. A lone comma may be decimal.
+  let decimal = value;
+
+  if (/^-?\d{1,3}(?:,\d{3})+\.\d+$/.test(value)) decimal = value.replaceAll(',', '');
+  else if (/^-?\d{1,3}(?:\.\d{3})+,\d+$/.test(value)) decimal = value.replaceAll('.', '');
+
+  if (!options.signed && decimal.startsWith('-')) throw new Error('Enter a positive amount.');
+
+  const minor = parseMoney(decimal, currency, { signed: true });
+
+  return minor === 0 && !options.signed ? '' : moneyInput(minor, currency);
+}
+
+/**
  * Minor units as the plain decimal text an amount field accepts back.
  * @param {number} minor
  * @param {string} currency
