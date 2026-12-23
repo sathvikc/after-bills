@@ -29,11 +29,11 @@ Screenshots use the demo data from `npm run demo`.
 - **Tags instead of categories**: up to 10 per transaction, for the kind of spending (Groceries, EMI), the place (Costco, Amazon) or anything you want to total. Case and a leading # don't matter, and known tags get an icon.
 - **Suggestions that learn from what you record**: the description box lists descriptions you've used before as you type, most used first, so a repeat is a tap and spelled the same every time. Tag suggestions start with your most used tags for expenses or income, and with the tags your schedules use when Repeat is on, such as EMI or Subscriptions (a new book with no tags gets a starter list, which goes away once you have tags of your own, so a renamed tag never comes back), then move the tags you usually pair with the ones you've picked to the front. Once a description matches one you've used, the tags it carried before are marked with an accent border. Nothing is added until you tap it.
 - **Transactions** with search (descriptions and tags) and a filter sheet: Activity, Upcoming or Recurring, expenses or income, a year or month, and any number of tags from a dropdown (a transaction shows when it has any of them, Untagged finds transactions to tag later, and All tags clears the choice in one tap). Activity groups by month and day with spent and received totals that follow the filters, and each transaction shows the cash balance right after it. The filter sheet applies its choices only when you tap Done.
-- **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in Transactions. Rules and limits: [docs/charts.md](docs/charts.md).
+- **Charts** by month or year: a donut, a running total against the previous period, or bars per day or month, with a row per tag, from the default All tags chart or your own. An expense counts once, toward its tag highest in the chart's order. Tap a row to see its expenses in Transactions, or **Order** beside the tabs to move charts up/down. Rules and limits: [docs/charts.md](docs/charts.md).
 - **First-run setup** on Home: your cash now, your income, and the bills you already owe.
 - **Backups and sync**: save a JSON file, or connect a GitHub Gist to back up after every change and keep several devices in step. Home reminds you when you haven't backed up for two weeks.
 - **App lock** with Face ID, Touch ID, Windows Hello, a fingerprint or the device passcode.
-- **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34).
+- **Amounts like a banking app**: type the digits and the decimal point places itself (1, 2, 3, 4 reads 12.34). Pasting a decimal amount replaces the field, so 12.3 or 12,3 means 12.30. Plain digits still fill from the right; ambiguous or invalid decimals are refused.
 - **Light, dark or system theme.**
 - **Works offline** and installs like an app on your phone or computer.
 
@@ -57,7 +57,7 @@ On iPhone and iPad the installed app keeps its own storage, separate from browse
 
 - Your data lives in the browser's storage (IndexedDB) on each device. The app asks the browser not to clear it; browsers decide, often only for installed apps.
 - Amounts are US dollars, stored as whole cents, with local calendar dates.
-- A backup holds all your data (transactions, schedules, charts and settings) and when it was made. Its format is version 9; app versions before 0.54.0 can't read it, and older backups still import, with categories turned into tags. Update every device before syncing through a gist: an older version shows an error on a newer backup and leaves both copies alone.
+- A backup holds all your data (transactions, schedules, charts and settings) and when it was made. Its format is version 10; older backups still import, with categories turned into tags when needed. Update every device before syncing through a gist, so each device supports the same format.
 
 ### Backups
 
@@ -93,6 +93,7 @@ The app needs no build step. Node 22+ is used for tooling only.
 npm start           # http://localhost:4173/after-bills/
 npm test            # unit tests (node:test)
 npm run check       # syntax, tests and offline assets
+npm run check:mobile # 375px touch, synthetic keyboard geometry and offline UI checks (needs Chrome)
 npm run demo        # print 18 months of demo data as a backup
 npm run screenshots # retake docs/screenshots from the demo data (needs Google Chrome)
 ```

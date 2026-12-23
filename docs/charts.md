@@ -32,6 +32,12 @@ How After Bills turns tags into chart rows, and what it deliberately does not do
 - The editor lists the whole order as rows. Saving keeps that exact order, so it does not shift as you add transactions. Tags you create later join at the end, in your usual order.
 - ✕ hides a tag: it gets no row, and its expenses count toward their next tag, or Other when every tag they carry is hidden. Untagged keeps only expenses with no tags, so it lists the same expenses as the Transactions Untagged filter. Hidden tags are listed under the order with a tap to show them again.
 
+## Chart tabs
+
+To change the order of chart tabs, choose **Order** beside the chart list when you have more than one chart. Use the up and down buttons and select **Save order**. Cancel leaves the old order. This changes the tabs, not the order of tags inside a chart, and is included in the existing book backup.
+
+<img src="screenshots/chart-order-light.png" alt="Reorder charts with up and down controls, then Save order" width="240">
+
 ## Views
 
 The icons left of List and Edit (Share, Pace, Bars) switch how the chosen chart is drawn. The rows below stay the same in every view, and the device remembers the last view.
@@ -51,10 +57,8 @@ The icons left of List and Edit (Share, Pace, Bars) switch how the chosen chart 
 
 - Colors follow the chart's order: the first eight positions use the fixed palette, later ones get generated colors kept far from those. Reordering tags changes their colors.
 - Periods are month or calendar year only. The period helpers (`PERIOD_MONTHS` in `src/js/domain/dates.js`) are built so quarter or half year can be added later.
-- Backups are format 8. Hidden tags are saved with the chart; an older app version that imports the backup ignores them and shows those tags again.
+- Backups are format 10. Chart order, hidden tags and filters are saved in the book; update every device before syncing.
 
 ## Ideas not built
 
 - One Charts and Transactions page with a chart/table toggle, and saved one-tap filters.
-
-To change the order of chart tabs, choose **Order** beside the chart list when you have more than one chart. Use the up and down buttons and select **Save order**. Cancel leaves the old order. This changes the tabs, not the order of tags inside a chart, and is included in the existing book backup.

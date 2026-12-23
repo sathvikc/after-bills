@@ -1,0 +1,267 @@
+// Dependency-free real-browser smoke test using the same DevTools protocol as screenshots.js.
+// CHROME=/path/to/chrome npm run check:mobile. Uses a fresh synthetic browser profile, never an installed ledger.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const port = 4218;
+const debugPort = 9342;
+const base = `http://127.0.0.1:${port}/after-bills/`;
+const chromePath = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const profile = await mkdtemp(join(tmpdir(), 'after-bills-mobile-'));
+const server = spawn(process.execPath, ['scripts/serve.js'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, ...((process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)), 'about:blank'], { stdio: 'ignore' });
+let socket;
+
+try {
+  for (let attempt = 0; attempt < 100 && !socket; attempt++) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
+      const page = targets.find(target => target.type === 'page');
+
+      if (page) socket = new WebSocket(page.webSocketDebuggerUrl);
+    } catch {
+      // Wait for Chrome to start.
+    }
+
+    if (!socket) await wait(100);
+  }
+
+  assert(socket, 'Headless Chrome did not start.');
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+
+  const requests = new Map();
+  const errors = [];
+  let id = 0;
+
+  socket.onmessage = event => {
+    const message = JSON.parse(event.data);
+
+    if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+
+    if (requests.has(message.id)) {
+      requests.get(message.id)(message);
+      requests.delete(message.id);
+    }
+  };
+
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    requests.set(++id, message => message.error ? reject(Error(`${method}: ${message.error.message}`)) : resolve(message.result));
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async expression => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+
+    if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+
+    return result.result.value;
+  };
+  async function until(expression, description) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      try {
+        const result = await evaluate(expression);
+
+        if (result) return result;
+      } catch {
+        // A navigation can replace the JavaScript context while the condition is evaluated.
+      }
+      await wait(50);
+    }
+    const page = await evaluate("({url:location.href, title:document.title, heading:document.querySelector('#page-title')?.textContent})").catch(()=>null);
+    throw Error(`Timed out: ${description}: ${JSON.stringify(page)}`);
+  }
+  const check = async (expression, description) => {
+    assert(await evaluate(expression), description);
+    console.log(`PASS ${description}`);
+  };
+  const tap = async expression => {
+    const point = await evaluate(`(() => {
+      const el = (${expression});
+      if (!el) throw Error('Target not found');
+      el.scrollIntoView({block:'nearest', inline:'nearest'});
+      const rect = el.getBoundingClientRect();
+      return {x:rect.left+rect.width/2, y:rect.top+rect.height/2};
+    })()`);
+
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(120);
+  };
+  const scrollSheet = async (from, to, x = 180) => {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+
+    for (let i = 1; i <= 6; i++) {
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + (to - from) * i / 6 }] });
+      await wait(20);
+    }
+
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(300);
+  };
+
+  await send('Runtime.enable');
+  await send('Network.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Page.navigate', { url: base + '#home' });
+  await until("typeof document !== 'undefined' && !!document.querySelector('#add-transaction')", 'app shell');
+  const store = "await import('/after-bills/src/js/state/store.js')";
+  await until(`(async()=>Boolean((${store}).data.book))()`, 'book loaded');
+
+  const demo = execFileSync(process.execPath, ['scripts/demo.js'], { encoding: 'utf8' });
+  await evaluate(`(async()=>{ const {actions,ui} = ${store}; await actions.importBackup(${JSON.stringify(demo)}); ui.setupHidden=true; })()`);
+  await check("matchMedia('(hover: none)').matches", '375px screen emulates touch without hover');
+
+  // Decimal paste through the actual input and form, with no native system clipboard access.
+  await tap("document.querySelector('#add-transaction')");
+  await until("document.querySelector('#editor').open", 'transaction sheet');
+  const amount = "document.querySelector('#editor input[name=amount]')";
+  const paste = text => evaluate(`(()=>{const input=${amount}; const data=new DataTransfer(); data.setData('text/plain',${JSON.stringify(text)}); input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data})); return input.value;})()`);
+  assert.equal(await paste('12.3'), '12.30');
+  assert.equal(await paste('0,7'), '0.70');
+  assert.equal(await paste('1.234'), '0.70');
+  await check(`!${amount}.validity.valid`, 'overprecision paste cannot be silently saved');
+  assert.equal(await paste('12.3'), '12.30');
+  await check(`${amount}.validity.valid`, 'valid paste clears previous validation error');
+
+  // Digit-by-digit input still has the bank entry behavior.
+  await evaluate(`${amount}.focus(); ${amount}.value='';`);
+  for (const digit of '4820') await send('Input.insertText', { text: digit });
+  await check(`${amount}.value === '48.20'`, 'digit entry still fills cents from the right');
+  assert.equal(await paste('12.3'), '12.30');
+  await evaluate(`${amount}.value='0.7'; ${amount}.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}))`);
+  await check(`${amount}.value==='0.70'`, 'input-only paste fallback preserves decimal value');
+  assert.equal(await paste('12.3'), '12.30');
+
+  await tap("document.querySelector('#description-input')");
+  await until("!document.querySelector('#description-options').hidden", 'description suggestions');
+  await check("document.querySelector('#description-options').children.length <= 3", 'description offers at most three choices');
+  await check("getComputedStyle(document.querySelector('#description-options')).position==='static'", 'mobile descriptions no longer overlay other fields');
+  await tap("document.querySelector('#description-options li')");
+  await check("document.querySelector('#description-options').hidden && document.activeElement.id!=='description-input'", 'choosing a description closes list and releases touch editing focus');
+  await check("document.querySelector('#editor .tag-suggestions').children.length <= 4", 'tag suggestions limited to four');
+  await send('DOM.enable');
+  await send('CSS.enable');
+  const hoverRoot = (await send('DOM.getDocument')).root;
+  const tagSelector = '#editor .tag-suggestions button';
+  const { nodeId: tagNode } = await send('DOM.querySelector', { nodeId: hoverRoot.nodeId, selector: tagSelector });
+  const tagColor = await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(tagSelector)})).backgroundColor`);
+  await send('CSS.forcePseudoState', { nodeId: tagNode, forcedPseudoClasses: ['hover'] });
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(tagSelector)})).backgroundColor`), tagColor);
+  console.log('PASS sticky hover cannot color a suggested tag on touch');
+  await send('CSS.forcePseudoState', { nodeId: tagNode, forcedPseudoClasses: [] });
+  const initialTags = await evaluate("document.querySelector('#editor .tag-chips').children.length");
+  await tap("document.querySelector('#editor .tag-suggestions button')");
+  await until(`document.querySelector('#editor .tag-chips').children.length===${initialTags + 1}`, 'tag selected');
+  await check("document.activeElement!==document.querySelector('#editor .tag-input')", 'tapping a suggested tag does not reopen input keyboard');
+
+  // Simulate a keyboard reducing only the visual viewport. This exercises the real layout code,
+  // but does not claim that iOS itself emitted these events or that a physical keyboard was tested.
+  await evaluate(`(()=>{ const viewport=window.visualViewport; Object.defineProperties(viewport,{height:{configurable:true,get:()=>330},offsetTop:{configurable:true,get:()=>0}}); viewport.dispatchEvent(new Event('resize')); })()`);
+  await until("document.querySelector('#editor').hasAttribute('data-keyboard')", 'visual viewport applied');
+  await check("document.querySelector('#editor').getBoundingClientRect().bottom <= 331", 'sheet fits within reduced visual viewport');
+  await check("getComputedStyle(document.querySelector('#editor .sheet-actions')).position==='static'", 'keyboard leaves editing space instead of sticky footer');
+  await evaluate("delete visualViewport.height; delete visualViewport.offsetTop; visualViewport.dispatchEvent(new Event('resize'))");
+  await until("!document.querySelector('#editor').hasAttribute('data-keyboard')", 'viewport restored');
+  const count = await evaluate(`(async()=> (${store}).data.book.transactions.length)()`);
+  await tap("document.querySelector('#save-editor')");
+  await until(`(async()=> (${store}).data.book.transactions.length===${count+1})()`, 'edited amount saved');
+  await check(`(async()=> (${store}).data.book.transactions.some(t=>t.amount===1230 && !t.id.startsWith('demo-')))()`, 'pasted $12.30 stored as exactly 1230 minor units');
+  await until("!document.documentElement.classList.contains('sheet-open')", 'editor released scroll lock');
+
+  // Reorder tabs, save, cancel a second edit, retain selected chart and persisted order.
+  await evaluate("location.hash='#charts'");
+  await until("!!document.querySelector('.chart-order') && document.querySelectorAll('.chart-choices label').length>=3", 'charts page');
+  const original = await evaluate(`(async()=> (${store}).data.book.charts.map(c=>c.id))()`);
+  await tap("document.querySelectorAll('.chart-choices label')[1]");
+  const selected = await evaluate(`(async()=> (${store}).ui.chartShownId)()`);
+  await tap("document.querySelector('.chart-order')");
+  await until("!!document.querySelector('.chart-order-list')?.closest('dialog[open]')", 'chart order sheet');
+  await tap("document.querySelector('.chart-order-list li:last-child button:first-of-type')");
+  const reordered = [...original];
+
+  [reordered[reordered.length-2], reordered[reordered.length-1]] = [reordered.at(-1), reordered.at(-2)];
+  await tap("document.querySelector('.chart-order-list').closest('form').querySelector('button[type=submit]')");
+  await until(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'new chart order persisted');
+  await check(`(async()=> (${store}).ui.chartShownId===${JSON.stringify(selected)})()`, 'chart selection survives reorder');
+  await check(`JSON.stringify([...document.querySelectorAll('.chart-choices input')].map(el=>el.value))===${JSON.stringify(JSON.stringify(reordered))}`, 'visible tabs follow saved order');
+  await tap("document.querySelector('.chart-order')");
+  await tap("document.querySelector('.chart-order-list li:last-child button:first-of-type')");
+  await tap("document.querySelector('.chart-order-list').closest('form').querySelector('.sheet-actions .secondary')");
+  await check(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'Cancel leaves chart order untouched');
+  await until("!document.documentElement.classList.contains('sheet-open')", 'order sheet released scroll lock');
+
+  // Long chart edit: lock the underlying page and scroll the actual dialog.
+  await tap("document.querySelector('.chart-choices label')");
+  await evaluate("document.querySelector('[data-onclick=editChart]').scrollIntoView({block:'center'})");
+  const prior = await evaluate('window.scrollY');
+  await tap("document.querySelector('[data-onclick=editChart]')");
+  await until("!!document.querySelector('dialog[open] #chart-sheet-title')", 'chart editor');
+  await check("document.documentElement.classList.contains('sheet-open') && getComputedStyle(document.body).position==='fixed'", 'modal freezes underlying document');
+  const rect = await evaluate("(()=>{const d=document.querySelector('dialog[open]'); const r=d.getBoundingClientRect(); return {top:r.top,bottom:r.bottom,scroll:d.scrollHeight-d.clientHeight};})()");
+  assert(rect.scroll > 100, 'a long chart can scroll');
+  const start = Math.min(rect.bottom - 100, 530);
+  const end = Math.max(rect.top + 75, 120);
+  await scrollSheet(start, end);
+  await check("document.querySelector('dialog[open]').scrollTop > 10", 'vertical touch gesture scrolls the chart dialog');
+  await check("window.scrollY===0", 'vertical gesture cannot scroll the frozen background');
+  await evaluate("document.querySelector('dialog[open]').scrollTop=1e6");
+  await scrollSheet(start, end);
+  await check("window.scrollY===0", 'scrolling at the sheet edge cannot pan the underlying page');
+  await tap("document.querySelector('dialog[open] .sheet-actions .secondary')");
+  await until("!document.documentElement.classList.contains('sheet-open')", 'chart editor released lock');
+  assert(Math.abs(await evaluate('window.scrollY') - prior) < 3, 'background scroll restored');
+  console.log('PASS background scroll restored');
+
+  // Emulate persistent hover from a touch tap and verify cosmetic hover is suppressed, while keyboard focus remains.
+  await send('DOM.enable');
+  await send('CSS.enable');
+  const { root } = await send('DOM.getDocument');
+  const inactiveNav = '#nav-test';
+  await evaluate("document.querySelector('.nav-link:not([aria-current])').id='nav-test'");
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: inactiveNav });
+  const navColor = await evaluate("getComputedStyle(document.querySelector('#nav-test')).backgroundColor");
+  await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('#nav-test')).backgroundColor"), navColor);
+  console.log('PASS sticky hover cannot color an inactive nav item on touch');
+  await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+
+  await evaluate("location.hash='#recurring'");
+  await until("!!document.querySelector('.settle-tile:not([hidden])')", 'recurring unpaid records');
+  const target = await evaluate("(()=>{const row=document.querySelector('.settle-tile:not([hidden])').closest('li').row; return (row.occurrence??row.record).id;})()");
+  await tap("document.querySelector('.settle-tile:not([hidden])')");
+  await until(`(async()=> (${store}).data.book.transactions.some(t=>t.id===${JSON.stringify(target)} && !!t.settledOn))()`, 'intended recurring date settled');
+  await until("!document.querySelector('.pending-row.settling')", 'no transient check stuck on the next recurring row');
+  await check("!document.querySelector('.pending-row.settling')", 'recurring tap feedback is released');
+  await until("!!document.querySelector('.settle-tile:not([hidden]) .settle-mark')", 'remaining recurring record');
+  const recurringRoot = (await send('DOM.getDocument')).root;
+  const { nodeId: nextMark } = await send('DOM.querySelector', { nodeId: recurringRoot.nodeId, selector: '.settle-tile:not([hidden])' });
+  const markColor = await evaluate("getComputedStyle(document.querySelector('.settle-tile:not([hidden]) .settle-mark')).backgroundColor");
+  await send('CSS.forcePseudoState', { nodeId: nextMark, forcedPseudoClasses: ['hover', 'focus-visible'] });
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.settle-tile:not([hidden]) .settle-mark')).backgroundColor"), markColor);
+  console.log('PASS next recurring check remains unfilled even when hovered or keyboard-focused');
+  await send('CSS.forcePseudoState', { nodeId: nextMark, forcedPseudoClasses: [] });
+
+  // The same browser profile retains the new chart order after an offline reload (no network bypass).
+  await until("!!navigator.serviceWorker.controller", 'offline service worker controls page');
+  await evaluate("location.hash='#charts'");
+  await until("!!document.querySelector('.chart-order')", 'return to charts before offline');
+  await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await send('Page.reload');
+  await until(`(async()=> JSON.stringify((${store}).data.book.charts.map(c=>c.id))===${JSON.stringify(JSON.stringify(reordered))})()`, 'chart order retained offline');
+  await until("!!document.querySelector('.chart-order')", 'charts rendered offline');
+  await tap("document.querySelector('.chart-order')");
+  await check("!!document.querySelector('dialog[open] .chart-order-list')", 'new chart order modal works after offline reload');
+  assert.deepEqual(errors, [], 'No uncaught browser errors');
+  console.log('PASS offline reload; no uncaught browser errors');
+} finally {
+  socket?.close();
+  chrome.kill();
+  server.kill();
+  await wait(300);
+  await rm(profile, { recursive: true, force: true });
+}

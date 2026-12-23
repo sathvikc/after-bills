@@ -19,7 +19,8 @@ const shots = [
   { name: 'home-light', scheme: 'light', setup: `location.hash = '#home'` },
   { name: 'transactions-light', scheme: 'light', setup: `Object.assign(ui, { filter: 'activity', activityKind: 'all', tagFilter: { include: [], exclude: [], match: 'any' }, search: '', transactionsYear: '', transactionsMonth: '' }); location.hash = '#transactions'` },
   { name: 'charts-light', scheme: 'light', setup: `Object.assign(ui, { chartId: 'all-tags', chartView: 'share', chartUnit: 'month', chartStart: ui.today.slice(0, 8) + '01' }); location.hash = '#charts'` },
-  { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-transaction').click()`, type: '4820' },
+  { name: 'chart-order-light', scheme: 'light', setup: `location.hash = '#charts'; await new Promise(r => setTimeout(r, 400)); document.querySelector('.chart-order').click(); await new Promise(r => setTimeout(r, 100)); document.querySelector('.chart-order-list li:first-child button:last-child').click()` },
+  { name: 'add-sheet-light', scheme: 'light', setup: `location.hash = '#home'; await new Promise(r => setTimeout(r, 400)); document.getElementById('add-transaction').click(); while (!document.getElementById('editor').open) await new Promise(r => setTimeout(r, 50))`, type: '4820' },
   { name: 'upcoming-dark', scheme: 'dark', setup: `Object.assign(ui, { tagFilter: { include: [], exclude: [], match: 'any' }, search: '' }); location.hash = '#upcoming'` },
   {
     name: 'filters-dark',
@@ -71,7 +72,9 @@ try {
     return 'Imported ' + counts.transactions + ' transactions';
   })()`));
 
-  for (const shot of shots) {
+  const only = process.env.SHOTS?.split(',');
+
+  for (const shot of shots.filter(item => !only || only.includes(item.name))) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: shot.scheme }] });
     // A new address per shot forces a full load, so no sheet or scroll position carries over.
     await page.send('Page.navigate', { url: `${APP}?${shot.name}#home` });
