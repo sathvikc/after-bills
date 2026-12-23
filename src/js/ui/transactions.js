@@ -59,10 +59,10 @@ function filterSheet() {
     tags,
     years,
     dialog: node('dialog', { id: 'transactions-filters', className: 'sheet filter-sheet', 'aria-labelledby': 'filter-title' },
-      node('div', { className: 'filter-sheet-body' },
-        node('div', { className: 'sheet-header' },
-          node('h2', { id: 'filter-title', text: 'Filters' }),
-          node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
+      node('div', { className: 'sheet-header' },
+        node('h2', { id: 'filter-title', text: 'Filters' }),
+        node('button', { type: 'button', className: 'button icon-button', 'aria-label': 'Close filters', 'data-onclick': 'closeFilters' }, icon('close'))),
+      node('div', { className: 'sheet-body filter-sheet-body' },
         node('button', { type: 'button', className: 'filter-fold', 'data-hidden': 'sectionsOpen', 'data-onclick': 'unfoldSections', 'aria-label': 'Change what and when' },
           node('span', { 'data-bind': 'draftBasics' }), node('span', { className: 'filter-fold-action', text: 'Change' })),
         node('div', { className: 'filter-basics', 'data-hidden': 'sectionsFolded' },
@@ -76,12 +76,12 @@ function filterSheet() {
             node('p', { className: 'filter-label', text: 'From Charts' }),
             node('label', { className: 'check-field' },
               node('input', { type: 'checkbox', 'data-bind': 'draftChartRowOn' }), node('span', { 'data-bind': 'chartRowLabel' })))),
-        tags.element,
-        node('div', { className: 'sheet-actions' },
-          node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearDraft', 'data-disabled': 'draftNoFilters', text: 'Clear' }),
-          node('p', { className: 'draft-preview', role: 'status' },
-            node('strong', { 'data-bind': 'draftMatches' }), node('span', { className: 'muted', 'data-bind': 'draftTotal', 'data-hidden': 'noDraftTotal' })),
-          node('button', { type: 'button', className: 'button primary', 'data-onclick': 'applyFilters', text: 'Done' }))))
+        tags.element),
+      node('div', { className: 'sheet-actions' },
+        node('button', { type: 'button', className: 'button ghost', 'data-onclick': 'clearDraft', 'data-disabled': 'draftNoFilters', text: 'Clear' }),
+        node('p', { className: 'draft-preview', role: 'status' },
+          node('strong', { 'data-bind': 'draftMatches' }), node('span', { className: 'muted', 'data-bind': 'draftTotal', 'data-hidden': 'noDraftTotal' })),
+        node('button', { type: 'button', className: 'button primary', 'data-onclick': 'applyFilters', text: 'Done' })))
   };
 }
 

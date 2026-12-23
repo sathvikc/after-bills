@@ -102,7 +102,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .button.tag-remove .icon { width: .85rem; height: .85rem; }
 .button.tag-suggestion { min-height: 36px; padding: .3rem .7rem; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; }
 @media (hover: hover) and (pointer: fine) { .button.tag-suggestion:hover:not(:disabled) { color: var(--ink); background: var(--subtle); } }
-/* Used before with this description: still a suggestion, but in the accent color. */
+/* A historically related suggestion: accent is driven by context, never touch hover. */
 .button.tag-suggestion.matched { border-color: var(--accent); color: var(--accent); }
 /* The description dropdown: a card under the box, like the tag filter's dropdown. */
 .combo { position: relative; }

@@ -118,9 +118,9 @@ function suggestionIndex(book) {
  * (expense or income), then most used overall.
  * @param {import('./records.js').Book} book
  * @param {{chosen?: string[], kind?: string, repeating?: boolean}} [options]
- * @returns {string[]}
+ * @returns {Array<object>}
  */
-export function rankTags(book, { chosen = [], kind = '', repeating = false } = {}) {
+function rankedTagStats(book, { chosen = [], kind = '', repeating = false } = {}) {
   const { tags, records, postings } = suggestionIndex(book);
   const picked = [...new Set(chosen.map(tagKey))];
   const last = picked.at(-1);
@@ -150,7 +150,18 @@ export function rankTags(book, { chosen = [], kind = '', repeating = false } = {
   const none = { all: 0, last: 0, any: 0 };
 
   return [...tags].map(([key, stat]) => ({ ...stat, ...(pairs.get(key) ?? none), kind: stat[kind] ?? 0, repeats: repeating ? stat.repeating[kind] ?? 0 : 0 }))
-    .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.repeats - a.repeats || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag))
+    .sort((a, b) => b.all - a.all || b.last - a.last || b.any - a.any || b.repeats - a.repeats || b.kind - a.kind || b.total - a.total || a.tag.localeCompare(b.tag));
+}
+
+/** Ranked tag names, preserving the ordering of historical associations. */
+export function rankTags(book, options) {
+  return rankedTagStats(book, options).map(({ tag }) => tag);
+}
+
+/** Historically supported suggestions for the strongest current context; starter tags and unrelated fallbacks are neutral. */
+export function contextualTags(book, { chosen = [], kind = '', repeating = false } = {}) {
+  return rankedTagStats(book, { chosen, kind, repeating })
+    .filter(stat => chosen.length ? stat.any > 0 : repeating ? stat.repeats > 0 : stat.kind > stat.total - stat.kind)
     .map(({ tag }) => tag);
 }
 

@@ -116,9 +116,49 @@ try {
   await evaluate(`(async()=>{ const {actions,ui} = ${store}; await actions.importBackup(${JSON.stringify(demo)}); ui.setupHidden=true; })()`);
   await check("matchMedia('(hover: none)').matches", '375px screen emulates touch without hover');
 
+  // The outer dialog is stable; only its central region can scroll. Geometry checks are independent of sticky CSS.
+  const fixedRegions = `(()=>{const d=document.querySelector('dialog[open]'),b=d.querySelector('.sheet-body'),h=d.querySelector('.sheet-header'),f=d.querySelector('.sheet-actions'); const y=b.scrollTop; const first=[h.getBoundingClientRect().top,f.getBoundingClientRect().top]; b.scrollTop=1e6; const last=[h.getBoundingClientRect().top,f.getBoundingClientRect().top]; const max=b.scrollTop; b.scrollTop=y; return max>0&&d.scrollTop===0&&first.every((v,i)=>Math.abs(v-last[i])<1)&&b.getBoundingClientRect().top>=h.getBoundingClientRect().bottom-1&&b.getBoundingClientRect().bottom<=f.getBoundingClientRect().top+1;})()`;
   // Decimal paste through the actual input and form, with no native system clipboard access.
   await tap("document.querySelector('#add-transaction')");
   await until("document.querySelector('#editor').open", 'transaction sheet');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 450, deviceScaleFactor: 2, mobile: true });
+  await check(fixedRegions, 'transaction sheet header and footer remain fixed while central region scrolls');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
+  const tagMatch = (name, matched) => `(()=>{const b=[...document.querySelectorAll('#editor .tag-suggestion')].find(b=>b.textContent==='#${name}');const color=getComputedStyle(b).borderTopColor;return b.classList.contains('matched')===${matched}&&getComputedStyle(b).borderTopStyle==='dashed'&&((color===getComputedStyle(b).color)===${matched});})()`;
+  const changeField = (selector, value) => evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await tap("document.querySelector('#editor input[name=kind][value=income]').parentElement");
+  await until("document.querySelector('#editor .tag-suggestion.matched')?.textContent==='#Salary'", 'income contextual suggestions');
+  await check(tagMatch('Salary',true), 'income tag has semantic accent and dashed border');
+  await tap("document.querySelector('#editor input[name=kind][value=expense]').parentElement");
+  await changeField('#editor select[name=repeat]', 'monthly');
+  await until("!![...document.querySelectorAll('#editor .matched')].find(b=>b.textContent==='#Car')", 'recurring context ranks car');
+  await check(tagMatch('Car',true),'recurring car tag accented');
+  await changeField('#editor .tag-input', 'Groceries');
+  await check(tagMatch('Groceries',false), 'non-recurring groceries remain neutral in recurring context');
+  await changeField('#editor select[name=repeat]', '');
+  await check(tagMatch('Groceries',true), 'expense-specific tag accent returns when repeat cleared');
+  await changeField('#editor .tag-input', 'Car');
+  await until("!![...document.querySelectorAll('#editor .tag-suggestion')].find(b=>b.textContent==='#Car')",'filter car suggestions');
+  await tap("[...document.querySelectorAll('#editor .tag-suggestion')].find(b=>b.textContent==='#Car')");
+  await until("!![...document.querySelectorAll('#editor .matched')].find(b=>b.textContent==='#Transport')", 'paired tags ranked and accented');
+  await check(tagMatch('Transport',true),'paired tag retains dashed accent after tap');
+  await changeField('#editor .tag-input', 'Salary');
+  await until("!![...document.querySelectorAll('#editor .tag-suggestion')].find(b=>b.textContent==='#Salary')",'unrelated tag visible');
+  await check(tagMatch('Salary',false),'unrelated tag remains neutral');
+  await changeField('#editor .tag-input', 'Transport');
+  await tap("document.querySelector('#editor .tag-chip button')");
+  await until("document.querySelectorAll('#editor .tag-chip').length===0",'deselect prior tag');
+  await check("!document.querySelector('#editor .tag-suggestion')?.getAttribute('aria-label').includes('selected tags')", 'deselection clears old pairing reason');
+  await changeField('#editor .tag-input', '');
+  await evaluate("document.querySelector('#editor input[name=kind][value=expense]').focus()");
+  await send('Input.dispatchKeyEvent', {type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await send('Input.dispatchKeyEvent', {type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await until("document.querySelector('#editor input[name=kind][value=income]').checked", 'keyboard switches type');
+  await check(tagMatch('Salary',true), 'keyboard type selection also updates semantic accent');
+  await tap("document.querySelector('#editor input[name=kind][value=expense]').parentElement");
+  await changeField('#description-input', 'Car EMI');
+  await check("!![...document.querySelectorAll('#editor .matched')].find(b=>b.textContent==='#EMI'&&b.getAttribute('aria-label').includes('description'))", 'description context remains accented');
+  await changeField('#description-input', '');
   const amount = "document.querySelector('#editor input[name=amount]')";
   const paste = text => evaluate(`(()=>{const input=${amount}; const data=new DataTransfer(); data.setData('text/plain',${JSON.stringify(text)}); input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data})); return input.value;})()`);
   assert.equal(await paste('12.3'), '12.30');
@@ -170,10 +210,13 @@ try {
 
   // Simulate a keyboard reducing only the visual viewport. This exercises the real layout code,
   // but does not claim that iOS itself emitted these events or that a physical keyboard was tested.
+  await evaluate("document.querySelector('#editor .tag-input').focus({preventScroll:true});document.querySelector('#editor .sheet-body').scrollTop=0");
   await evaluate(`(()=>{ const viewport=window.visualViewport; Object.defineProperties(viewport,{height:{configurable:true,get:()=>330},offsetTop:{configurable:true,get:()=>0}}); viewport.dispatchEvent(new Event('resize')); })()`);
   await until("document.querySelector('#editor').hasAttribute('data-keyboard')", 'visual viewport applied');
   await check("document.querySelector('#editor').getBoundingClientRect().bottom <= 331", 'sheet fits within reduced visual viewport');
-  await check("getComputedStyle(document.querySelector('#editor .sheet-actions')).position==='static'", 'keyboard leaves editing space instead of sticky footer');
+  await check(fixedRegions, 'keyboard preserves visible header and footer while the central body scrolls');
+  await check("(()=>{const a=document.activeElement.getBoundingClientRect(),b=document.querySelector('#editor .sheet-body').getBoundingClientRect();return a.top>=b.top&&a.bottom<=b.bottom})()", 'keyboard focuses lower field inside central body rather than moving title');
+  await evaluate('document.activeElement.blur()');
   await evaluate("delete visualViewport.height; delete visualViewport.offsetTop; visualViewport.dispatchEvent(new Event('resize'))");
   await until("!document.querySelector('#editor').hasAttribute('data-keyboard')", 'viewport restored');
   await evaluate("Object.defineProperties(visualViewport,{height:{configurable:true,get:()=>330},scale:{configurable:true,get:()=>1.4}});visualViewport.dispatchEvent(new Event('resize'))");
@@ -194,6 +237,9 @@ try {
   const selected = await evaluate(`(async()=> (${store}).ui.chartShownId)()`);
   await tap("document.querySelector('.chart-order')");
   await until("!!document.querySelector('.chart-order-list')?.closest('dialog[open]')", 'chart order sheet');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 380, deviceScaleFactor: 2, mobile: true });
+  await check(fixedRegions, 'chart order header and footer fixed on short viewport');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
   await tap("document.querySelector('.chart-order-list li:last-child button:first-of-type')");
   const reordered = [...original];
 
@@ -248,15 +294,16 @@ try {
   await send('Input.dispatchKeyEvent', {type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
   await until("document.activeElement===document.querySelector('dialog[open] .chart-advanced .tag-add[open] input')", 'keyboard Add tag moves focus to search');
   console.log('PASS keyboard Add tag focuses search');
-  await evaluate("document.activeElement.blur();document.querySelector('dialog[open] .chart-advanced').open=false;document.querySelector('dialog[open]').scrollTop=0");
-  const rect = await evaluate("(()=>{const d=document.querySelector('dialog[open]'); const r=d.getBoundingClientRect(); return {top:r.top,bottom:r.bottom,scroll:d.scrollHeight-d.clientHeight};})()");
+  await evaluate("document.activeElement.blur();document.querySelector('dialog[open] .chart-advanced').open=false;document.querySelector('dialog[open] .sheet-body').scrollTop=0");
+  const rect = await evaluate("(()=>{const d=document.querySelector('dialog[open] .sheet-body'); const r=d.getBoundingClientRect(); return {top:r.top,bottom:r.bottom,scroll:d.scrollHeight-d.clientHeight};})()");
+  await check(fixedRegions, 'chart header and footer remain fixed during central scroll');
   assert(rect.scroll > 100, 'a long chart can scroll');
-  const start = Math.min(rect.bottom - 100, 530);
-  const end = Math.max(rect.top + 75, 120);
+  const start = Math.min(rect.bottom - 30, 530);
+  const end = Math.max(rect.top + 30, 120);
   await scrollSheet(start, end);
-  await check("document.querySelector('dialog[open]').scrollTop > 10", 'vertical touch gesture scrolls the chart dialog');
+  await check("document.querySelector('dialog[open] .sheet-body').scrollTop > 10", 'vertical touch gesture scrolls the chart body');
   await check("window.scrollY===0", 'vertical gesture cannot scroll the frozen background');
-  await evaluate("document.querySelector('dialog[open]').scrollTop=1e6");
+  await evaluate("document.querySelector('dialog[open] .sheet-body').scrollTop=1e6");
   await scrollSheet(start, end);
   await check("window.scrollY===0", 'scrolling at the sheet edge cannot pan the underlying page');
   await tap("document.querySelector('dialog[open] .sheet-actions .secondary')");
@@ -264,6 +311,17 @@ try {
   assert(Math.abs(await evaluate('window.scrollY') - prior) < 3, 'background scroll restored');
   console.log('PASS background scroll restored');
   await check(`(async()=>{const {showSheet,disposeSheet}=await import('/after-bills/src/js/ui/components.js');const first=document.createElement('dialog'),second=document.createElement('dialog'); first.className=second.className='sheet';document.body.append(first,second);showSheet(first);showSheet(second);disposeSheet(second);const retained=document.documentElement.classList.contains('sheet-open')&&first.open;disposeSheet(first);const cleared=!document.documentElement.classList.contains('sheet-open');first.remove();second.remove();return retained&&cleared})()`, 'nested sheets keep the scroll lock until the last is disposed');
+
+  // Filters have multiple groups: on a short viewport they must all remain reachable in the body.
+  await evaluate("location.hash='#transactions'");
+  await until("!!document.querySelector('.filter-toggle')", 'filters available');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 400, deviceScaleFactor: 2, mobile: true });
+  await tap("document.querySelector('.filter-toggle')");
+  await until("document.querySelector('#transactions-filters').open", 'filter sheet open');
+  await check(fixedRegions, 'filter header and footer stay fixed on short viewport');
+  await tap("document.querySelector('#transactions-filters .sheet-header button')");
+  await until("!document.documentElement.classList.contains('sheet-open')", 'filter sheet released lock');
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
 
   // Emulate persistent hover from a touch tap and verify cosmetic hover is suppressed, while keyboard focus remains.
   await send('DOM.enable');

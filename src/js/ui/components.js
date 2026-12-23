@@ -315,13 +315,17 @@ export function showSheet(dialog) {
 
     if (!dialog.contains(active) || !active.matches('input:not([type="radio"], [type="checkbox"]), textarea, select')) return;
 
-    const bounds = dialog.getBoundingClientRect();
+    const body = active.closest('.sheet-body');
+
+    if (!body || !dialog.contains(body)) return;
+
+    const bounds = body.getBoundingClientRect();
     const field = active.getBoundingClientRect();
     const top = Math.max(bounds.top, viewport.offsetTop) + 8;
     const bottom = Math.min(bounds.bottom, viewport.offsetTop + viewport.height) - 8;
 
-    if (field.bottom > bottom) dialog.scrollTop += field.bottom - bottom;
-    else if (field.top < top) dialog.scrollTop -= top - field.top;
+    if (field.bottom > bottom) body.scrollTop += field.bottom - bottom;
+    else if (field.top < top) body.scrollTop -= top - field.top;
   };
   const fitSoon = () => {
     if (viewportFrame === undefined) viewportFrame = requestAnimationFrame(fitViewport);
@@ -357,7 +361,7 @@ export function showSheet(dialog) {
 
     if (Math.abs(dy) <= Math.abs(dx) || !dy) return;
 
-    // Let a nested list or the sheet itself scroll normally when it has room in the gesture's direction.
+    // Let a nested list or the sheet body scroll normally when it has room in the gesture's direction.
     // At an edge, block only that single-finger vertical chain; do not block pinch zoom or horizontal controls.
     for (let element = event.target instanceof Element ? event.target : null; element && dialog.contains(element); element = element.parentElement) {
       const scrollable = /^(auto|scroll)$/.test(getComputedStyle(element).overflowY);

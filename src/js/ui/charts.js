@@ -153,24 +153,25 @@ function chartSheet(notify) {
       node('div', { className: 'sheet-header' },
         node('h2', { id: 'chart-sheet-title', 'data-bind': 'title' }),
         iconButton('Close', 'close', 'close')),
-      node('div', { className: 'form-stack' },
-        node('label', { className: 'field' }, node('span', { text: 'Name' }),
-          node('input', { type: 'text', 'data-bind': 'name', maxlength: MAX_CHART_NAME, placeholder: 'e.g. Spending', autocomplete: 'off', required: true })),
-        node('fieldset', { className: 'rest-field' },
-          node('legend', { text: 'Show' }),
-          ...restChoices.map(([value, label, hint]) => node('label', { className: 'check-field' },
-            node('input', { type: 'radio', name: 'chart-rest', value, 'data-bind': 'rest' }),
-            node('span', { text: label }),
-            node('small', { className: 'muted', text: hint })))),
-        node('div', { className: 'field', role: 'group', 'aria-labelledby': 'chart-tags-label' },
-          node('span', { id: 'chart-tags-label', 'data-bind': 'tagsLabel' }),
-          node('small', { className: 'muted', 'data-bind': 'tagsHint' }),
-          picked,
-          node('div', { className: 'chart-pick', 'data-hidden': 'notPicked' }, pick.element),
-          node('p', { className: 'muted', 'data-bind': 'pickHint', 'data-hidden': 'noPickHint' }),
-          available),
-        advanced.element),
-      node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' }),
+      node('div', { className: 'sheet-body' },
+        node('div', { className: 'form-stack' },
+          node('label', { className: 'field' }, node('span', { text: 'Name' }),
+            node('input', { type: 'text', 'data-bind': 'name', maxlength: MAX_CHART_NAME, placeholder: 'e.g. Spending', autocomplete: 'off', required: true })),
+          node('fieldset', { className: 'rest-field' },
+            node('legend', { text: 'Show' }),
+            ...restChoices.map(([value, label, hint]) => node('label', { className: 'check-field' },
+              node('input', { type: 'radio', name: 'chart-rest', value, 'data-bind': 'rest' }),
+              node('span', { text: label }),
+              node('small', { className: 'muted', text: hint })))),
+          node('div', { className: 'field', role: 'group', 'aria-labelledby': 'chart-tags-label' },
+            node('span', { id: 'chart-tags-label', 'data-bind': 'tagsLabel' }),
+            node('small', { className: 'muted', 'data-bind': 'tagsHint' }),
+            picked,
+            node('div', { className: 'chart-pick', 'data-hidden': 'notPicked' }, pick.element),
+            node('p', { className: 'muted', 'data-bind': 'pickHint', 'data-hidden': 'noPickHint' }),
+            available),
+          advanced.element),
+        node('p', { className: 'notice danger', role: 'alert', hidden: true, 'data-hidden': 'noError', 'data-bind': 'error' })),
       node('div', { className: 'sheet-actions' },
         node('button', { type: 'button', className: 'button ghost remove-action', 'data-hidden': 'noDelete', 'data-onclick': 'remove', 'data-disabled': 'busy', text: 'Delete' }),
         node('button', { type: 'button', className: 'button secondary', 'data-onclick': 'close', 'data-disabled': 'busy', text: 'Cancel' }),
@@ -185,6 +186,7 @@ function chartSheet(notify) {
       notify(message);
     } catch (failure) {
       draft.error = failure.message;
+      queueMicrotask(() => { const body = dialog.querySelector('.sheet-body'); body.scrollTop = body.scrollHeight; });
     } finally {
       draft.busy = false;
     }
@@ -359,10 +361,11 @@ function orderSheet(notify) {
       node('div', { className: 'sheet-header' },
         node('h2', { id: 'chart-order-title', text: 'Reorder charts' }),
         iconButton('Close', 'close', 'close', { 'data-disabled': 'busy' })),
-      node('p', { className: 'muted', text: 'Move charts up or down to change the tab order.' }),
-      list,
-      node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'announcement' }),
-      node('p', { className: 'notice danger', role: 'alert', 'data-hidden': 'noError', 'data-bind': 'error' }),
+      node('div', { className: 'sheet-body' },
+        node('p', { className: 'muted', text: 'Move charts up or down to change the tab order.' }),
+        list,
+        node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'announcement' }),
+        node('p', { className: 'notice danger', role: 'alert', 'data-hidden': 'noError', 'data-bind': 'error' })),
       node('div', { className: 'sheet-actions' },
         node('button', { type: 'button', className: 'button secondary', text: 'Cancel', 'data-onclick': 'close', 'data-disabled': 'busy' }),
         node('button', { type: 'submit', className: 'button primary', text: 'Save order', 'data-disabled': 'saveDisabled' }))));
@@ -392,6 +395,7 @@ function orderSheet(notify) {
         notify('Chart order saved.');
       } catch (failure) {
         draft.error = failure.message;
+        queueMicrotask(() => { const body = dialog.querySelector('.sheet-body'); body.scrollTop = body.scrollHeight; });
       } finally {
         draft.busy = false;
       }
@@ -460,7 +464,7 @@ function orderSheet(notify) {
       Object.assign(draft, { error: '', announcement: '' });
       setRows(charts);
       showSheet(dialog);
-      dialog.scrollTop = 0;
+      dialog.querySelector('.sheet-body').scrollTop = 0;
     }
   };
 }

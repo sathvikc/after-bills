@@ -3,7 +3,7 @@ import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { deriveBook, renameTag, saveTransaction } from '../src/js/domain/book.js';
 import { emptyBook, starterTags, transactionDetails, bookTags, matchTagSpelling, normalizeTags, upgradeBook } from '../src/js/domain/records.js';
-import { descriptionSuggestions, descriptionTags, rankTags, suggestedTags } from '../src/js/domain/suggestions.js';
+import { contextualTags, descriptionSuggestions, descriptionTags, rankTags, suggestedTags } from '../src/js/domain/suggestions.js';
 import { changeSchedule, findTransaction } from '../src/js/domain/recurrence.js';
 import { transactionName, searchRecords, tagDetail, UNTAGGED } from '../src/js/state/view-state.js';
 import { matchesFilter } from '../src/js/domain/filters.js';
@@ -278,6 +278,10 @@ test('tag suggestions start with the most used for the type, then put the tags u
   // Car and Fuel chosen: nothing else was recorded with both or with Fuel, so Insurance, once paired with Car, beats Groceries.
   assert.deepEqual(rankTags(book, { chosen: ['Car', 'Fuel'], kind: 'expense' }), ['Car', 'Fuel', 'Insurance', 'Groceries', 'Salary']);
 
+  assert.deepEqual(contextualTags(book, { chosen: ['CAR'], kind: 'expense' }), ['Car', 'Fuel', 'Insurance']);
+  assert.deepEqual(contextualTags(book, { chosen: ['Holiday'], kind: 'expense' }), []);
+  assert.deepEqual(contextualTags(book, { kind: 'income' }), ['Salary']);
+
   // A new pairing still offers every tag.
   assert.equal(rankTags(book, { chosen: ['Holiday'], kind: 'expense' }).length, 5);
   assert.deepEqual(rankTags(emptyBook(), { chosen: ['Car'] }), []);
@@ -369,4 +373,5 @@ test('a repeating record suggests the tags schedules use first, learned from the
   assert.deepEqual(rankTags(book, { kind: 'expense' }).slice(0, 2), ['Food', 'Groceries']);
   assert.deepEqual(rankTags(book, { kind: 'expense', repeating: true }).slice(0, 3), ['EMI', 'Subscriptions', 'Food']);
   assert.deepEqual(rankTags(book, { kind: 'income', repeating: true })[0], 'Salary');
+  assert.deepEqual(contextualTags(book, { kind: 'expense', repeating: true }), ['EMI', 'Subscriptions']);
 });

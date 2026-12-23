@@ -4,7 +4,7 @@ import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
-import { descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
+import { contextualTags, descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
 import { dateLabel } from '../state/view-state.js';
 import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, showSheet, transactionName } from './components.js';
@@ -174,10 +174,11 @@ function details(values, currency) {
 function tagChoices(book, chosen, kind, description, repeating) {
   const matched = descriptionTags(book, description, kind);
   const marked = new Set(matched.map(tagKey));
+  const related = new Set(contextualTags(book, { chosen, kind, repeating }).map(tagKey));
 
   return [
-    ...matched.map(tag => ({ tag, matched: true })),
-    ...suggestedTags(book, { chosen, kind, repeating }).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: false }))
+    ...matched.map(tag => ({ tag, matched: true, reason: 'used before with this description' })),
+    ...suggestedTags(book, { chosen, kind, repeating }).filter(tag => !marked.has(tagKey(tag))).map(tag => ({ tag, matched: related.has(tagKey(tag)), reason: chosen.length ? 'used with selected tags' : repeating ? 'used on repeating records' : 'usually used with this type' }))
   ];
 }
 
@@ -227,7 +228,7 @@ function deriveSheet() {
   sheet.autopayLabel = kind === 'income' ? 'Received automatically' : 'Paid automatically';
   sheet.dateLabel = recorded ? (kind === 'expense' ? 'Paid on' : 'Received on')
     : context === 'schedule' || (context !== 'date' && frequency) ? 'First date' : 'Date';
-  sheet.suggestions = offered.map(({ tag, matched }) => ({ key: tagKey(tag), label: tag, matched, full: tags.length >= MAX_TAGS }));
+  sheet.suggestions = offered.map(({ tag, matched, reason }) => ({ key: tagKey(tag), label: tag, matched, reason, full: tags.length >= MAX_TAGS }));
   sheet.descriptionOptions = options.map((label, index) => ({ key: label, label, id: `description-option-${index}`, active: index === descriptionActive }));
   sheet.descriptionOpen = open;
   sheet.descriptionClosed = !open;
@@ -372,9 +373,9 @@ export function createEditor(notify) {
           element.option = option;
           element.textContent = `#${option.label}`;
           element.disabled = option.full;
-          // A tag this description carried before stands out, and is still added only when tapped.
+          // Historically related suggestions stand out, and are still added only when tapped.
           element.classList.toggle('matched', option.matched);
-          element.setAttribute('aria-label', option.matched ? `Add tag ${option.label}, used before with this description` : `Add tag ${option.label}`);
+          element.setAttribute('aria-label', option.matched ? `Add tag ${option.label}, ${option.reason}` : `Add tag ${option.label}`);
         }
       }));
     }
@@ -434,7 +435,7 @@ export function createEditor(notify) {
     }
 
     cancel.removeAttribute('autofocus');
-    dialog.scrollTop = 0;
+    dialog.querySelector('.sheet-body').scrollTop = 0;
   }
 
   /** Reset the sheet's inputs for a record; schedules and new transactions carry the type, repeat and tags. */
@@ -469,6 +470,7 @@ export function createEditor(notify) {
     } catch (failure) {
       sheet.error = failure.message;
       sheet.noError = false;
+      queueMicrotask(() => { const body = dialog.querySelector('.sheet-body'); body.scrollTop = body.scrollHeight; });
     } finally {
       sheet.busy = false;
     }

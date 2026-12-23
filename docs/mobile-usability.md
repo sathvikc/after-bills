@@ -17,3 +17,29 @@ This branch starts from the published app's 0.61.0 source at `256b2aec271a4faa37
 - Regenerated and visually inspected the affected [charts](screenshots/charts-light.png), [order](screenshots/chart-order-light.png) and [add sheet](screenshots/add-sheet-light.png) screenshots from synthetic demo data.
 
 A real iPhone Home Screen app, physical iOS keyboard, iOS overscroll behavior and actual WebKit were not available in this environment. The available Linux WebKitGTK MiniBrowser could not start without a display, and no runnable Playwright WebKit was installed. The keyboard test controls reported visual viewport geometry; Chromium's touch emulation is not proof of iOS-specific event timing. Before deploying, repeat these gestures on the installed app: open a long chart, swipe in and at the end of the sheet, tap Add tag without opening the keyboard, type and choose a suggestion with the keyboard open, dismiss it, and mark one recurring date paid to confirm that only the tapped date responds. The user should review against a separate synthetic ledger rather than testing money mutations in their actual book.
+
+## Follow-up (0.62.1)
+
+All four editing/filtering sheets now use a non-scrolling shell with the title/close
+control and footer actions outside a dedicated scrolling body. The central body
+shrinks when the visual viewport is reduced by the keyboard; the active input is
+revealed in that region without asking the page to pan. Filter contents can scroll
+together, so even the Show/Type/When controls remain reachable in a short viewport.
+Nested tag choice lists retain their own scrolling and document scroll locking is unchanged.
+
+A dashed accent now denotes historical evidence, rather than touch hover: exact
+description matches, tags previously paired with a picked tag, recurring records of
+the same type, or tags with more usage for the selected transaction type than other
+types. Description matches always retain their accent; the strongest other context
+(pairing, recurrence, type) determines the remaining accents. Removing a tag or
+changing type/repeat recalculates the evidence without changing ranking or the
+four-suggestion limit. The accessible label gives the reason, and an unmatched
+fallback remains neutral. Selected chips remain distinct; no tag is automatically
+added. No changes to data formats, security, or dependencies.
+
+Validation: the full Node check, offline assets, and dependency-free Chromium
+158 mobile smoke test (375 px, short viewport, simulated visual keyboard and pinch,
+actual touch/keyboard input, all four sheet regions, context selection/deselection,
+and offline reload). Regenerated the three affected documentation screenshots
+using a synthetic demo ledger. This does not simulate physical iOS keyboard
+animation or certify Safari/WebKit; verify on the installed iPhone app.

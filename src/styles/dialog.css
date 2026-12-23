@@ -12,22 +12,36 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--shadow-sheet);
-  overflow: auto;
-  scroll-padding-bottom: 4.55rem;
+  overflow: hidden;
+  --sheet-inline-start: 1.15rem;
+  --sheet-inline-end: 1.15rem;
+  --sheet-top: 1.1rem;
 }
-.sheet:modal { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sheet:modal { overscroll-behavior: contain; }
+.sheet[open], .sheet > form { display: flex; flex-direction: column; min-height: 0; }
+.sheet > form { flex: 1 1 auto; margin: 0; }
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: .82rem;
+  padding: .82rem var(--sheet-inline-end) .82rem var(--sheet-inline-start);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-block: .5rem;
+}
+.sheet-body > * { flex: none; }
 .sheet::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }
-.sheet form { padding: 1.1rem 1.15rem 0; display: grid; gap: .82rem; }
-.sheet-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.sheet-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .75rem; padding: var(--sheet-top) var(--sheet-inline-end) 0 var(--sheet-inline-start); }
 .sheet-header h2 { font-size: 1.42rem; }
 .sheet-actions {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   justify-content: flex-end;
   gap: .5rem;
-  margin-inline: -1.15rem;
-  padding: .62rem 1.15rem .8rem;
+  padding: .62rem var(--sheet-inline-end) .8rem var(--sheet-inline-start);
   background: var(--paper);
   border-top: 1px solid var(--line-soft);
 }
@@ -38,12 +52,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .remove-action.icon-only .remove-icon .icon { width: 1.2rem; height: 1.2rem; }
 .remove-action.icon-only .remove-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sheet .notice { margin: 0; }
-/* The filter sheet never scrolls as a whole: everything keeps its size and only the tag group shrinks and scrolls. */
-.filter-sheet { overflow: hidden; }
-.filter-sheet[open] { display: flex; flex-direction: column; }
-.filter-sheet-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: .9rem; padding: 1.1rem 1.15rem 0; }
-.filter-sheet-body > * { flex: none; }
-.filter-sheet-body > .tag-group { flex: 0 1 auto; min-height: 7rem; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.filter-sheet-body { gap: .9rem; }
 .filter-group { display: grid; gap: .4rem; }
 .filter-label { margin: 0; font-size: .86rem; font-weight: 650; }
 .filter-group .segmented { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -77,14 +86,12 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
     max-height: calc(100dvh - max(1rem, env(safe-area-inset-top, 0px)));
     border-width: 1px 0 0;
     border-radius: 1.2rem 1.2rem 0 0;
-  }
-  .sheet form, .filter-sheet-body {
-    padding: .65rem max(1rem, env(safe-area-inset-right, 0px)) 0 max(1rem, env(safe-area-inset-left, 0px));
+    --sheet-inline-start: max(1rem, env(safe-area-inset-left, 0px));
+    --sheet-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+    --sheet-top: .65rem;
   }
   .sheet-actions {
-    margin-right: calc(-1 * max(1rem, env(safe-area-inset-right, 0px)));
-    margin-left: calc(-1 * max(1rem, env(safe-area-inset-left, 0px)));
-    padding: .62rem max(1rem, env(safe-area-inset-right, 0px)) calc(.7rem + env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+    padding-bottom: calc(.7rem + env(safe-area-inset-bottom, 0px));
   }
 }
 .period-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
@@ -185,7 +192,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .tag-add-options:empty { display: none; }
 .button.tag-option { min-height: 36px; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .84rem; }
 @media (hover: hover) and (pointer: fine) { .button.tag-option:hover { background: var(--subtle); } }
-/* In Advanced, Show, Type and When fold into one line so the tags get the sheet, and only the tags scroll. */
+/* In Advanced, Show, Type and When fold into one line to leave more room for the tags. */
 .filter-basics { display: grid; gap: .9rem; }
 .filter-fold {
   display: flex;
@@ -212,14 +219,11 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .draft-preview span { font-size: .8rem; }
 
 /* The software keyboard often reduces only the visual viewport, not vh/dvh. Fit the sheet above it.
-   The footer is part of the scroll on a reduced viewport so it doesn't steal the remaining editing space. */
+   Keep both controls fixed and shrink the central scrolling region to the remaining space. */
 .sheet[data-keyboard] {
   position: fixed;
   inset: auto 0 var(--sheet-visual-bottom, 0px);
   margin: 0 auto;
   max-height: calc(var(--sheet-visual-height, 100dvh) - .5rem);
-  scroll-padding-bottom: .75rem;
 }
-.sheet[data-keyboard] .sheet-actions { position: static; padding-bottom: .7rem; }
-.filter-sheet[data-keyboard] { display: block; overflow-y: auto; }
-.filter-sheet[data-keyboard] .tag-group { max-height: calc(var(--sheet-visual-height, 100dvh) / 2); }
+.sheet[data-keyboard] .sheet-actions { padding-bottom: .7rem; }
