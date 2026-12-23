@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.62.1';
+export const APP_VERSION = '0.62.2';
 
 export const APP_SHELL = [
   './',
@@ -35,6 +35,7 @@ export const APP_SHELL = [
   './src/js/ui/filters.js',
   './src/js/ui/transactions.js',
   './src/js/ui/settings.js',
+  './src/js/ui/reorder.js',
   './src/js/ui/toast.js',
   './src/js/ui/views.js',
   './src/styles/base.css',

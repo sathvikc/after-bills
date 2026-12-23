@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, reorderCharts, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { renameTag } from '../src/js/domain/book.js';
+import { ALL_TAGS_CHART, orderDisplayRows, reorderChartDisplay, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, reorderCharts, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -489,4 +490,35 @@ test('reordering refuses stale, missing or duplicated chart identifiers', () => 
   const edited = saveChart(book, { id: 'a', name: 'Updated', tags: ['Food'] });
 
   assert.equal(reorderCharts(edited, ['a', 'all-tags'], ['all-tags', 'a']).charts[0].name, 'Updated');
+});
+
+test('display order rearranges only rendered row keys, retains hidden period slots and survives backup', () => {
+  const book = saveChart(emptyBook(), { id: 'sample', name: 'Sample', tags: ['Car', 'Transport'], rest: 'other' });
+  const chart = book.charts.at(-1);
+  const expected = ['t:car', 't:transport', 'other'];
+  const ordered = reorderChartDisplay(book, { id: chart.id, keys: ['other', 't:transport', 't:car'], expected, revision: book.revision });
+  const changed = ordered.charts.at(-1);
+
+  assert.deepEqual(changed.tags, chart.tags);
+  assert.deepEqual(spendingBreakdown(history, changed, december), spendingBreakdown(history, chart, december));
+  assert.equal(chartRowKey(changed)(history[2]), chartRowKey(chart)(history[2]));
+  const rows = ['t:car', 'untagged', 't:transport', 'other'].map(key => ({ key }));
+  assert.deepEqual(orderDisplayRows(rows, changed).map(row => row.key), ['other', 't:transport', 't:car', 'untagged']);
+  assert.deepEqual(parseBackup(exportBackup(ordered)).charts, ordered.charts);
+  const partial = reorderChartDisplay(ordered, { id: chart.id, keys: ['t:car', 'other'], expected: ['other', 't:car'], revision: ordered.revision });
+  assert.deepEqual(partial.charts.at(-1).displayOrder, ['t:car', 't:transport', 'other']);
+  assert.deepEqual(saveChart(partial, { id: chart.id, name: 'Edited', tags: ['Transport'], rest: 'other' }).charts.at(-1).displayOrder, partial.charts.at(-1).displayOrder);
+  assert.throws(() => reorderChartDisplay({ ...ordered, revision: ordered.revision + 1 }, { id: chart.id, keys: expected, expected, revision: ordered.revision }), /chart changed/);
+  assert.throws(() => reorderChartDisplay(ordered, { id: chart.id, keys: ['t:car', 't:car'], expected: ['other', 't:car'], revision: ordered.revision }), /Keep every/);
+  assert.throws(() => chartDetails({ ...chart, displayOrder: ['unexpected'] }), /Invalid chart display row/);
+});
+
+test('display ordering follows a tag rename/merge including every-tag chart with no explicit allocation order', () => {
+  let book = emptyBook();
+  book = { ...book, transactions: [posted('a', 'expense', 100, '2026-12-01', ['Car', 'Transport'])] };
+  book = saveChart(book, { ...ALL_TAGS_CHART, displayOrder: ['t:car', 'untagged', 't:transport', 'other'] });
+  const renamed = renameTag(book, { from: 'Car', to: 'Transport' });
+
+  assert.deepEqual(renamed.charts[0].displayOrder, ['t:transport', 'untagged', 'other']);
+  assert.deepEqual(renamed.charts[0].tags, []);
 });

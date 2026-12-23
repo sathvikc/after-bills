@@ -2,7 +2,7 @@ import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
 import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
-import { deleteChart, reorderCharts, saveChart } from '../domain/charts.js';
+import { deleteChart, reorderChartDisplay, reorderCharts, saveChart } from '../domain/charts.js';
 import { changeFromOccurrence, changeRecordAndSchedule, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
@@ -55,7 +55,7 @@ export const ui = state({
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
   hasCharts: false, noCharts: true, cannotReorderCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
-  chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', previousImport: null, previousInfo: '', noPrevious: true,
+  chartRows: [], cannotReorderRows: true, chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', previousImport: null, previousInfo: '', noPrevious: true,
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
   backupTab: 'local', notLocalTab: false, notGistTab: true, gistUrl: '', gistToken: '', connectedRemote: '', notRemote: true, remoteHistoryUrl: '', noBackupAttention: true, backupAttention: false,
@@ -339,6 +339,7 @@ export const actions = {
   saveChart: input => write(book => saveChart(book, input)),
   deleteChart: id => write(book => deleteChart(book, id)),
   reorderCharts: (ids, expected) => write(book => reorderCharts(book, ids, expected)),
+  reorderChartDisplay: input => write(book => reorderChartDisplay(book, input)),
   renameTag: input => write(book => renameTag(book, input)),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.

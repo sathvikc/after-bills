@@ -1,5 +1,5 @@
 import { filterDetails, isFiltering, matchesFilter, requiredKeys, settledKeys } from './filters.js';
-import { bookTags, normalizeTags, requireValid, tagKey, validId } from './records.js';
+import { bookTags, MAX_TAG_LENGTH, normalizeTags, requireValid, tagKey, validId } from './records.js';
 
 export const MAX_CHART_NAME = 40;
 
@@ -12,11 +12,33 @@ export const MAX_CHART_NAME = 40;
  * in `tags` but get no row while it does. An expense carrying several of the chart's tags always counts toward the
  * highest of them, so each expense lands in one row and the rows add up.
  * @typedef {{id: string, name: string, tags: string[], rest: 'other'|'tags'|'hide', hidden?: string[],
- *   filter?: import('./filters.js').TagFilter}} Chart
+ *   filter?: import('./filters.js').TagFilter, displayOrder?: string[]}} Chart
  */
 
 /** The chart every new book starts with. Its fixed ID keeps backups from two devices from doubling it. */
 export const ALL_TAGS_CHART = Object.freeze({ id: 'all-tags', name: 'All tags', tags: Object.freeze([]), rest: 'tags' });
+
+/** Normalize an optional list of display row keys. These keys never determine allocation. */
+export function displayOrderDetails(value = []) {
+  requireValid(Array.isArray(value) && value.every(key => typeof key === 'string'), 'Invalid chart display order.');
+
+  return [...new Set(value.map(key => {
+    if (key === 'other' || key === 'untagged') return key;
+
+    requireValid(key.startsWith('t:'), 'Invalid chart display row.');
+    const tag = key.slice(2);
+    requireValid(tag && tag.length <= MAX_TAG_LENGTH * 3 && tag.trim() === tag, 'Invalid chart display row.');
+
+    return `t:${tagKey(tag)}`;
+  }))];
+}
+
+/** Reorder display rows only. Unlisted/new rows follow the original amount ordering. */
+export function orderDisplayRows(rows, chart) {
+  const rank = new Map((chart?.displayOrder ?? []).map((key, index) => [key, index]));
+
+  return [...rows].sort((a, b) => (rank.get(a.key) ?? rank.size) - (rank.get(b.key) ?? rank.size));
+}
 
 /**
  * Validate a chart and keep only its supported fields. Tag order is the chart's priority order.
@@ -45,6 +67,8 @@ export function chartDetails(value) {
   // Optional fields are stored only when set, so charts without them read and export as they always did.
   if (hidden.length) chart.hidden = hidden;
   if (isFiltering(filter)) chart.filter = filter;
+  const displayOrder = displayOrderDetails(value.displayOrder);
+  if (displayOrder.length) chart.displayOrder = displayOrder;
 
   return chart;
 }
@@ -72,8 +96,10 @@ export function upgradeCharts(charts) {
  * @returns {import('./records.js').Book}
  */
 export function saveChart(book, input) {
-  const chart = chartDetails(input);
   const charts = book.charts ?? [];
+  const existing = charts.find(item => item.id === input?.id);
+  // An editor saving allocation settings must not overwrite a separately changed display preference.
+  const chart = chartDetails({ ...input, displayOrder: input.displayOrder ?? existing?.displayOrder });
 
   return {
     ...book,
@@ -103,6 +129,23 @@ export function reorderCharts(book, ids, expected) {
     'Keep every chart in the order.');
 
   return { ...book, charts: ids.map(id => byId.get(id)) };
+}
+
+/** Update a chart's visible ordering, retaining slots for rows absent from this period. */
+export function reorderChartDisplay(book, { id, keys, expected, revision }) {
+  requireValid(book.revision === revision, 'The chart changed. Try reordering again.');
+  const chart = (book.charts ?? []).find(item => item.id === id);
+  requireValid(chart, 'This chart was already deleted.');
+  const visible = new Set(expected);
+
+  requireValid(expected.length >= 2 && visible.size === expected.length && keys.length === expected.length &&
+    new Set(keys).size === keys.length && keys.every(key => visible.has(key)), 'Keep every displayed row in the order.');
+  requireValid(displayOrderDetails(expected).every((key, index) => key === expected[index]), 'Invalid chart display row.');
+  const existing = [...new Set([...(chart.displayOrder ?? []), ...expected])];
+  let at = 0;
+  const displayOrder = existing.map(key => visible.has(key) ? keys[at++] : key);
+
+  return { ...book, charts: book.charts.map(item => item.id === id ? chartDetails({ ...item, displayOrder }) : item) };
 }
 
 /**

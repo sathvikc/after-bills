@@ -43,3 +43,33 @@ actual touch/keyboard input, all four sheet regions, context selection/deselecti
 and offline reload). Regenerated the three affected documentation screenshots
 using a synthetic demo ledger. This does not simulate physical iOS keyboard
 animation or certify Safari/WebKit; verify on the installed iPhone app.
+
+## Chart drag and drop (0.62.2)
+
+Grab the small handle on a chart tab to move it directly; pressing the tab text still
+selects the chart and swiping the strip still scrolls. The Order sheet offers the
+same drag handles and its original arrows, with Save/Cancel. Grab the handle beside
+a displayed chart row to rearrange its presentation. The Order rows sheet provides
+arrows too. Display order never changes which tag counts an expense; its optional
+per-chart row keys persist across periods and views and in backups. Rows absent
+for one period retain their slots, new rows append in the usual amount order, and
+renaming/merging a tag updates its key. Older version-10 backups remain readable;
+old clients that ignore this optional metadata may discard the display preference,
+but the transaction data and allocation priority are unchanged.
+
+In Edit chart, drag the picked/counting-order rows or use their arrows. This is
+the separate, existing priority used when an expense has several tags. Those
+changes are drafts until Save. The direct tab and legend changes persist on drop.
+All drag surfaces share one pointer controller: only grips take ownership, a
+five-pixel threshold distinguishes a tap, pointer capture keeps the gesture alive,
+edge scrolling follows the appropriate strip/body/page, and the insertion marker
+previews the result. Cancel, lost capture, Escape, hiding the page or releasing
+outside the list discard the preview. A changed list cannot be overwritten by an
+old gesture; tab writes validate the expected list and legend writes validate the
+latest book revision. The arrows remain the keyboard/screen-reader alternative.
+
+Verified synthetic-ledger domain checks, browser touch and desktop mouse drag,
+edge scrolling and cancellation, direct and modal ordering, chart selection
+preservation, amounts/shares/colors/priority invariance for display order, explicit
+priority Save/Cancel, period/view changes, backup and offline reload. The
+Chromium test does not replace real iPhone Safari testing.

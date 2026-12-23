@@ -1,6 +1,6 @@
 import { batch, effect } from 'lume-js';
 import { backupDue } from '../domain/backup.js';
-import { chartCounts, chartOrder, chartRowKey, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
+import { chartCounts, chartOrder, chartRowKey, orderDisplayRows, spendingBreakdown, usualTagOrder } from '../domain/charts.js';
 import { addDays, daysBetween, periodEnd, periodStart, stepPeriod } from '../domain/dates.js';
 import { deriveBook } from '../domain/book.js';
 import { filterDetails, filterKeys, filterLabels, isFiltering, requiredKeys, UNTAGGED } from '../domain/filters.js';
@@ -308,12 +308,12 @@ function chartsScreen() {
 
   // Each row opens Transactions on exactly the expenses it counted (its `key`), so the list adds up to the row.
   // A period's rows: tags by amount, then Untagged and Other. The same rows color the donut and each month's bar.
-  const rowsOf = part => [
+  const rowsOf = part => orderDisplayRows([
     ...part.slices.filter(slice => slice.amount > 0).sort((a, b) => b.amount - a.amount)
       .map(slice => ({ key: `t:${tagKey(slice.tag)}`, label: `#${slice.tag}`, amount: slice.amount, slot: slots.get(tagKey(slice.tag)) ?? slots.size, color: seriesColor(slots.get(tagKey(slice.tag)) ?? slots.size) })),
     ...(part.untagged > 0 ? [{ key: 'untagged', label: bareLabel, amount: part.untagged, color: 'var(--series-other)' }] : []),
     ...(part.other > 0 && !hidden ? [{ key: 'other', label: 'Other', amount: part.other, color: everyTag ? 'color-mix(in srgb, var(--series-other) 50%, var(--paper))' : 'var(--series-other)' }] : [])
-  ];
+  ], chart);
   const breakdownOf = (range, transactions = view.history) => spendingBreakdown(transactions, chart ?? { tags: [], rest: 'other' }, range, allTags);
   const shown = rowsOf(breakdown);
 
@@ -336,6 +336,7 @@ function chartsScreen() {
     ui.chartNet = formatMoney(net, currency);
     ui.chartNetNegative = net < 0;
     ui.chartRows = rows;
+    ui.cannotReorderRows = rows.length < 2;
     ui.chartGradient = rows.length ? donutGradient(rows, total) : '';
     ui.chartTotal = formatMoney(total, currency);
     // Covering part of the spending, the hole shows what share of all spending it is, e.g. "5% of $2,247.94 spent".

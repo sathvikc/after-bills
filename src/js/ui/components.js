@@ -50,6 +50,7 @@ const paths = {
   back: 'm15 6-6 6 6 6',
   up: 'm6 15 6-6 6 6',
   down: 'm6 9 6 6 6-6',
+  grip: 'M8 5h1.5M14.5 5H16M8 12h1.5M14.5 12H16M8 19h1.5M14.5 19H16',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',

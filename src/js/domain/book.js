@@ -331,7 +331,7 @@ export function renameTag(book, { from, to }) {
 
       return changed ? { ...record(schedule), periods, version } : schedule;
     }),
-    charts: (book.charts ?? []).map(chart => [chart.tags, chart.hidden, chart.filter?.include, chart.filter?.exclude].some(carries) ? renamedChart(chart, swap) : chart)
+    charts: (book.charts ?? []).map(chart => ([chart.tags, chart.hidden, chart.filter?.include, chart.filter?.exclude].some(carries) || chart.displayOrder?.includes(`t:${old}`)) ? renamedChart(chart, swap, old, spelled) : chart)
   };
 }
 
@@ -343,11 +343,12 @@ export function renameTag(book, { from, to }) {
  * @param {(tags: string[]) => string[]} swap
  * @returns {import('./charts.js').Chart}
  */
-function renamedChart(chart, swap) {
+function renamedChart(chart, swap, old, spelled) {
   const renamed = { ...chart, tags: swap(chart.tags) };
 
   if (chart.hidden) renamed.hidden = swap(chart.hidden);
   if (chart.filter) renamed.filter = renameInFilter(chart.filter, swap);
+  if (chart.displayOrder) renamed.displayOrder = chart.displayOrder.map(key => key === `t:${old}` ? `t:${tagKey(spelled)}` : key);
 
   const picked = new Set(renamed.tags.map(tagKey));
   const settled = settledKeys(renamed.filter);
