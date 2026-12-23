@@ -274,7 +274,7 @@ test('pasted decimals are major-unit amounts, including shortened fractions and 
 });
 
 test('paste does not turn invalid or ambiguous decimals into different valid amounts', () => {
-  for (const text of ['1,234', '1.234', '1e3', '1.2.3', '10000000000.00', '-1.5', '$abc']) {
+  for (const text of ['1,234', '1.234', '1e3', '1.2.3', '10000000000.00', '1000000000000', '-1.5', '$abc']) {
     assert.throws(() => pastedMoney(text, 'USD'), Error, text);
   }
 

@@ -90,10 +90,24 @@ const paths = {
  */
 export function bankAmount(input, currency, options) {
   input.inputMode = 'numeric';
+  let formattedPaste = false;
+
+  const reject = failure => {
+    input.setCustomValidity(failure.message);
+    input.reportValidity();
+  };
+
   input.addEventListener('input', event => {
     input.setCustomValidity('');
-    // The explicit paste handler already formatted the amount. Do not treat that amount as digits again.
-    if (event.inputType !== 'insertFromPaste') input.value = typedMoney(input.value, currency(), options);
+    if (formattedPaste) return;
+
+    try {
+      // Some input paths report the paste only on the input event.
+      input.value = event.inputType === 'insertFromPaste'
+        ? pastedMoney(input.value, currency(), options) : typedMoney(input.value, currency(), options);
+    } catch (failure) {
+      reject(failure);
+    }
   });
   input.addEventListener('paste', event => {
     if (!event.clipboardData) return;
@@ -102,10 +116,12 @@ export function bankAmount(input, currency, options) {
 
     try {
       input.value = pastedMoney(event.clipboardData.getData('text/plain'), currency(), options);
+      formattedPaste = true;
       input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
     } catch (failure) {
-      input.setCustomValidity(failure.message);
-      input.reportValidity();
+      reject(failure);
+    } finally {
+      formattedPaste = false;
     }
   });
 

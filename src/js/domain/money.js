@@ -81,6 +81,10 @@ export function pastedMoney(text, currency, options = {}) {
   if (/^-?\d+$/.test(value)) {
     if (!options.signed && value.startsWith('-')) throw new Error('Enter a positive amount.');
 
+    const digits = value.replace(/^-?0*/, '');
+
+    if (digits.length > 12) throw new Error('Enter a smaller amount.');
+
     return typedMoney(value, currency, options);
   }
 
