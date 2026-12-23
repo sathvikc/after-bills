@@ -56,3 +56,5 @@ The icons left of List and Edit (Share, Pace, Bars) switch how the chosen chart 
 ## Ideas not built
 
 - One Charts and Transactions page with a chart/table toggle, and saved one-tap filters.
+
+To change the order of chart tabs, choose **Order** beside the chart list when you have more than one chart. Use the up and down buttons and select **Save order**. Cancel leaves the old order. This changes the tabs, not the order of tags inside a chart, and is included in the existing book backup.

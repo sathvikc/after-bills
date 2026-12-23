@@ -350,6 +350,121 @@ function chartSheet(notify) {
   };
 }
 
+/** A separate, accessible chart-order draft. Move controls work on touch and keyboard without long-press or drag. */
+function orderSheet(notify) {
+  const draft = state({ rows: [], busy: false, error: '', noError: true, announcement: '', unchanged: true });
+  const list = node('ol', { className: 'chart-order-list' });
+  const dialog = node('dialog', { className: 'sheet', 'aria-labelledby': 'chart-order-title' },
+    node('form', { 'data-onsubmit': 'save' },
+      node('div', { className: 'sheet-header' },
+        node('h2', { id: 'chart-order-title', text: 'Reorder charts' }),
+        iconButton('Close', 'close', 'close', { 'data-disabled': 'busy' })),
+      node('p', { className: 'muted', text: 'Move charts up or down to change the tab order.' }),
+      list,
+      node('p', { className: 'visually-hidden', role: 'status', 'data-bind': 'announcement' }),
+      node('p', { className: 'notice danger', role: 'alert', 'data-hidden': 'noError', 'data-bind': 'error' }),
+      node('div', { className: 'sheet-actions' },
+        node('button', { type: 'button', className: 'button secondary', text: 'Cancel', 'data-onclick': 'close', 'data-disabled': 'busy' }),
+        node('button', { type: 'submit', className: 'button primary', text: 'Save order', 'data-disabled': 'saveDisabled' }))));
+  const group = createCleanupGroup();
+  let expected = [];
+
+  function setRows(charts) {
+    draft.rows = charts.map(({ id, name }, index) => ({ id, name, first: index === 0, last: index === charts.length - 1 }));
+    draft.unchanged = charts.every(({ id }, index) => id === expected[index]);
+  }
+
+  Object.assign(draft, {
+    close: () => dialog.close(),
+    async save(event) {
+      event.preventDefault();
+      if (draft.busy || draft.unchanged) return;
+
+      draft.busy = true;
+
+      try {
+        // Preserve the visible selection even if it was previously a fallback to the first chart.
+        const selected = ui.chartShownId;
+
+        await actions.reorderCharts(draft.rows.map(row => row.id), expected);
+        ui.chartId = selected;
+        dialog.close();
+        notify('Chart order saved.');
+      } catch (failure) {
+        draft.error = failure.message;
+      } finally {
+        draft.busy = false;
+      }
+    }
+  });
+
+  closeOnBackdrop(dialog, () => !draft.busy);
+  dialog.addEventListener('cancel', event => {
+    if (draft.busy) event.preventDefault();
+  });
+  group.add(bindDom(dialog, draft, { immediate: true, handlers: [on('click', 'submit')] }));
+  group.add(effect(() => {
+    draft.noError = !draft.error;
+    draft.saveDisabled = draft.busy || draft.unchanged;
+  }));
+  group.add(repeat(list, draft, 'rows', {
+    key: row => row.id,
+    element: 'li',
+    create(row, element) {
+      const label = node('span', { className: 'chart-picked-name' });
+      const up = node('button', { type: 'button', className: 'button icon-button' }, icon('up'));
+      const down = node('button', { type: 'button', className: 'button icon-button' }, icon('down'));
+
+      const move = (by, button, other) => {
+        const rows = [...draft.rows];
+        const index = rows.findIndex(item => item.id === element.chartId);
+        const next = index + by;
+
+        if (draft.busy || index < 0 || next < 0 || next >= rows.length) return;
+
+        const keyboard = button.matches(':focus-visible');
+        [rows[index], rows[next]] = [rows[next], rows[index]];
+        setRows(rows);
+        draft.announcement = `${rows[next].name}, position ${next + 1} of ${rows.length}.`;
+
+        if (keyboard) queueMicrotask(() => {
+          (button.disabled ? other : button).focus({ preventScroll: true });
+        });
+      };
+
+      up.addEventListener('click', () => move(-1, up, down));
+      down.addEventListener('click', () => move(1, down, up));
+      element.append(label, up, down);
+    },
+    update(row, element) {
+      const [up, down] = element.querySelectorAll('button');
+
+      element.chartId = row.id;
+      element.querySelector('span').textContent = row.name;
+      up.disabled = row.first;
+      down.disabled = row.last;
+      up.setAttribute('aria-label', `Move ${row.name} up`);
+      down.setAttribute('aria-label', `Move ${row.name} down`);
+    }
+  }));
+
+  return {
+    dialog,
+    dispose: () => group.dispose(),
+    open() {
+      const charts = data.book?.charts ?? [];
+
+      if (charts.length < 2) return;
+
+      expected = charts.map(chart => chart.id);
+      Object.assign(draft, { error: '', announcement: '' });
+      setRows(charts);
+      dialog.showModal();
+      dialog.scrollTop = 0;
+    }
+  };
+}
+
 /**
  * Charts: a month's income and spending, and the chosen chart's tags as a donut and a list.
  * @param {ReturnType<typeof import('./toast.js').createToast>} notify
@@ -357,6 +472,7 @@ function chartSheet(notify) {
 export function createChartsView(notify) {
   const group = createCleanupGroup();
   const sheet = chartSheet(notify);
+  const order = orderSheet(notify);
   const choices = node('div', { className: 'chart-choices', role: 'radiogroup', 'aria-label': 'Chart' });
   const rows = node('ul', { className: 'chart-rows' });
   const units = node('div', { className: 'segmented', role: 'radiogroup', 'aria-label': 'Period' });
@@ -411,8 +527,10 @@ export function createChartsView(notify) {
         iconButton('Next', 'chevron', 'chartNext', { 'data-disabled': 'chartAtLatest' })),
       summary,
       node('div', { className: 'chart-body', 'data-hidden': 'noCharts' },
-        node('div', { className: 'chart-strip' }, choices,
-          node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
+        node('div', { className: 'chart-switcher' },
+          node('div', { className: 'chart-strip' }, choices,
+            node('button', { type: 'button', className: 'chart-new', 'data-onclick': 'newChart' }, icon('plus'), 'New')),
+          node('button', { type: 'button', className: 'button ghost chart-order', 'data-onclick': 'orderCharts', 'data-hidden': 'cannotReorderCharts', 'aria-label': 'Reorder charts' }, icon('list'), 'Order')),
         node('div', { className: 'chart-actions' }, views,
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'openChart', 'aria-label': 'Show these transactions' }, icon('transactions'), 'List'),
           node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'editChart' }, icon('edit'), 'Edit')),
@@ -429,6 +547,7 @@ export function createChartsView(notify) {
     chartPrevious: () => step(-1),
     chartNext: () => step(1),
     newChart: () => sheet.open(),
+    orderCharts: () => order.open(),
     async addAllTags() {
       try {
         await actions.saveChart({ ...ALL_TAGS_CHART, tags: [] });
@@ -544,8 +663,9 @@ export function createChartsView(notify) {
   group.add(watch(ui, 'chartGradient', gradient => donut.style.setProperty('--donut', gradient || 'none')));
   group.add(bindView(layout));
   // The sheet binds to its own draft store, so it joins the page only after the page's bindings exist.
-  layout.append(sheet.dialog);
+  layout.append(sheet.dialog, order.dialog);
   group.add(() => sheet.dispose());
+  group.add(() => order.dispose());
 
   return { layout, dispose: () => group.dispose() };
 }

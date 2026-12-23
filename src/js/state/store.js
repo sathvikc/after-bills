@@ -2,7 +2,7 @@ import { state } from 'lume-js';
 import { persist } from 'lume-js/addons';
 import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '../domain/backup.js';
 import { localToday } from '../domain/dates.js';
-import { deleteChart, saveChart } from '../domain/charts.js';
+import { deleteChart, reorderCharts, saveChart } from '../domain/charts.js';
 import { changeFromOccurrence, changeRecordAndSchedule, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
@@ -54,7 +54,7 @@ export const ui = state({
   toastText: '', toastError: false, toastOk: true, toastActions: [], noToastActions: true, toastAnnouncement: '',
   lastExportOn: '', noBackupDue: true, backupTitle: '', backupInfo: '', renameOptions: [], renameFrom: '', renameTo: '', renameBusy: false, noTagsToRename: true,
   chartId: '', chartUnit: 'month', chartStart: `${localToday().slice(0, 7)}-01`, chartUnitChoices: [], chartPeriodOptions: [], chartChoices: [],
-  hasCharts: false, noCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
+  hasCharts: false, noCharts: true, cannotReorderCharts: true, chartPeriodLabel: '', chartAtLatest: true, chartAtEarliest: true, chartReceived: '', chartSpent: '', chartNet: '', chartNetNegative: false,
   chartRows: [], chartGradient: '', hasSpending: false, noSpending: true, chartSummary: '', previousImport: null, previousInfo: '', noPrevious: true,
   chartView: 'share', notShare: false, notPace: true, notBars: true, chartBars: [], paceAt: -1, pacePath: '', paceLastPath: '', paceAtX: '0',
   paceSteps: 1, paceNow: '', paceThen: '', paceFirst: '', paceLast: '', paceSummary: '',
@@ -338,6 +338,7 @@ export const actions = {
   changeSettings: (input, expected) => write(book => changeSettings(book, input, expected)),
   saveChart: input => write(book => saveChart(book, input)),
   deleteChart: id => write(book => deleteChart(book, id)),
+  reorderCharts: (ids, expected) => write(book => reorderCharts(book, ids, expected)),
   renameTag: input => write(book => renameTag(book, input)),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.

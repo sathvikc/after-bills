@@ -84,6 +84,28 @@ export function saveChart(book, input) {
 }
 
 /**
+ * Reorder chart tabs without modifying their contents. Refuse stale or incomplete orders rather than
+ * silently losing a concurrently added chart or undoing another device's order.
+ * @param {import('./records.js').Book} book
+ * @param {string[]} ids
+ * @param {string[]} expected The chart IDs and order when the sheet opened.
+ */
+export function reorderCharts(book, ids, expected) {
+  const charts = book.charts ?? [];
+  const current = charts.map(chart => chart.id);
+
+  requireValid(expected.length === current.length && expected.every((id, index) => id === current[index]),
+    'The charts changed. Reopen the order sheet and try again.');
+
+  const byId = new Map(charts.map(chart => [chart.id, chart]));
+
+  requireValid(ids.length === current.length && new Set(ids).size === current.length && ids.every(id => byId.has(id)),
+    'Keep every chart in the order.');
+
+  return { ...book, charts: ids.map(id => byId.get(id)) };
+}
+
+/**
  * @param {import('./records.js').Book} book
  * @param {string} id
  * @returns {import('./records.js').Book}

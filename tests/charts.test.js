@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
-import { ALL_TAGS_CHART, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
+import { ALL_TAGS_CHART, chartCounter, chartDetails, chartRowKey, chartOrder, spendingTags, usualTagOrder, deleteChart, reorderCharts, saveChart, spendingBreakdown, upgradeCharts } from '../src/js/domain/charts.js';
 import { periodEnd, periodStart, stepPeriod } from '../src/js/domain/dates.js';
 import { emptyBook, upgradeBook } from '../src/js/domain/records.js';
 import { FIXED_SERIES, generatedSeries, seriesColor } from '../src/js/state/palette.js';
@@ -464,4 +464,29 @@ test('each expense opens under exactly one chart row, and the expenses of a row 
   const every = { tags: [], rest: 'tags', hidden: ['Chinnu'] };
 
   assert.deepEqual(groceries.map(chartRowKey(every, usualTagOrder({ transactions: groceries, schedules: [] }))).slice(2, 4), ['untagged', 'other']);
+});
+
+test('chart tab order preserves chart details and survives backup round trip', () => {
+  const book = saveChart(saveChart(emptyBook(), { id: 'a', name: 'A', tags: ['Car'] }), { id: 'b', name: 'B', tags: ['Food'] });
+  const current = book.charts.map(chart => chart.id);
+  const ordered = reorderCharts(book, ['b', 'all-tags', 'a'], current);
+
+  assert.deepEqual(ordered.charts, [book.charts[2], book.charts[0], book.charts[1]]);
+  assert.deepEqual(book.charts.map(chart => chart.id), current);
+  assert.deepEqual(parseBackup(exportBackup(ordered)).charts, ordered.charts);
+  const edited = saveChart(ordered, { id: 'a', name: 'A2', tags: ['Rent'] });
+
+  assert.deepEqual(edited.charts.map(chart => chart.id), ['b', 'all-tags', 'a']);
+});
+
+test('reordering refuses stale, missing or duplicated chart identifiers', () => {
+  const book = saveChart(emptyBook(), { id: 'a', name: 'A', tags: ['Car'] });
+
+  assert.throws(() => reorderCharts(book, ['a', 'all-tags'], ['a', 'all-tags']), /charts changed/);
+  for (const ids of [['a'], ['a', 'a'], ['a', 'unknown']]) {
+    assert.throws(() => reorderCharts(book, ids, ['all-tags', 'a']), /Keep every chart/);
+  }
+  const edited = saveChart(book, { id: 'a', name: 'Updated', tags: ['Food'] });
+
+  assert.equal(reorderCharts(edited, ['a', 'all-tags'], ['all-tags', 'a']).charts[0].name, 'Updated');
 });
