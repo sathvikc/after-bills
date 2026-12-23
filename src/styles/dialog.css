@@ -1,3 +1,7 @@
+/* Modal inertness does not lock document scrolling on all engines. Freeze the page at its saved position. */
+html.sheet-open { overflow: hidden; overscroll-behavior: none; scrollbar-gutter: stable; }
+html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--sheet-page-left); width: 100%; }
+
 .sheet {
   width: min(calc(100% - 2rem), 30rem);
   max-height: calc(100vh - 2rem);
@@ -11,7 +15,7 @@
   overflow: auto;
   scroll-padding-bottom: 4.55rem;
 }
-.sheet:modal { overscroll-behavior: contain; }
+.sheet:modal { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .sheet::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }
 .sheet form { padding: 1.1rem 1.15rem 0; display: grid; gap: .82rem; }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }

@@ -3,7 +3,7 @@ import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { filterDetails, isSimple } from '../domain/filters.js';
 import { tagKey } from '../domain/records.js';
 import { ui } from '../state/store.js';
-import { closeOnBackdrop, emptyState, icon, listHeading, node, segmentedChoice, transactionRows } from './components.js';
+import { closeOnBackdrop, disposeSheet, emptyState, icon, listHeading, node, segmentedChoice, showSheet, transactionRows } from './components.js';
 import { filterCard, matchChoice, tagChipField } from './filters.js';
 import { bindView } from './views.js';
 
@@ -164,7 +164,7 @@ export function createTransactionsView(editor, selectFilter) {
         draftTagsAdvanced: ui.tagsAdvanced || !isSimple(ui.tagFilter), draftFolded: true
       });
       for (const menu of sheet.dialog.querySelectorAll('details')) menu.open = false;
-      sheet.dialog.showModal();
+      showSheet(sheet.dialog);
     },
     closeFilters: () => sheet.dialog.close(),
     applyFilters() {
@@ -209,6 +209,7 @@ export function createTransactionsView(editor, selectFilter) {
   tools.addEventListener('focusin', () => { focusedResults = false; });
 
   group.add(sheet.tags.dispose);
+  group.add(() => disposeSheet(sheet.dialog));
 
   group.add(repeat(sheet.tags.simple, ui, 'tagOptions', {
     key: option => option.value,

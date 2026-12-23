@@ -8,7 +8,7 @@ import { tagKey } from '../domain/records.js';
 import { seriesColor } from '../state/palette.js';
 import { actions, data, ui } from '../state/store.js';
 import { tagChoices, tagRows } from '../state/view-state.js';
-import { closeOnBackdrop, emptyState, icon, node, segmentedChoice } from './components.js';
+import { closeOnBackdrop, disposeSheet, emptyState, icon, node, segmentedChoice, showSheet } from './components.js';
 import { filterCard, matchChoice, tagAddMenu, tagChipField } from './filters.js';
 import { bindView } from './views.js';
 
@@ -330,7 +330,7 @@ function chartSheet(notify) {
 
   return {
     dialog,
-    dispose: () => group.dispose(),
+    dispose: () => { disposeSheet(dialog); group.dispose(); },
     /** @param {import('../domain/charts.js').Chart} [chart] */
     open(chart) {
       Object.assign(draft, chart
@@ -345,7 +345,7 @@ function chartSheet(notify) {
       });
       // The menus and Advanced filters start folded; what is set shows in the section's summary.
       for (const menu of dialog.querySelectorAll('details')) menu.open = false;
-      dialog.showModal();
+      showSheet(dialog);
     }
   };
 }
@@ -450,7 +450,7 @@ function orderSheet(notify) {
 
   return {
     dialog,
-    dispose: () => group.dispose(),
+    dispose: () => { disposeSheet(dialog); group.dispose(); },
     open() {
       const charts = data.book?.charts ?? [];
 
@@ -459,7 +459,7 @@ function orderSheet(notify) {
       expected = charts.map(chart => chart.id);
       Object.assign(draft, { error: '', announcement: '' });
       setRows(charts);
-      dialog.showModal();
+      showSheet(dialog);
       dialog.scrollTop = 0;
     }
   };

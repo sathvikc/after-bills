@@ -194,6 +194,121 @@ export function segmentedChoice(name, label, choices, selected, { bind } = {}) {
     node('div', { className: 'segmented' }, ...options));
 }
 
+let sheetScroll;
+const openSheets = new Map();
+
+/** Freeze the background before the native dialog focuses a field, and restore it after the last sheet closes. */
+function lockSheetScroll() {
+  if (sheetScroll) return;
+
+  const root = document.documentElement;
+
+  sheetScroll = { x: window.scrollX, y: window.scrollY };
+  root.style.setProperty('--sheet-page-top', `${-sheetScroll.y}px`);
+  root.style.setProperty('--sheet-page-left', `${-sheetScroll.x}px`);
+  root.classList.add('sheet-open');
+}
+
+function unlockSheetScroll() {
+  if (!sheetScroll || openSheets.size) return;
+
+  const { x, y } = sheetScroll;
+  const root = document.documentElement;
+
+  sheetScroll = undefined;
+  root.classList.remove('sheet-open');
+  root.style.removeProperty('--sheet-page-top');
+  root.style.removeProperty('--sheet-page-left');
+  window.scrollTo({ left: x, top: y, behavior: 'instant' });
+}
+
+/**
+ * Show a sheet without letting vertical gestures move the background. Native dialogs make the background
+ * inert, but not necessarily immobile (notably WebKit with an onscreen keyboard).
+ * @param {HTMLDialogElement} dialog
+ */
+export function showSheet(dialog) {
+  if (dialog.open) return;
+
+  openSheets.get(dialog)?.();
+  lockSheetScroll();
+  let x, y, inside;
+
+  const start = event => {
+    if (event.touches.length !== 1) {
+      y = undefined;
+
+      return;
+    }
+
+    ({ clientX: x, clientY: y } = event.touches[0]);
+    const box = dialog.getBoundingClientRect();
+
+    inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+  const move = event => {
+    if (event.touches.length !== 1 || y === undefined) return;
+
+    const touch = event.touches[0];
+    const dx = touch.clientX - x;
+    const dy = touch.clientY - y;
+
+    x = touch.clientX;
+    y = touch.clientY;
+
+    if (!inside) {
+      if (event.cancelable) event.preventDefault();
+
+      return;
+    }
+
+    if (Math.abs(dy) <= Math.abs(dx) || !dy) return;
+
+    // Let a nested list or the sheet itself scroll normally when it has room in the gesture's direction.
+    // At an edge, block only that single-finger vertical chain; do not block pinch zoom or horizontal controls.
+    for (let element = event.target instanceof Element ? event.target : null; element && dialog.contains(element); element = element.parentElement) {
+      const scrollable = /^(auto|scroll)$/.test(getComputedStyle(element).overflowY);
+      const remaining = element.scrollHeight - element.clientHeight;
+
+      if (scrollable && remaining > 1 && (dy > 0 ? element.scrollTop > 0 : element.scrollTop < remaining - 1)) return;
+    }
+
+    if (event.cancelable) event.preventDefault();
+  };
+  const cleanup = () => {
+    if (dialog.open) return;
+
+    dialog.removeEventListener('close', cleanup);
+    dialog.removeEventListener('touchstart', start);
+    dialog.removeEventListener('touchmove', move);
+    openSheets.delete(dialog);
+    unlockSheetScroll();
+  };
+
+  openSheets.set(dialog, cleanup);
+  dialog.addEventListener('close', cleanup);
+  dialog.addEventListener('touchstart', start, { passive: true });
+  dialog.addEventListener('touchmove', move, { passive: false });
+
+  try {
+    dialog.showModal();
+  } catch (failure) {
+    cleanup();
+
+    throw failure;
+  }
+}
+
+/**
+ * Close this sheet synchronously when its view is disposed so a removed dialog cannot retain the page's scroll lock.
+ * @param {HTMLDialogElement} dialog
+ */
+export function disposeSheet(dialog) {
+  if (dialog.open) dialog.close();
+
+  openSheets.get(dialog)?.();
+}
+
 /**
  * Close a modal sheet when the backdrop is tapped. The press must start and end on the backdrop, so
  * selecting text in a field and releasing outside the sheet does not close it.
@@ -203,9 +318,16 @@ export function segmentedChoice(name, label, choices, selected, { bind } = {}) {
 export function closeOnBackdrop(dialog, canClose = () => true) {
   let pressed = false;
 
-  dialog.addEventListener('pointerdown', event => { pressed = event.target === dialog; });
+  const outside = event => {
+    const box = dialog.getBoundingClientRect();
+
+    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+  };
+
+  dialog.addEventListener('pointerdown', event => { pressed = outside(event); });
+  dialog.addEventListener('pointercancel', () => { pressed = false; });
   dialog.addEventListener('click', event => {
-    if (pressed && event.target === dialog && canClose()) dialog.close();
+    if (pressed && outside(event) && canClose()) dialog.close();
 
     pressed = false;
   });

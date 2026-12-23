@@ -7,7 +7,7 @@ import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/recor
 import { descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
 import { dateLabel } from '../state/view-state.js';
-import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, transactionName } from './components.js';
+import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, showSheet, transactionName } from './components.js';
 
 const handlers = [
   stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'),
@@ -416,7 +416,7 @@ export function createEditor(notify) {
     if (dialog.open) {
       (destructive ? cancel : fields.querySelector('[autofocus]') ?? save).focus();
     } else {
-      dialog.showModal();
+      showSheet(dialog);
     }
 
     cancel.removeAttribute('autofocus');
