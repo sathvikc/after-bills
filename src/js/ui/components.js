@@ -1,6 +1,6 @@
 import { backupFileName } from '../domain/backup.js';
 import { daysBetween } from '../domain/dates.js';
-import { formatMoney, pastedMoney, typedMoney } from '../domain/money.js';
+import { formatMoney, isAmountMath, pastedMoney, typedAmountMath, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
@@ -84,10 +84,11 @@ const paths = {
 
 /**
  * Make a field take amounts like a banking app: digits fill from the right and the decimal point
- * places itself. Attach it before the field is bound, so bindings read the formatted text.
+ * places itself. Attach it before the field is bound, so bindings read the formatted text. With `math`, the field also
+ * takes a sum like "142.00 − 35.00": each amount after + or − fills bank-style, and a count after × or ÷ stays as typed.
  * @param {HTMLInputElement} input
  * @param {() => string} currency
- * @param {{signed?: boolean}} [options]
+ * @param {{signed?: boolean, math?: boolean}} [options]
  * @returns {HTMLInputElement}
  */
 export function bankAmount(input, currency, options) {
@@ -134,6 +135,8 @@ export function bankAmount(input, currency, options) {
         if (text == null) throw new Error('Clear the amount and paste again.');
 
         input.value = pastedMoney(text, currency(), options);
+      } else if (options?.math && isAmountMath(input.value)) {
+        input.value = typedAmountMath(input.value, currency());
       } else {
         input.value = typedMoney(input.value, currency(), options);
       }

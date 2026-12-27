@@ -192,3 +192,10 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .history-arrow { margin: 0 .3rem; color: var(--muted); }
 .history-new { font-weight: 650; }
 .history-empty { font-size: .84rem; }
+/* Calculator keys under the amount: + − × ÷ work out a new amount in place, and = puts the result in the box. */
+.amount-group { display: grid; gap: .45rem; }
+.amount-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.amount-keys { display: flex; gap: .35rem; }
+.button.amount-key { width: 2.75rem; min-height: 40px; padding: 0; font-size: 1.15rem; font-weight: 650; }
+.amount-result { margin-left: auto; color: var(--ink); font-size: 1.05rem; font-weight: 720; font-variant-numeric: tabular-nums; }
+.amount-result.error { color: var(--danger); font-size: .82rem; font-weight: 550; }

@@ -135,3 +135,75 @@ export function formatMoney(minor, currency) {
   return formatter.formatToParts(value < 0n && major === 0n ? -0 : major)
     .map(part => part.type === 'fraction' ? fractionText : part.value).join('');
 }
+
+/** The operators an amount can be worked out with, as the amount field writes them: + − × ÷. */
+const operatorPattern = /\s*([+−×÷])\s*/;
+
+/**
+ * Whether amount text holds a sum to work out, such as "142.00 − 35.00".
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function isAmountMath(text) {
+  return operatorPattern.test(text);
+}
+
+/**
+ * A sum in an amount field as it is typed. Amounts added or taken away fill bank-style like any amount, so typing 3, 5,
+ * 0, 0 after "−" reads 35.00; what an amount is multiplied or divided by is a plain count, so 3 stays 3. Earlier parts
+ * stay as they are, and an operator with nothing after it yet ends the text.
+ * @param {string} text What the field holds after the keystroke.
+ * @param {string} currency
+ * @returns {string}
+ */
+export function typedAmountMath(text, currency) {
+  const tokens = text.split(operatorPattern);
+  const last = tokens.length - 1;
+  const operator = tokens[last - 1];
+  const count = operator === '×' || operator === '÷';
+  const digits = tokens[last].replace(/\D/g, '').replace(/^0+/, '');
+
+  tokens[last] = count ? digits.slice(0, 6) : typedMoney(tokens[last], currency);
+
+  let result = tokens[0].trim();
+
+  for (let index = 1; index < tokens.length; index += 2) result += tokens[index + 1] ? ` ${tokens[index]} ${tokens[index + 1]}` : ` ${tokens[index]}`;
+
+  return result;
+}
+
+/**
+ * Work out the amount a field holds, left to right like a simple calculator: "142.00 − 35.00 + 18.50" or "240.00 ÷ 3".
+ * Amounts added or taken away are money; what an amount is multiplied or divided by is a whole count. A division rounds
+ * to the nearest minor unit. An operator with nothing after it yet is left out. Plain text is read as one amount.
+ * @param {string} text
+ * @param {string} currency
+ * @returns {number} Minor units, greater than zero.
+ */
+export function evaluateAmount(text, currency) {
+  const tokens = text.trim().split(operatorPattern);
+
+  if (tokens.length === 1) return parseMoney(text, currency);
+  if (!tokens.at(-1)) tokens.splice(-2);
+
+  let total = parseMoney(tokens[0], currency);
+
+  for (let index = 1; index < tokens.length; index += 2) {
+    const operator = tokens[index];
+    const operand = tokens[index + 1];
+
+    if (operator === '×' || operator === '÷') {
+      if (!/^\d{1,6}$/.test(operand) || Number(operand) === 0) throw new Error('Multiply or divide by a whole number greater than zero.');
+
+      total = operator === '×' ? total * Number(operand) : Math.round(total / Number(operand));
+    } else {
+      total += parseMoney(operand, currency) * (operator === '−' ? -1 : 1);
+    }
+
+    if (!Number.isSafeInteger(total) || Math.abs(total) > MAX_AMOUNT) throw new Error('Enter a smaller amount.');
+  }
+
+  if (!isMoney(total)) throw new Error('The amount must come to more than zero.');
+
+  return total;
+}

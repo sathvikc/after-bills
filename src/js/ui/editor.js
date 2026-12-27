@@ -2,7 +2,7 @@ import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
-import { moneyInput, parseMoney } from '../domain/money.js';
+import { evaluateAmount, formatMoney, isAmountMath, moneyInput } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
 import { recordChanges } from '../domain/history.js';
 import { contextualTags, descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
@@ -11,7 +11,7 @@ import { dateLabel, historyEntries } from '../state/view-state.js';
 import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, showSheet, transactionName } from './components.js';
 
 const handlers = [
-  stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'),
+  stringAttr('min'), stringAttr('placeholder'), stringAttr('aria-activedescendant'), ariaAttr('busy'), classToggle('destructive'), classToggle('icon-only'), classToggle('error'),
   on('click', 'keydown', 'input', 'focus', 'blur')
 ];
 
@@ -30,16 +30,39 @@ const sheet = state({
   description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
   descriptionOpen: false, descriptionClosed: true, descriptionActiveId: '',
   // On a date of a schedule: whether the sheet changes this date only or the schedule too, and what that means.
-  oneDate: true, scopeNote: '', running: false
+  oneDate: true, scopeNote: '', running: false,
+  // The amount can be worked out in its box: what a sum like "142.00 − 35.00" comes to shows under it as it is typed.
+  amountResult: '', noAmountResult: true, amountResultError: false
 });
 
-/** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
+/**
+ * Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. Under the box, + − × ÷
+ * keys work out a new amount in place, like a calculator: tap − after the amount there and type what to take away. What
+ * the sum comes to shows beside the keys, and = puts it in the box. Saving saves the result.
+ */
 function amountField(currency, value, autofocus = value == null) {
-  return field(`Amount (${currency})`, bankAmount(node('input', {
+  const input = bankAmount(node('input', {
     name: 'amount', className: 'amount-input', placeholder: moneyInput(0, currency),
-    maxlength: 24, required: true, autofocus, value: value == null ? '' : moneyInput(value, currency)
-  }), () => currency));
+    maxlength: 64, required: true, autofocus, value: value == null ? '' : moneyInput(value, currency)
+  }), () => currency, { math: true });
+  const key = (symbol, label) => {
+    const element = node('button', { type: 'button', className: 'button secondary amount-key', text: symbol, 'aria-label': label, 'data-onclick': 'amountKey' });
+
+    element.dataset.key = symbol;
+    // Keep the keyboard up: the key works on the box without taking its focus.
+    for (const type of ['pointerdown', 'mousedown']) element.addEventListener(type, event => event.preventDefault());
+
+    return element;
+  };
+  const keys = [key('+', 'Add'), key('−', 'Take away'), key('×', 'Multiply by'), key('÷', 'Divide by'), key('=', 'Put the result in the amount')];
+
+  return node('div', { className: 'amount-group', 'data-oninput': 'amountInput' },
+    field(`Amount (${currency})`, input),
+    node('div', { className: 'amount-tools' },
+      node('div', { className: 'amount-keys', role: 'group', 'aria-label': 'Work out the amount' }, ...keys),
+      node('output', { className: 'amount-result', 'aria-live': 'polite', 'data-hidden': 'noAmountResult', 'data-class-error': 'amountResultError', 'data-bind': 'amountResult' })));
 }
+
 
 function dateField(name, latest) {
   return node('label', { className: 'field' }, node('span', { 'data-bind': 'dateLabel' }),
@@ -192,7 +215,7 @@ function chooseDescription(label) {
 function details(values, currency) {
   return {
     currency,
-    amount: parseMoney(values.get('amount'), currency),
+    amount: evaluateAmount(values.get('amount'), currency),
     kind: values.get('kind'),
     description: values.get('description'),
     tags: JSON.parse(values.get('tags') || '[]')
@@ -291,6 +314,28 @@ export function createEditor(notify) {
     if (event.target.name === 'scope') sheet.oneDate = event.target.value !== 'later';
   },
     removeRecord: () => onRemove(),
+    amountInput: () => showAmountResult(),
+    amountKey(event) {
+      const input = form.elements.namedItem('amount');
+      const symbol = event.currentTarget.dataset.key;
+      const text = input.value.trim();
+
+      if (symbol === '=') {
+        if (isAmountMath(text)) {
+          try {
+            input.value = moneyInput(evaluateAmount(text, data.book.settings.currency), data.book.settings.currency);
+          } catch { /* The result line already says what is wrong. */ }
+        }
+      } else if (text) {
+        // A second operator in a row replaces the first.
+        input.value = `${text.replace(/\s*[+−×÷]$/, '')} ${symbol}`;
+      }
+
+      input.setCustomValidity('');
+      showAmountResult();
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+    },
     descriptionInput: () => Object.assign(sheet, { descriptionDismissed: false, descriptionActive: -1 }),
     descriptionFocus: () => Object.assign(sheet, { descriptionFocused: true, descriptionDismissed: false }),
     descriptionBlur: () => Object.assign(sheet, { descriptionFocused: false, descriptionActive: -1 }),
@@ -327,6 +372,25 @@ export function createEditor(notify) {
 
   bindDom(dialog, sheet, { immediate: true, handlers });
   effect(deriveSheet);
+
+  /** Say what a sum in the amount box comes to, or what keeps it from coming to an amount; a plain amount needs no line. */
+  function showAmountResult() {
+    const text = form.elements.namedItem('amount')?.value ?? '';
+
+    if (!isAmountMath(text)) {
+      Object.assign(sheet, { amountResult: '', noAmountResult: true, amountResultError: false });
+
+      return;
+    }
+
+    try {
+      const currency = data.book.settings.currency;
+
+      Object.assign(sheet, { amountResult: `= ${formatMoney(evaluateAmount(text, currency), currency)}`, noAmountResult: false, amountResultError: false });
+    } catch (failure) {
+      Object.assign(sheet, { amountResult: failure.message, noAmountResult: false, amountResultError: true });
+    }
+  }
 
   // A comma ends a tag: everything before the last comma becomes chips, the rest stays in the box.
   watch(sheet, 'tagText', text => {
@@ -470,6 +534,7 @@ export function createEditor(notify) {
   /** Reset the sheet's inputs for a record; schedules and new transactions carry the type, repeat and tags. */
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
+      amountResult: '', noAmountResult: true, amountResultError: false,
       recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, { kind }), tags: [...(record?.tags ?? [])], tagText: '',
       description: record?.description ?? '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1
     });
@@ -685,7 +750,7 @@ export function createEditor(notify) {
     if (!input.reportValidity()) return;
 
     try {
-      amount = parseMoney(input.value, data.book.settings.currency);
+      amount = evaluateAmount(input.value, data.book.settings.currency);
       input.setCustomValidity('');
     } catch (failure) {
       input.setCustomValidity(failure.message);
