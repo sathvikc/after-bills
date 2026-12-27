@@ -6,7 +6,7 @@ import { normalizeTags, requireValid, tagKey, validId } from './records.js';
 /** The most changes a book keeps. The oldest go first. */
 export const HISTORY_LIMIT = 1000;
 
-const transactionFields = ['kind', 'amount', 'description', 'tags', 'date', 'status', 'settledOn', 'seriesId'];
+const transactionFields = ['kind', 'amount', 'parts', 'description', 'tags', 'date', 'status', 'settledOn', 'seriesId'];
 const scheduleFields = ['kind', 'amount', 'description', 'tags', 'anchor', 'frequency', 'every', 'endsOn', 'paused', 'autopay'];
 const actions = ['added', 'edited', 'paid', 'unpaid', 'skipped', 'deleted'];
 
@@ -157,7 +157,7 @@ export function renameInHistory(history = [], swap, old) {
 
 function validSnapshot(shot) {
   return shot === null || (shot && typeof shot === 'object' && ['expense', 'income'].includes(shot.kind) && isMoney(shot.amount) &&
-    typeof shot.description === 'string' && Array.isArray(shot.tags) && (shot.date === undefined || shot.date === null || isDate(shot.date)));
+    typeof shot.description === 'string' && Array.isArray(shot.tags) && (shot.parts == null || Array.isArray(shot.parts)) && (shot.date === undefined || shot.date === null || isDate(shot.date)));
 }
 
 /**

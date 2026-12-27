@@ -4,7 +4,7 @@ import { formatMoney, pastedMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
-import { changeTime, dateLabel, describeChange, lateLabel, tagDetail, transactionName } from '../state/view-state.js';
+import { changeTime, dateLabel, describeChange, lateLabel, partsDetail, tagDetail, transactionName } from '../state/view-state.js';
 
 export { dateLabel, transactionName, tagDetail };
 
@@ -662,7 +662,8 @@ export function transactionRows(editor) {
       const money = formatMoney(record.amount, currency());
       const late = type === 'pending' ? daysBetween(record.date, today) : 0;
       const when = !date ? '' : late > 0 ? lateLabel(late) : dateLabel(date, today);
-      const tags = tagDetail(record);
+      // How several amounts add up goes first, then the tags.
+      const tags = [partsDetail(record, currency()), tagDetail(record)].filter(Boolean).join(' · ');
       const repeats = repeatText(record);
       const side = type === 'record' ? balanceStatus(row.balance) : type === 'schedule' ? scheduleStatus(record, row.next, today) : { text: '' };
 

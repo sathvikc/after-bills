@@ -130,7 +130,7 @@ test('backups carry the history, and older backups import with none', () => {
   const text = exportBackup(book);
   const parsed = parseBackup(text);
 
-  assert.equal(JSON.parse(text).version, 11);
+  assert.equal(JSON.parse(text).version, 12);
   assert.deepEqual(parsed.changes, book.changes);
   assert.deepEqual(replaceBook(emptyBook(), parsed).changes, book.changes);
 

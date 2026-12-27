@@ -1,7 +1,7 @@
 import { chartDetails } from './charts.js';
 import { renameInFilter, settledKeys } from './filters.js';
 import { addDays, isDate, laterDate, periodEnd } from './dates.js';
-import { transactionDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
+import { amountParts, partsTotal, transactionDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findTransaction, scheduledTransactions } from './recurrence.js';
 import { isMoney } from './money.js';
 import { renameInHistory } from './history.js';
@@ -66,7 +66,11 @@ function checkVersion(transaction, expectedVersion) {
   requireValid((transaction?.version ?? null) === expectedVersion, 'This transaction changed in another tab. Reopen it and try again.');
 }
 
-/** Manual transactions on or before today post immediately. An existing bill stays pending until settled. */
+/**
+ * Manual transactions on or before today post immediately. An existing bill stays pending until settled. A one-time
+ * transaction can be made of several amounts (`parts`), each adding or taking away on its own date; its amount is
+ * their total and the first one sits on the transaction's date. Saving without parts gives it a plain amount again.
+ */
 export function saveTransaction(book, input, today) {
   const existing = findTransaction(book, input.id, today);
 
@@ -74,17 +78,20 @@ export function saveTransaction(book, input, today) {
   requireValid(existing || validId(input.id), 'Invalid transaction identifier.');
   requireValid(!existing || existing.status !== 'skipped', 'This occurrence has been skipped.');
   requireValid(isDate(input.date), 'Enter a valid date.');
+  const parts = amountParts(input.parts);
+
+  requireValid(!parts || !(existing?.seriesId ?? null), 'Only a one-time transaction can be made of several amounts.');
   const others = { ...book, transactions: book.transactions.filter(transaction => transaction.id !== input.id) };
-  const details = transactionDetails(input);
+  const details = transactionDetails(parts ? { ...input, amount: partsTotal(parts) } : input);
 
   details.tags = matchTagSpelling(details.tags, bookTags(others));
 
   requireValid(!existing || existing.kind === details.kind, 'The type of an existing transaction cannot change.');
   requireValid(existing?.status !== 'posted' || input.date <= today, 'A recorded transaction cannot be moved to a future date.');
   const status = existing?.status ?? (input.date > today ? 'pending' : 'posted');
-
   return replaceTransaction(book, {
     ...details,
+    ...parts && { parts: [{ ...parts[0], on: input.date }, ...parts.slice(1)] },
     id: input.id,
     date: existing?.status === 'posted' ? existing.date : input.date,
     status,
@@ -105,7 +112,11 @@ export function settleTransaction(book, { id, expectedVersion, amount, date }, t
   requireValid(isMoney(amount), 'Enter a valid actual amount.');
   requireValid(isDate(date) && date <= today, 'Enter an actual date on or before today.');
 
-  return replaceTransaction(book, { ...transaction, status: 'posted', amount, settledOn: date });
+  // Amounts that no longer add up to what was paid give way to the plain amount.
+  const { parts, ...rest } = transaction;
+  const kept = parts && partsTotal(parts) === amount ? { parts } : {};
+
+  return replaceTransaction(book, { ...rest, ...kept, status: 'posted', amount, settledOn: date });
 }
 
 /** Put back the pending bill a payment replaced. A committed retry returns the same book. */

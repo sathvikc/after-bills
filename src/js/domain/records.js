@@ -169,6 +169,45 @@ function tagsWithCategory({ category = '', tags = [] }) {
   return normalizeTags([category === 'Installments (EMI)' ? 'EMI' : category, ...tags], { truncate: true });
 }
 
+/** The most amounts one transaction can be made of. */
+export const MAX_PARTS = 20;
+
+/**
+ * Validate the amounts a one-time transaction is made of: the first is positive and on the transaction's date, each
+ * later one adds or takes away an amount on its own date, and they must add up to more than zero. Fewer than two
+ * amounts is no breakdown, so the transaction keeps a plain amount.
+ * @param {unknown} value
+ * @returns {{amount: number, on: string}[]|null} The amounts, or null for a plain amount.
+ */
+export function amountParts(value) {
+  if (value == null) return null;
+
+  requireValid(Array.isArray(value) && value.length <= MAX_PARTS, `Use at most ${MAX_PARTS} amounts.`);
+
+  if (value.length < 2) return null;
+
+  const parts = value.map(part => {
+    requireValid(part && isMoney(part.amount, true) && part.amount !== 0, 'Enter each amount, or remove it.');
+    requireValid(isDate(part.on), 'Enter a valid date for each amount.');
+
+    return { amount: part.amount, on: part.on };
+  });
+
+  requireValid(parts[0].amount > 0, 'The first amount must add, not take away.');
+  requireValid(isMoney(partsTotal(parts)), 'The amounts must add up to more than zero.');
+
+  return parts;
+}
+
+/**
+ * What the amounts add up to.
+ * @param {{amount: number}[]} parts
+ * @returns {number}
+ */
+export function partsTotal(parts) {
+  return parts.reduce((total, part) => total + part.amount, 0);
+}
+
 /**
  * Validate the fields shared by transactions and schedules. A legacy category is folded into the tags.
  * @param {any} value

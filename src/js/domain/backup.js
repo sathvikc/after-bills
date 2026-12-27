@@ -1,10 +1,10 @@
 import { chartDetails } from './charts.js';
 import { daysBetween, isDate } from './dates.js';
 import { historyDetails } from './history.js';
-import { transactionDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
+import { amountParts, partsTotal, transactionDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 11;
+const VERSION = 12;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -70,7 +70,8 @@ export function exportBackup(book, at) {
  * version 8 says what each chart does with spending outside its tags (older charts sum it into Other), and
  * version 9 renames the top-level record from `ledger` to `book` and its `entries` to `transactions`, and version 10
  * adds a chart's tag `filter` ({include, exclude, match}), which an older app would drop without a word. Version 11 adds
- * `changes`, the history of edits to transactions and schedules; older files have none.
+ * `changes`, the history of edits to transactions and schedules; older files have none. Version 12 adds a one-time
+ * transaction's `parts`, the amounts it is made of, which an older app would drop.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -119,7 +120,17 @@ function backupTransaction(value, scheduleIds, version) {
     requireValid(scheduleIds.has(seriesId) && isDate(occurrenceOn) && id === occurrenceId(seriesId, occurrenceOn), invalid);
   }
 
-  return { ...fields, id, date, status, settledOn, seriesId, occurrenceOn };
+  let parts = null;
+
+  try {
+    parts = amountParts(value.parts);
+  } catch {
+    requireValid(false, invalid);
+  }
+
+  requireValid(!parts || (seriesId === null && partsTotal(parts) === fields.amount), invalid);
+
+  return { ...fields, ...parts && { parts }, id, date, status, settledOn, seriesId, occurrenceOn };
 }
 
 function uniqueIds(records) {
@@ -140,7 +151,7 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   // Backups before version 9 keep their records under the old names: `ledger`, holding `entries`.
   const old = backup.version < 9;
   const book = old ? backup.ledger : backup.book;

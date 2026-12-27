@@ -2,8 +2,8 @@ import { bindDom, effect, state } from 'lume-js';
 import { createCleanupGroup, repeat, watch } from 'lume-js/addons';
 import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
-import { moneyInput, parseMoney } from '../domain/money.js';
-import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
+import { formatMoney, moneyInput, parseMoney } from '../domain/money.js';
+import { matchTagSpelling, MAX_PARTS, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
 import { recordChanges } from '../domain/history.js';
 import { contextualTags, descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
@@ -30,15 +30,63 @@ const sheet = state({
   description: '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1, descriptionOptions: [],
   descriptionOpen: false, descriptionClosed: true, descriptionActiveId: '',
   // On a date of a schedule: whether the sheet changes this date only or the schedule too, and what that means.
-  oneDate: true, scopeNote: '', running: false
+  oneDate: true, scopeNote: '', running: false,
+  // A one-time transaction can be made of several amounts: the first in the Amount box, each later one a row here that
+  // adds or takes away on its own date. The total is what the transaction counts as.
+  parts: [], partsTotal: '', partsHidden: true, noPartsTotal: true, amountLabel: 'Amount', partsFull: false
 });
 
-/** Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. */
+/**
+ * Focus the amount only when it has to be typed, so opening a record does not raise the keyboard. Below it, a one-time
+ * transaction can take more amounts, each adding or taking away on its own date, with their total.
+ */
 function amountField(currency, value, autofocus = value == null) {
-  return field(`Amount (${currency})`, bankAmount(node('input', {
+  const input = bankAmount(node('input', {
     name: 'amount', className: 'amount-input', placeholder: moneyInput(0, currency),
     maxlength: 24, required: true, autofocus, value: value == null ? '' : moneyInput(value, currency)
-  }), () => currency));
+  }), () => currency);
+
+  return node('div', { className: 'amount-group', 'data-oninput': 'amountInput' },
+    node('label', { className: 'field' }, node('span', { 'data-bind': 'amountLabel' }), input),
+    node('div', { className: 'parts-field', 'data-hidden': 'partsHidden' },
+      node('ol', { className: 'part-rows', 'aria-label': 'More amounts' }),
+      node('p', { className: 'parts-total', 'data-hidden': 'noPartsTotal' }, node('span', { text: 'Total' }), node('strong', { 'data-bind': 'partsTotal' })),
+      node('button', { type: 'button', className: 'button ghost small add-part', 'data-onclick': 'addPart', 'data-disabled': 'partsFull' },
+        icon('plus'), node('span', { text: 'Add another amount' }))));
+}
+
+/** The amounts the form holds: the Amount box first, on the transaction's date, then each row with its sign and date. */
+function formParts(values, currency, date) {
+  const signs = values.getAll('partSign');
+  const dates = values.getAll('partOn');
+  const rows = values.getAll('partAmount').map((text, index) => {
+    let amount;
+
+    try {
+      amount = parseMoney(text, currency);
+    } catch {
+      throw new Error('Enter each amount, or remove it.');
+    }
+
+    return { amount: signs[index] === '-' ? -amount : amount, on: dates[index] };
+  });
+
+  return rows.length ? [{ amount: parseMoney(values.get('amount'), currency), on: date }, ...rows] : null;
+}
+
+/** The total of the amounts typed so far, for the line under them; a box still empty or half typed counts as nothing. */
+function typedTotal(form, currency) {
+  const read = input => {
+    try {
+      return parseMoney(input.value, currency);
+    } catch {
+      return 0;
+    }
+  };
+  const rows = [...form.querySelectorAll('.part-row')].reduce((total, row) =>
+    total + read(row.querySelector('[name=partAmount]')) * (row.querySelector('[name=partSign]').value === '-' ? -1 : 1), 0);
+
+  return read(form.elements.namedItem('amount')) + rows;
 }
 
 function dateField(name, latest) {
@@ -232,7 +280,7 @@ function commitTags(values) {
 }
 
 function deriveSheet() {
-  const { context, mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known, today, description, oneDate, running } = sheet;
+  const { context, mode, recorded, kind, repeat: frequency, anchor, tags, tagText, known, today, description, oneDate, running, parts } = sheet;
   const { descriptionFocused, descriptionDismissed, descriptionActive } = sheet;
   // The schedule's options show when the sheet changes a schedule: always for one, from a date under This and later
   // dates, and when a new or one-time transaction picks a repeat.
@@ -247,6 +295,13 @@ function deriveSheet() {
   const open = descriptionFocused && !descriptionDismissed && options.length > 0;
   const what = recorded ? 'payment' : 'date';
 
+  // Several amounts belong to one-time transactions only: a schedule repeats one amount.
+  const partsAllowed = (context === 'new' || context === 'single') && !frequency;
+
+  sheet.partsHidden = !partsAllowed;
+  sheet.noPartsTotal = !partsAllowed || !parts.length;
+  sheet.amountLabel = partsAllowed && parts.length ? 'First amount' : 'Amount';
+  sheet.partsFull = parts.length >= MAX_PARTS - 1;
   sheet.descriptionHint = kind === 'income' ? 'e.g. December salary' : 'e.g. Weekly shop';
   sheet.optionsHidden = !showOptions;
   sheet.everyHidden = !showOptions || frequency !== 'custom';
@@ -294,6 +349,11 @@ export function createEditor(notify) {
     if (event.target.name === 'scope') sheet.oneDate = event.target.value !== 'later';
   },
     removeRecord: () => onRemove(),
+    amountInput: () => showTotal(),
+    addPart: () => {
+      sheet.parts = [...sheet.parts, { key: crypto.randomUUID(), sign: '-', amount: null, on: localToday() }];
+      queueMicrotask(() => fields.querySelector('.part-row:last-child [name=partAmount]')?.focus());
+    },
     descriptionInput: () => Object.assign(sheet, { descriptionDismissed: false, descriptionActive: -1 }),
     descriptionFocus: () => Object.assign(sheet, { descriptionFocused: true, descriptionDismissed: false }),
     descriptionBlur: () => Object.assign(sheet, { descriptionFocused: false, descriptionActive: -1 }),
@@ -330,6 +390,11 @@ export function createEditor(notify) {
 
   bindDom(dialog, sheet, { immediate: true, handlers });
   effect(deriveSheet);
+
+  /** Show what the typed amounts add up to under them. */
+  function showTotal() {
+    if (sheet.parts.length) sheet.partsTotal = formatMoney(typedTotal(form, data.book.settings.currency), data.book.settings.currency);
+  }
 
   // A comma ends a tag: everything before the last comma becomes chips, the rest stays in the box.
   watch(sheet, 'tagText', text => {
@@ -412,6 +477,47 @@ export function createEditor(notify) {
       }));
     }
 
+    const partRows = fields.querySelector('.part-rows');
+
+    if (partRows) {
+      const currency = data.book.settings.currency;
+
+      opened.add(repeat(partRows, sheet, 'parts', {
+        key: part => part.key,
+        element: 'li',
+        create(part, element) {
+          const sign = node('input', { type: 'hidden', name: 'partSign' });
+          const toggle = node('button', { type: 'button', className: 'button secondary part-sign' });
+          const amount = bankAmount(node('input', {
+            name: 'partAmount', className: 'part-amount', placeholder: moneyInput(0, currency), maxlength: 24, required: true, 'aria-label': 'Amount',
+            value: part.amount == null ? '' : moneyInput(Math.abs(part.amount), currency)
+          }), () => currency);
+          const date = node('input', { type: 'date', name: 'partOn', required: true, value: part.on, 'aria-label': 'Date' });
+          const remove = node('button', { type: 'button', className: 'button ghost icon-only part-remove', 'aria-label': 'Remove this amount' }, icon('close'));
+
+          toggle.addEventListener('click', () => {
+            sheet.parts = sheet.parts.map(item => item.key === element.amountPart.key ? { ...item, sign: item.sign === '-' ? '+' : '-' } : item);
+          });
+          remove.addEventListener('click', () => {
+            sheet.parts = sheet.parts.filter(item => item.key !== element.amountPart.key);
+            queueMicrotask(showTotal);
+          });
+          element.className = 'part-row';
+          element.append(sign, toggle, amount, date, remove);
+          element.parts = { sign, toggle };
+        },
+        update(part, element) {
+          const adds = part.sign !== '-';
+
+          element.amountPart = part;
+          element.parts.sign.value = part.sign;
+          element.parts.toggle.textContent = adds ? '+' : '−';
+          element.parts.toggle.setAttribute('aria-label', adds ? 'Adds to the total. Switch to take away' : 'Takes away from the total. Switch to add');
+          queueMicrotask(showTotal);
+        }
+      }));
+    }
+
     const descriptions = fields.querySelector('.combo-list');
 
     if (descriptions) {
@@ -474,6 +580,7 @@ export function createEditor(notify) {
   function prepare(record, { kind, recorded = false, anchor, frequency = '' }) {
     Object.assign(sheet, {
       recorded, kind, repeat: frequency, anchor, today: localToday(), known: suggestedTags(data.book, { kind }), tags: [...(record?.tags ?? [])], tagText: '',
+      parts: (record?.parts ?? []).slice(1).map(part => ({ key: crypto.randomUUID(), sign: part.amount < 0 ? '-' : '+', amount: part.amount, on: part.on })), partsTotal: '',
       description: record?.description ?? '', descriptionFocused: false, descriptionDismissed: false, descriptionActive: -1
     });
   }
@@ -536,7 +643,7 @@ export function createEditor(notify) {
     const repeats = selection('repeat', oneTime ? [['', 'One time'], ...repeatChoices] : repeatChoices, repeat, { 'data-bind': 'repeat', 'data-disabled': 'repeatLocked' });
     const content = [
       ...series ? [dateCard(series, transaction)] : [],
-      amountField(currency, record?.amount, !record || focusAmount),
+      amountField(currency, record?.parts?.[0].amount ?? record?.amount, !record || focusAmount),
       typeField(context === 'new'),
       node('div', { className: 'timing-grid' }, dateField('date', recorded ? today : undefined), field('Repeat', repeats)),
       ...context === 'date' ? [scopeField(series)] : [],
@@ -581,7 +688,8 @@ export function createEditor(notify) {
         return 'Recurring schedule added.';
       }
 
-      const book = await actions.saveTransaction({ ...input, date: when });
+      const parts = sheet.partsHidden ? null : formParts(values, currency, when);
+      const book = await actions.saveTransaction({ ...input, date: when, ...parts && { parts } });
 
       if (transaction) return 'Changes saved.';
 

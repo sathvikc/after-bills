@@ -442,12 +442,49 @@ function tagChange(before, after) {
   return parts.length ? `Tags: ${parts.join(', ')}` : `Tags: ${list(after)}`;
 }
 
+/**
+ * One of a transaction's amounts with its sign and date: "+$20.00 on Dec 22", "−$30.00 on Dec 23".
+ * @param {{amount: number, on: string}} part
+ * @param {string} currency
+ * @param {string} today
+ * @returns {string}
+ */
+export function partLabel(part, currency, today) {
+  return `${part.amount < 0 ? '−' : '+'}${formatMoney(Math.abs(part.amount), currency)} on ${dateLabel(part.on, today)}`;
+}
+
+/**
+ * How a transaction's amounts add up, as a row shows it under the name: "$100.00 − $30.00 + $20.00". Empty for a plain amount.
+ * @param {{parts?: {amount: number}[]}} record
+ * @param {string} currency
+ * @returns {string}
+ */
+export function partsDetail(record, currency) {
+  if (!record.parts?.length) return '';
+
+  return record.parts.map((part, index) => `${index ? (part.amount < 0 ? ' − ' : ' + ') : ''}${formatMoney(Math.abs(part.amount), currency)}`).join('');
+}
+
+/** Amounts added to a transaction or taken off it, in words; going back to one amount says so. */
+function partsChange(before, after, currency, today) {
+  if (!after) return 'Back to one amount';
+
+  const old = new Set((before ?? []).map(part => JSON.stringify(part)));
+  const now = new Set(after.map(part => JSON.stringify(part)));
+  const added = after.slice(before ? 0 : 1).filter(part => !old.has(JSON.stringify(part)));
+  const removed = (before ?? []).filter(part => !now.has(JSON.stringify(part)));
+  const list = parts => parts.map(part => partLabel(part, currency, today)).join(', ');
+
+  return [added.length ? `Amounts: added ${list(added)}` : '', removed.length ? `removed ${list(removed)}` : ''].filter(Boolean).join(', ');
+}
+
 /** One field's change in words, or '' for a field that needs none (the action says it). */
-function fieldLine({ field, before, after }, kind, money, today) {
+function fieldLine({ field, before, after }, kind, money, today, currency) {
   const date = value => value ? dateLabel(value, today) : 'none';
 
   switch (field) {
     case 'amount': return `Amount ${money(before)} → ${money(after)}`;
+    case 'parts': return partsChange(before, after, currency, today);
     case 'description': return `Description "${before}" → "${after}"`;
     case 'tags': return tagChange(before, after);
     case 'date': return `Due ${date(before)} → ${date(after)}`;
@@ -475,13 +512,15 @@ export function describeChange(change, currency, today) {
   const fields = changedFields(change);
   const repeat = fields.some(({ field }) => field === 'frequency' || field === 'every');
   const lines = fields.filter(({ field }) => field !== 'frequency' && field !== 'every')
-    .map(item => fieldLine(item, record.kind, money, today)).filter(Boolean);
+    .map(item => fieldLine(item, record.kind, money, today, currency)).filter(Boolean);
 
   if (repeat) lines.unshift(`Repeat ${frequencyLabel(change.before)} → ${frequencyLabel(change.after)}`);
   if (!change.before || !change.after) {
     const on = record.settledOn ?? record.date ?? record.anchor;
 
     lines.push([money(record.amount), record.frequency ? frequencyLabel(record) : '', on ? dateLabel(on, today) : ''].filter(Boolean).join(' · '));
+
+    if (record.parts) lines.push(partsDetail(record, currency));
   }
 
   return { title, lines };

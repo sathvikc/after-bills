@@ -180,3 +180,15 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .history-list li { display: grid; gap: .1rem; font-size: .84rem; }
 .history-when { font-size: .75rem; }
 .history-line { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* More amounts under the first: a sign that adds or takes away, the amount, its date and a remove button, then the total. */
+.amount-group { display: grid; gap: .45rem; }
+.parts-field { display: grid; gap: .45rem; }
+.part-rows { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.part-row { display: grid; grid-template-columns: 2.75rem minmax(4.5rem, 1fr) 9.75rem 2.75rem; align-items: center; gap: .4rem; }
+.part-row input { min-width: 0; }
+.button.part-sign { min-height: 44px; padding: 0; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.button.part-remove { min-height: 44px; padding: 0; }
+.parts-total { display: flex; justify-content: space-between; align-items: baseline; padding: .1rem .15rem; font-size: .9rem; font-weight: 650; }
+.parts-total strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.button.add-part { display: inline-flex; align-items: center; justify-self: start; gap: .35rem; min-height: 40px; padding-inline: .3rem; font-weight: 650; }
+.button.add-part .icon { width: 1rem; height: 1rem; }
