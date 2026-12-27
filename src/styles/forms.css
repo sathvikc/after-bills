@@ -169,3 +169,14 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
   .combo-list { position: static; max-height: 9rem; margin-top: .3rem; box-shadow: none; overscroll-behavior: contain; }
 }
 .sheet[data-keyboard] .combo-list { position: static; max-height: 9rem; margin-top: .3rem; box-shadow: none; overscroll-behavior: contain; }
+/* A record's history folds at the foot of its sheet: the newest change first, each with when it happened. */
+.history-field { border-top: 1px solid var(--line-soft); padding-top: .35rem; }
+.history-field > summary { display: flex; align-items: center; gap: .55rem; min-height: 44px; font-size: .9rem; font-weight: 650; cursor: pointer; list-style: none; }
+.history-field > summary::-webkit-details-marker { display: none; }
+.history-field > summary > .icon { width: 1.05rem; height: 1.05rem; color: var(--muted); }
+.history-field > summary > .muted { margin-left: auto; font-size: .8rem; font-weight: 450; }
+.history-field > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: .5rem; }
+.history-list { display: grid; gap: .7rem; margin: .2rem 0 .4rem; padding: 0 0 0 .9rem; list-style: none; border-left: 2px solid var(--line-soft); }
+.history-list li { display: grid; gap: .1rem; font-size: .84rem; }
+.history-when { font-size: .75rem; }
+.history-line { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

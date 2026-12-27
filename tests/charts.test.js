@@ -132,7 +132,7 @@ test('books and backups from before charts get All tags or none, and backups car
   const source = saveChart(emptyBook(), { id: 'spend', name: 'Spending', tags: ['Food', 'Car'] });
   const text = exportBackup(source);
 
-  assert.equal(JSON.parse(text).version, 10);
+  assert.equal(JSON.parse(text).version, 11);
   assert.deepEqual(parseBackup(text).charts, source.charts);
 
   const v6 = JSON.parse(text);

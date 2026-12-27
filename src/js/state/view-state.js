@@ -1,6 +1,9 @@
-import { daysBetween, periodStart, stepPeriod } from '../domain/dates.js';
+import { daysBetween, localToday, periodStart, stepPeriod } from '../domain/dates.js';
 import { isFiltering, matchesFilter, tagLabel } from '../domain/filters.js';
-import { tagKey } from '../domain/records.js';
+import { changedFields } from '../domain/history.js';
+import { formatMoney } from '../domain/money.js';
+import { frequencyLabel, tagKey } from '../domain/records.js';
+import { findTransaction } from '../domain/recurrence.js';
 
 export { UNTAGGED } from '../domain/filters.js';
 
@@ -166,24 +169,28 @@ export function nextPerSchedule(pending, today) {
 
 const rows = new WeakMap();
 
+/** A change row's target is read afresh each time, and a schedule's unsaved date is a new object every time: compare it by identity and version. */
+const sameTarget = (a, b) => a === b || (a && b && a.id === b.id && a.version === b.version && a.status === b.status);
+
 /**
  * One stable row object per record and list, so a keyed list skips rows that did not change and still redraws
  * labels when the day turns. `type` is record, pending or schedule. `date` is shown in the row only where no day
  * header above it says it (the Home cards); `next` is a schedule's next unpaid date, `occurrence` that date's
  * transaction (so a Recurring row can mark it paid and open it), and `balance` the cash right after a recorded transaction.
- * @param {'record'|'pending'|'schedule'} type
+ * A change row's `record` is the change and its `target` the transaction or schedule it opens, or null once that is gone.
+ * @param {'record'|'pending'|'schedule'|'change'} type
  * @param {any} record
  * @param {string} today
- * @param {{date?: string, next?: string, occurrence?: any, balance?: bigint|null}} [details]
+ * @param {{date?: string, next?: string, occurrence?: any, balance?: bigint|null, target?: any}} [details]
  */
-export function listRow(type, record, today, { date = '', next = '', occurrence = null, balance = null } = {}) {
+export function listRow(type, record, today, { date = '', next = '', occurrence = null, balance = null, target = null } = {}) {
   const slot = `${type}${date ? ':dated' : ''}`;
   let bySlot = rows.get(record);
   const kept = bySlot?.[slot];
 
   if (!bySlot) rows.set(record, bySlot = {});
-  if (kept?.today !== today || kept.date !== date || kept.next !== next || kept.occurrence !== occurrence || kept.balance !== balance) {
-    bySlot[slot] = { key: `${type}:${record.id}`, type, record, today, date, next, occurrence, balance };
+  if (kept?.today !== today || kept.date !== date || kept.next !== next || kept.occurrence !== occurrence || kept.balance !== balance || !sameTarget(kept.target, target)) {
+    bySlot[slot] = { key: `${type}:${record.id}`, type, record, today, date, next, occurrence, balance, target };
   }
 
   return bySlot[slot];
@@ -242,14 +249,16 @@ const emptyStates = {
   income: ['activity', 'No activity yet', 'No income has been recorded.'],
   expense: ['activity', 'No activity yet', 'No expenses have been recorded.'],
   upcoming: ['upcoming', 'Nothing upcoming', 'Transactions with future dates appear here.'],
-  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add a transaction.']
+  recurring: ['recurring', 'No recurring schedules', 'Choose a repeat option when you add a transaction.'],
+  changes: ['history', 'No changes yet', 'Adding, editing, paying and deleting transactions and schedules shows here.']
 };
 
 /**
  * The book list as keyed sections of keyed days of keyed rows, the result count and the empty state to show.
  * Activity and Upcoming group by month, then day (Upcoming puts Overdue first and lists every date due); Recurring
  * groups active bills and income together in the order they are next due, then stopped schedules by name, each in
- * one untitled day.
+ * one untitled day. Changes lists the book's history newest first by the day each change was made; its period, search
+ * and tags apply to the change's record as it was saved.
  * @param {import('../domain/records.js').Book} book
  * @param {{pending: any[], history: any[], balances?: Map<string, bigint>}} view
  * @param {{today: string, filter: string, search: string, kind: string, tagFilter?: import('../domain/filters.js').TagFilter,
@@ -303,6 +312,16 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
       // Ended schedules sit here too, marked "Ended" on their row, until they are deleted.
       group('h:stopped', 'Paused', schedules.filter(schedule => !running.includes(schedule)), false)
     ];
+  } else if (filter === 'changes') {
+    const changes = (book.changes ?? []).toReversed().filter(change => changeDate(change).startsWith(period));
+    const shown = searchRecords(tagged(changes.map(changeRecord)), search);
+    // A day of changes has no total to show: the same amount can be changed several times.
+    const untotaled = group => ({ ...group, spent: 0n, received: 0n, days: group.days.map(day => ({ ...day, spent: 0n, received: 0n })) });
+
+    groups = sectionsByDay(shown, {
+      prefix: 'c', dateOf: record => changeDate(record.change), sectionOf: date => date.slice(0, 7), sectionTitle: monthTitle, dayTitle: date => dayLabel(date, today),
+      rowOf: record => listRow('change', record.change, today, { target: changeTarget(book, record.change, today) })
+    }).map(untotaled);
   } else {
     const history = view.history.filter(transaction => transaction.settledOn.startsWith(period) && (kind === 'all' || transaction.kind === kind));
 
@@ -332,7 +351,7 @@ export function transactionListing(book, view, { today, filter, search, kind, ta
  */
 export function filterSummary({ filter, kind, filterLabels = [], chartLabel = '', periodLabel = '' }) {
   const parts = [
-    filter === 'upcoming' ? 'Upcoming' : filter === 'recurring' ? 'Recurring' : '',
+    { upcoming: 'Upcoming', recurring: 'Recurring', changes: 'Changes' }[filter] ?? '',
     filter === 'activity' && kind !== 'all' ? (kind === 'income' ? 'Income' : 'Expenses') : '',
     filter === 'recurring' ? '' : periodLabel,
     chartLabel,
@@ -362,4 +381,108 @@ export function tagChoices(tags, taken, search) {
   const query = search.trim().toLocaleLowerCase().replace(/^#/, '');
 
   return tagRows(tags.filter(tag => !taken.has(tagKey(tag)))).filter(row => !query || row.label.toLocaleLowerCase().replace(/^#/, '').includes(query));
+}
+
+/**
+ * The local date a change was made, which the Changes list groups and filters by.
+ * @param {{at: string}} change
+ * @returns {string}
+ */
+export function changeDate(change) {
+  return localToday(new Date(change.at));
+}
+
+/** A change as the record it was saved as, so search and the tag filter read it like any row; it carries the change. */
+function changeRecord(change) {
+  return { ...(change.after ?? change.before), id: change.id, change };
+}
+
+/**
+ * What a change row opens: its transaction or schedule as it is now, or null once it was deleted or the date removed.
+ * @param {import('../domain/records.js').Book} book
+ * @param {import('../domain/history.js').Change} change
+ * @param {string} today
+ * @returns {any}
+ */
+export function changeTarget(book, change, today) {
+  if (change.record === 'schedule') return book.schedules.find(item => item.id === change.recordId) ?? null;
+
+  const transaction = findTransaction(book, change.recordId, today);
+
+  return transaction && transaction.status !== 'skipped' ? transaction : null;
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/**
+ * The time of day a change was made, e.g. "9:41 AM".
+ * @param {{at: string}} change
+ * @returns {string}
+ */
+export function changeTime(change) {
+  return timeFormat.format(new Date(change.at));
+}
+
+const actionTitles = {
+  transaction: {
+    added: () => 'Added', edited: () => 'Edited', paid: kind => kind === 'income' ? 'Marked received' : 'Marked paid',
+    unpaid: kind => kind === 'income' ? 'Receipt undone' : 'Payment undone', skipped: () => 'Date removed', deleted: () => 'Deleted'
+  },
+  schedule: { added: () => 'Schedule added', edited: () => 'Schedule edited', deleted: () => 'Schedule deleted' }
+};
+
+/** Tags added and taken off, in words: "Tags: added #Work, removed #Dining". A change of spelling reads as both. */
+function tagChange(before, after) {
+  const keys = tags => new Set(tags.map(tagKey));
+  const list = tags => tags.map(tag => `#${tag}`).join(' ');
+  const added = after.filter(tag => !keys(before).has(tagKey(tag)));
+  const removed = before.filter(tag => !keys(after).has(tagKey(tag)));
+  const parts = [added.length ? `added ${list(added)}` : '', removed.length ? `removed ${list(removed)}` : ''].filter(Boolean);
+
+  return parts.length ? `Tags: ${parts.join(', ')}` : `Tags: ${list(after)}`;
+}
+
+/** One field's change in words, or '' for a field that needs none (the action says it). */
+function fieldLine({ field, before, after }, kind, money, today) {
+  const date = value => value ? dateLabel(value, today) : 'none';
+
+  switch (field) {
+    case 'amount': return `Amount ${money(before)} → ${money(after)}`;
+    case 'description': return `Description "${before}" → "${after}"`;
+    case 'tags': return tagChange(before, after);
+    case 'date': return `Due ${date(before)} → ${date(after)}`;
+    case 'settledOn': return after ? `${kind === 'income' ? 'Received' : 'Paid'} on ${date(after)}` : '';
+    case 'anchor': return `First date ${date(before)} → ${date(after)}`;
+    case 'endsOn': return `Repeats through ${date(before)} → ${date(after)}`;
+    case 'paused': return after ? 'Paused' : 'Resumed';
+    case 'autopay': return after ? 'Autopay on' : 'Autopay off';
+    default: return '';
+  }
+}
+
+/**
+ * A change in words: what happened, and what it changed. "Edited" with "Amount $5.00 → $6.50"; an added record says
+ * its amount and date, a deleted one what it was.
+ * @param {import('../domain/history.js').Change} change
+ * @param {string} currency
+ * @param {string} today
+ * @returns {{title: string, lines: string[]}}
+ */
+export function describeChange(change, currency, today) {
+  const record = change.after ?? change.before;
+  const money = amount => formatMoney(amount, currency);
+  const title = actionTitles[change.record][change.action]?.(record.kind) ?? 'Changed';
+  const fields = changedFields(change);
+  const repeat = fields.some(({ field }) => field === 'frequency' || field === 'every');
+  const lines = fields.filter(({ field }) => field !== 'frequency' && field !== 'every')
+    .map(item => fieldLine(item, record.kind, money, today)).filter(Boolean);
+
+  if (repeat) lines.unshift(`Repeat ${frequencyLabel(change.before)} → ${frequencyLabel(change.after)}`);
+  if (!change.before || !change.after) {
+    const on = record.settledOn ?? record.date ?? record.anchor;
+
+    lines.push([money(record.amount), record.frequency ? frequencyLabel(record) : '', on ? dateLabel(on, today) : ''].filter(Boolean).join(' · '));
+  }
+
+  return { title, lines };
 }

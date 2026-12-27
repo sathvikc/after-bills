@@ -197,7 +197,7 @@ function filterSheetScreen() {
     ui.typeHidden = filter !== 'activity';
     // Advanced folds Show, Type and When into this one line, so the tags get the room.
     ui.draftBasics = [
-      { activity: 'Activity', upcoming: 'Upcoming', recurring: 'Recurring' }[filter],
+      { activity: 'Activity', upcoming: 'Upcoming', recurring: 'Recurring', changes: 'Changes' }[filter],
       filter === 'activity' ? { all: 'All types', expense: 'Expenses', income: 'Income' }[kind] : '',
       filter === 'recurring' ? '' : month ? monthName.format(new Date(`${year}-${month}-01T00:00`)) : year || 'All years',
       byRow ? 'From Charts' : ''

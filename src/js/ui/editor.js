@@ -4,9 +4,10 @@ import { ariaAttr, classToggle, on, stringAttr } from 'lume-js/handlers';
 import { daysBetween, localToday } from '../domain/dates.js';
 import { moneyInput, parseMoney } from '../domain/money.js';
 import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/records.js';
+import { recordChanges } from '../domain/history.js';
 import { contextualTags, descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
-import { dateLabel } from '../state/view-state.js';
+import { changeDate, changeTime, dateLabel, describeChange } from '../state/view-state.js';
 import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, showSheet, transactionName } from './components.js';
 
 const handlers = [
@@ -153,6 +154,37 @@ function descriptionField() {
         'data-oninput': 'descriptionInput', 'data-onkeydown': 'descriptionKeydown', 'data-onfocus': 'descriptionFocus', 'data-onblur': 'descriptionBlur'
       }),
       node('ul', { id: 'description-options', className: 'combo-list', role: 'listbox', 'aria-label': 'Descriptions you have used', 'data-hidden': 'descriptionClosed' })));
+}
+
+/** The most changes a sheet lists; Changes in Transactions has the rest. */
+const SHEET_CHANGES = 30;
+
+/**
+ * What happened to the record, newest first, folded at the foot of the sheet: when, what, and what changed. A date of a
+ * schedule lists its schedule's changes too. Nothing shows before the first change.
+ * @param {{id: string, seriesId?: string|null}|null} record
+ */
+function historyField(record) {
+  const changes = record ? recordChanges(data.book, record) : [];
+
+  if (!changes.length) return [];
+
+  const today = localToday();
+  const currency = data.book.settings.currency;
+  const items = changes.slice(0, SHEET_CHANGES).map(change => {
+    const { title, lines } = describeChange(change, currency, today);
+    const when = node('span', { className: 'muted history-when', text: `${dateLabel(changeDate(change), today)}, ${changeTime(change)}` });
+    const what = node('strong', { text: title });
+    const details = lines.map(line => node('span', { className: 'history-line', text: line }));
+
+    return node('li', {}, when, what, ...details);
+  });
+  const more = changes.length > SHEET_CHANGES ? [node('p', { className: 'muted', text: 'Older changes are in Transactions, under Changes.' })] : [];
+  const count = changes.length === 1 ? '1 change' : `${changes.length} changes`;
+
+  return [node('details', { className: 'history-field' },
+    node('summary', {}, icon('history'), node('span', { text: 'History' }), node('span', { className: 'muted', text: count })),
+    node('ol', { className: 'history-list' }, ...items), ...more)];
 }
 
 /** Fill the description from the list and close it. */
@@ -479,7 +511,7 @@ export function createEditor(notify) {
   /**
    * The one sheet that adds and edits everything, wherever it is opened. Every case shows the same fields in the same
    * order and leaves out what does not apply: [date card, amount, type, date and repeat, scope, the schedule's options,
-   * description, tags]. A new or one-time transaction can pick a repeat, which makes it a schedule. A date of a
+   * description, tags, history]. A new or one-time transaction can pick a repeat, which makes it a schedule. A date of a
    * schedule, unpaid or paid, changes on its own or, under This and later dates, together with the schedule. A schedule
    * with no date to open shows its options directly.
    * @param {{transaction?: any, schedule?: any, focusAmount?: boolean, income?: boolean}} options
@@ -510,7 +542,8 @@ export function createEditor(notify) {
       ...context === 'date' ? [scopeField(series)] : [],
       customField(series), endField(series?.endsOn ?? ''), autopayField(Boolean(series?.autopay)),
       oneTime ? firstField(!transaction || recorded) : pausedField(Boolean(series?.paused)),
-      descriptionField(), tagField()
+      descriptionField(), tagField(),
+      ...historyField(transaction ?? schedule)
     ];
 
     show(record ? `Edit ${kind}` : 'Add transaction', content, async values => {

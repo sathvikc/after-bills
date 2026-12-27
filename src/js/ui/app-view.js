@@ -11,8 +11,8 @@ const themeKey = 'after-bills-theme:' + new URL('../../../', import.meta.url).pa
 
 function route() {
   const hash = location.hash.slice(1);
-  const filter = hash === 'upcoming' || hash === 'recurring' ? hash : 'activity';
-  const page = hash === 'settings' || hash === 'charts' ? hash : ['transactions', 'activity', 'upcoming', 'recurring'].includes(hash) ? 'transactions' : 'home';
+  const filter = ['upcoming', 'recurring', 'changes'].includes(hash) ? hash : 'activity';
+  const page = hash === 'settings' || hash === 'charts' ? hash : ['transactions', 'activity', 'upcoming', 'recurring', 'changes'].includes(hash) ? 'transactions' : 'home';
 
   return { page, filter };
 }

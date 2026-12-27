@@ -47,7 +47,7 @@ function tagSection() {
 }
 
 function filterSheet() {
-  const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring']], ui.filter, { bind: 'draftFilter' });
+  const view = segmentedChoice('transactions-view', 'Show', [['activity', 'Activity'], ['upcoming', 'Upcoming'], ['recurring', 'Recurring'], ['changes', 'Changes']], ui.filter, { bind: 'draftFilter' });
   const kind = segmentedChoice('activity-kind', 'Type', [['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']], ui.activityKind, { bind: 'draftKind' });
   const tags = tagSection();
   const years = node('select', { 'data-bind': 'draftYear', 'aria-label': 'Year' });
@@ -119,7 +119,7 @@ function keyedList(container, options) {
 }
 
 /**
- * Transactions: search, a filter sheet for the view (Activity, Upcoming, Recurring), type and tag, and the grouped results.
+ * Transactions: search, a filter sheet for the view (Activity, Upcoming, Recurring, Changes), type and tag, and the grouped results.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  * @param {(filter: string) => void} selectFilter
  */

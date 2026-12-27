@@ -1,9 +1,10 @@
 import { chartDetails } from './charts.js';
 import { daysBetween, isDate } from './dates.js';
+import { historyDetails } from './history.js';
 import { transactionDetails, occurrenceId, requireValid, scheduleDetails, settingsDetails, validId } from './records.js';
 
 const FORMAT = 'after-bills';
-const VERSION = 10;
+const VERSION = 11;
 const invalid = 'This backup contains invalid records. No data was imported.';
 
 function omitVersion(record) {
@@ -59,7 +60,7 @@ export function exportBackup(book, at) {
     format: FORMAT,
     version: VERSION,
     ...at ? { exportedAt: at.toISOString() } : {},
-    book: { settings: settingsDetails(book.settings), transactions, schedules, charts: (book.charts ?? []).map(chartDetails) }
+    book: { settings: settingsDetails(book.settings), transactions, schedules, charts: (book.charts ?? []).map(chartDetails), changes: book.changes ?? [] }
   }, null, 2);
 }
 
@@ -68,7 +69,8 @@ export function exportBackup(book, at) {
  * Version 6 has no categories; older files carry theirs into the tags when parsed. Version 7 adds charts,
  * version 8 says what each chart does with spending outside its tags (older charts sum it into Other), and
  * version 9 renames the top-level record from `ledger` to `book` and its `entries` to `transactions`, and version 10
- * adds a chart's tag `filter` ({include, exclude, match}), which an older app would drop without a word.
+ * adds a chart's tag `filter` ({include, exclude, match}), which an older app would drop without a word. Version 11 adds
+ * `changes`, the history of edits to transactions and schedules; older files have none.
  */
 function backupScheduleDetails(value, version) {
   const details = scheduleDetails(value);
@@ -138,7 +140,7 @@ export function parseBackup(text) {
     throw new Error('Choose a valid After Bills JSON backup.');
   }
 
-  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, 9, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
+  requireValid(backup?.format === FORMAT && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, VERSION].includes(backup.version), 'This After Bills backup format is not supported.');
   // Backups before version 9 keep their records under the old names: `ledger`, holding `entries`.
   const old = backup.version < 9;
   const book = old ? backup.ledger : backup.book;
@@ -155,16 +157,20 @@ export function parseBackup(text) {
   const charts = (book.charts ?? []).map(chartDetails);
 
   uniqueIds(charts);
+  requireValid(backup.version < 11 || Array.isArray(book.changes), invalid);
+  const changes = historyDetails(book.changes ?? [], invalid);
 
-  return { settings, transactions, schedules, charts };
+  uniqueIds(changes);
+
+  return { settings, transactions, schedules, charts, changes };
 }
 
 /**
- * The book an import leaves: the backup's settings, transactions, schedules and charts exactly as they were exported,
+ * The book an import leaves: the backup's settings, transactions, schedules, charts and changes exactly as they were exported,
  * in place of this device's. Every record takes the next revision as its version, so a form opened before the
  * import is refused instead of writing over it. When the book already matches the backup, it is returned as is.
  * @param {import('./records.js').Book} book
- * @param {{settings: object, transactions: object[], schedules: object[], charts?: object[]}} backup A parsed backup, or a book.
+ * @param {{settings: object, transactions: object[], schedules: object[], charts?: object[], changes?: object[]}} backup A parsed backup, or a book.
  * @returns {import('./records.js').Book}
  */
 export function replaceBook(book, backup) {
@@ -175,6 +181,7 @@ export function replaceBook(book, backup) {
     settings: settingsDetails(backup.settings),
     transactions: backup.transactions.map(transaction => ({ ...transaction, version })),
     charts: backup.charts ?? [],
+    changes: backup.changes ?? [],
     schedules: backup.schedules.map(schedule => ({
       ...schedule, version, periods: schedule.periods.map(period => ({ ...period, version }))
     }))

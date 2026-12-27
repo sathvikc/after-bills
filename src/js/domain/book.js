@@ -4,6 +4,7 @@ import { addDays, isDate, laterDate, periodEnd } from './dates.js';
 import { transactionDetails, bookTags, matchTagSpelling, normalizeTags, requireValid, settingsDetails, tagKey, validId } from './records.js';
 import { changeSchedule, findTransaction, scheduledTransactions } from './recurrence.js';
 import { isMoney } from './money.js';
+import { renameInHistory } from './history.js';
 
 /**
  * Bills are held through the last day of this month, whenever pay arrives.
@@ -301,7 +302,8 @@ export function changeSettings(book, input, expected) {
 /**
  * Rename a tag on every transaction, schedule and chart. Renaming onto a tag already in use merges the two under the
  * existing spelling; a change of case alone respells the tag. Changed records get a new version, so a form
- * still open on one of them is refused instead of saving the old name back.
+ * still open on one of them is refused instead of saving the old name back. The changes take the new name too, so
+ * a search or filter over changes finds it.
  * @param {import('./records.js').Book} book
  * @param {{from: string, to: string}} input
  * @returns {import('./records.js').Book}
@@ -331,6 +333,7 @@ export function renameTag(book, { from, to }) {
 
       return changed ? { ...record(schedule), periods, version } : schedule;
     }),
+    changes: renameInHistory(book.changes, swap, old),
     charts: (book.charts ?? []).map(chart => ([chart.tags, chart.hidden, chart.filter?.include, chart.filter?.exclude].some(carries) || chart.displayOrder?.includes(`t:${old}`)) ? renamedChart(chart, swap, old, spelled) : chart)
   };
 }

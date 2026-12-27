@@ -441,3 +441,6 @@
 @media (max-height: 360px) {
   .toast { top: max(.55rem, env(safe-area-inset-top, 0px)); bottom: auto; }
 }
+/* A change to a record that is gone reads in place but opens nothing. */
+.change-row .button.transaction-control:disabled { opacity: 1; }
+.change-row.gone .item-name, .change-row.gone .item-amount { color: var(--muted); text-decoration: line-through; }

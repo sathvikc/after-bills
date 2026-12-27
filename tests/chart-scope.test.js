@@ -180,7 +180,7 @@ test('chart filters survive a backup, and version 9 backups still import without
   const book = saveChart(emptyBook(), { id: 'trips', name: 'Trips', tags: ['Food'], rest: 'hide', filter: filter(['Vacation', 'Beach'], ['Work'], 'all') });
   const text = exportBackup(book);
 
-  assert.equal(JSON.parse(text).version, 10);
+  assert.equal(JSON.parse(text).version, 11);
   assert.deepEqual(JSON.parse(text).book.charts.find(chart => chart.id === 'trips').filter, filter(['Vacation', 'Beach'], ['Work'], 'all'));
   assert.deepEqual(parseBackup(text).charts, book.charts);
 

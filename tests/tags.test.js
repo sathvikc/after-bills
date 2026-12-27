@@ -88,7 +88,7 @@ test('backups round-trip tags, records saved before tags export, format 5 catego
 
   const json = JSON.parse(exportBackup(old));
 
-  assert.equal(json.version, 10);
+  assert.equal(json.version, 11);
   assert.deepEqual(replaceBook(emptyBook(), parseBackup(JSON.stringify(json))).schedules[0].tags, []);
 
   const v5 = JSON.parse(exportBackup(book));

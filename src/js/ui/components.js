@@ -4,7 +4,7 @@ import { formatMoney, pastedMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
-import { dateLabel, lateLabel, tagDetail, transactionName } from '../state/view-state.js';
+import { changeTime, dateLabel, describeChange, lateLabel, tagDetail, transactionName } from '../state/view-state.js';
 
 export { dateLabel, transactionName, tagDetail };
 
@@ -61,6 +61,7 @@ const paths = {
   light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z',
   dark: 'M20.9 13.5A9 9 0 0 1 10.5 3.1a9 9 0 1 0 10.4 10.4z',
   check: 'm5 12 4 4L19 6',
+  history: 'M3 12a9 9 0 1 0 2.6-6.4L3 8 M3 3v5h5 M12 7v5l3 2',
   warning: 'M12 8v5m0 3h.01M12 3l10 18H2z',
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v6 M12 7.5h.01',
   archive: 'M4 8V4h16v4z M5 8v12h14V8 M10 12h4',
@@ -560,10 +561,40 @@ function balanceStatus(balance) {
 }
 
 /**
+ * A row of the Changes list: the record as the change left it (as it was, for a deletion), what happened and when on
+ * the date line, and what changed on the detail line. It opens the record as it is now; once that is gone the row only reads.
+ */
+function changeRow(row, element) {
+  const { record: change, target, today } = row;
+  const parts = element.parts;
+  const shown = change.after ?? change.before;
+  const { title, lines } = describeChange(change, currency(), today);
+  const name = transactionName(shown);
+  const time = changeTime(change);
+  const detail = lines.join(' · ');
+
+  element.row = row;
+  recordTile(parts.tile, shown);
+  parts.name.textContent = name;
+  parts.amount.textContent = signedMoney(shown);
+  parts.amount.classList.toggle('positive', shown.kind === 'income');
+  parts.date.textContent = `${time} · ${title}`;
+  parts.date.classList.remove('late');
+  parts.repeat.textContent = '';
+  parts.side.textContent = '';
+  parts.side.hidden = true;
+  parts.detail.textContent = detail;
+  parts.detail.hidden = !detail;
+  parts.edit.disabled = !target;
+  parts.edit.setAttribute('aria-label', `${name}, ${title} at ${time}${detail ? `, ${detail}` : ''}.${target ? ' Open' : ''}`);
+  element.classList.toggle('gone', !target);
+}
+
+/**
  * Repeat options for every transaction list. A row from `listRow` says its type: a recorded transaction shows
  * the balance after it, an unpaid one gets a round check over its icon that marks it paid or received, and a
  * schedule shows its next date. A schedule with an unpaid date gets the same check for that date and opens the same
- * sheet as the date does in Upcoming; one without opens the schedule sheet.
+ * sheet as the date does in Upcoming; one without opens the schedule sheet. A change opens what it changed.
  * @param {ReturnType<typeof import('./editor.js').createEditor>} editor
  */
 export function transactionRows(editor) {
@@ -571,8 +602,18 @@ export function transactionRows(editor) {
     key: row => row.key,
     element: 'li',
     create(row, element) {
-      const open = () => element.row.type === 'schedule' && !element.row.occurrence
-        ? editor.editSchedule(element.row.record) : editor.editTransaction(element.row.occurrence ?? element.row.record);
+      const open = () => {
+        const { type, record, occurrence, target } = element.row;
+
+        if (type === 'change') {
+          if (target?.periods) editor.editSchedule(target);
+          else if (target) editor.editTransaction(target);
+        } else if (type === 'schedule' && !occurrence) {
+          editor.editSchedule(record);
+        } else {
+          editor.editTransaction(occurrence ?? record);
+        }
+      };
       const parts = transactionButton(open);
 
       element.className = row.type === 'record' ? 'record-row' : `record-row ${row.type}-row`;
@@ -609,6 +650,12 @@ export function transactionRows(editor) {
       element.parts = parts;
     },
     update(row, element) {
+      if (row.type === 'change') {
+        changeRow(row, element);
+
+        return;
+      }
+
       const { type, record, date, today } = row;
       const parts = element.parts;
       const title = transactionName(record);

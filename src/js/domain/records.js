@@ -61,7 +61,7 @@ export function requireValid(condition, message) {
 /** @typedef {TransactionDetails & {anchor: string, frequency: string, every?: number, endsOn: string|null, paycheck: boolean, autopay?: boolean}} ScheduleDetails */
 /** @typedef {ScheduleDetails & {from: string, until: string|null, version: number}} SchedulePeriod */
 /** @typedef {ScheduleDetails & {id: string, paused: boolean, periods: SchedulePeriod[], version: number}} Schedule */
-/** @typedef {{revision: number, settings: Settings, transactions: Transaction[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[]}} Book */
+/** @typedef {{revision: number, settings: Settings, transactions: Transaction[], schedules: Schedule[], charts: {id: string, name: string, tags: string[]}[], changes?: import('./history.js').Change[]}} Book */
 
 /** @returns {Book} */
 export function emptyBook() {
@@ -70,7 +70,8 @@ export function emptyBook() {
     settings: { currency: 'USD', openingBalance: 0, theme: 'system' },
     transactions: [],
     schedules: [],
-    charts: [{ ...ALL_TAGS_CHART, tags: [] }]
+    charts: [{ ...ALL_TAGS_CHART, tags: [] }],
+    changes: []
   };
 }
 

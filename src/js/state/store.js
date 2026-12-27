@@ -4,6 +4,7 @@ import { backupTime, exportBackup, parseBackup, replaceBook, sameBackup } from '
 import { localToday } from '../domain/dates.js';
 import { deleteChart, reorderChartTags, reorderCharts, saveChart } from '../domain/charts.js';
 import { changeFromOccurrence, changeRecordAndSchedule, changeSettings, deleteTransaction, renameTag, repeatTransaction, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../domain/book.js';
+import { recordHistory } from '../domain/history.js';
 import { requireValid } from '../domain/records.js';
 import { changeSchedule, deleteSchedule, deleteScheduleFrom } from '../domain/recurrence.js';
 import { createDatabase, storageName } from './database.js';
@@ -277,7 +278,7 @@ async function importText(text, { keepPrevious = true } = {}) {
     replaced = next !== current;
 
     return next;
-  }, { keepPrevious });
+  }, { keepPrevious, track: false });
 
   if (keepPrevious) {
     // Filters picked for the old book could hide everything in the new one.
@@ -297,8 +298,18 @@ function requestPersistence() {
     .catch(() => false);
 }
 
-async function write(operation, options) {
-  const snapshot = await database.write(book => operation(book, localToday()), options);
+/**
+ * Apply an operation to the stored book and publish the result. Each change to a transaction or schedule goes into the
+ * book's history in the same write, unless `track` is false: an import or restore brings the backup's own history, and
+ * a tag rename renames the tag inside the history instead of adding a change for every record that carries it.
+ */
+async function write(operation, { track = true, ...options } = {}) {
+  const snapshot = await database.write(book => {
+    const today = localToday();
+    const next = operation(book, today);
+
+    return track ? recordHistory(book, next, { today, at: new Date().toISOString(), newId: () => crypto.randomUUID() }) : next;
+  }, options);
 
   accept(snapshot);
   ui.storageError = '';
@@ -340,7 +351,7 @@ export const actions = {
   deleteChart: id => write(book => deleteChart(book, id)),
   reorderCharts: (ids, expected) => write(book => reorderCharts(book, ids, expected)),
   reorderChartTags: input => write(book => reorderChartTags(book, input)),
-  renameTag: input => write(book => renameTag(book, input)),
+  renameTag: input => write(book => renameTag(book, input), { track: false }),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.
    * @returns {Promise<{replaced: boolean, transactions: number, schedules: number, charts: number}>}
@@ -351,7 +362,7 @@ export const actions = {
     const previous = await database.readPrevious();
 
     requireValid(previous, 'There is no data from before an import on this device.');
-    await write(current => replaceBook(current, previous.book), { keepPrevious: true });
+    await write(current => replaceBook(current, previous.book), { keepPrevious: true, track: false });
     await loadPrevious();
   },
   loadPrevious: () => loadPrevious(),
