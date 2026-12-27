@@ -1,10 +1,13 @@
 import { findTransaction } from './recurrence.js';
 import { isDate } from './dates.js';
 import { isMoney } from './money.js';
-import { normalizeTags, requireValid, tagKey, validId } from './records.js';
+import { normalizeTags, requireValid, validId } from './records.js';
 
-/** The most changes a book keeps. The oldest go first. */
-export const HISTORY_LIMIT = 1000;
+/** The most changes a book keeps for one record; its oldest go first, so a change made to many records at once never pushes out another record's history. */
+export const RECORD_HISTORY_LIMIT = 50;
+
+/** The most changes a book keeps in all. The oldest go first. */
+export const HISTORY_LIMIT = 5000;
 
 const transactionFields = ['kind', 'amount', 'description', 'tags', 'date', 'status', 'settledOn', 'seriesId'];
 const scheduleFields = ['kind', 'amount', 'description', 'tags', 'anchor', 'frequency', 'every', 'endsOn', 'paused', 'autopay'];
@@ -113,7 +116,26 @@ export function recordHistory(before, after, { today, at, newId }) {
   const kept = (after.changes ?? []).map(entry => moved.has(entry.recordId) ? { ...entry, recordId: moved.get(entry.recordId) } : entry);
   const added = entries.map(entry => ({ id: newId(), at, ...entry }));
 
-  return { ...after, changes: [...kept, ...added].slice(-HISTORY_LIMIT) };
+  return { ...after, changes: trimHistory([...kept, ...added]) };
+}
+
+/** Keep each record's newest changes up to its limit, and the newest in all up to the book's. */
+function trimHistory(changes) {
+  const counts = new Map();
+  const kept = [];
+
+  for (const change of changes.toReversed()) {
+    const count = counts.get(change.recordId) ?? 0;
+
+    if (count >= RECORD_HISTORY_LIMIT) continue;
+
+    counts.set(change.recordId, count + 1);
+    kept.push(change);
+
+    if (kept.length >= HISTORY_LIMIT) break;
+  }
+
+  return kept.reverse();
 }
 
 /**
@@ -140,21 +162,6 @@ export function changedFields(change) {
     .map(field => ({ field, before: change.before[field], after: change.after[field] }));
 }
 
-/**
- * Rename a tag inside every snapshot of the history, so filters and searches over changes find the new name.
- * @param {Change[]} history
- * @param {(tags: string[]) => string[]} swap
- * @param {string} old The renamed tag's key.
- * @returns {Change[]}
- */
-export function renameInHistory(history = [], swap, old) {
-  const carries = tags => (tags ?? []).some(tag => tagKey(tag) === old);
-  const rename = shot => shot && carries(shot.tags) ? { ...shot, tags: swap(shot.tags) } : shot;
-
-  return history.map(entry => carries(entry.before?.tags) || carries(entry.after?.tags)
-    ? { ...entry, before: rename(entry.before), after: rename(entry.after) } : entry);
-}
-
 function validSnapshot(shot) {
   return shot === null || (shot && typeof shot === 'object' && ['expense', 'income'].includes(shot.kind) && isMoney(shot.amount) &&
     typeof shot.description === 'string' && Array.isArray(shot.tags) && (shot.date === undefined || shot.date === null || isDate(shot.date)));
@@ -169,7 +176,7 @@ function validSnapshot(shot) {
 export function historyDetails(value = [], message) {
   requireValid(Array.isArray(value), message);
 
-  return value.slice(-HISTORY_LIMIT).map(entry => {
+  const changes = value.map(entry => {
     requireValid(entry && validId(entry.id) && typeof entry.at === 'string' && !Number.isNaN(Date.parse(entry.at)) &&
       ['transaction', 'schedule'].includes(entry.record) && typeof entry.recordId === 'string' && entry.recordId.length <= 120 &&
       actions.includes(entry.action) && validSnapshot(entry.before) && validSnapshot(entry.after) && (entry.before || entry.after), message);
@@ -179,4 +186,6 @@ export function historyDetails(value = [], message) {
 
     return { id, at, record, recordId, action, before: clean(entry.before), after: clean(entry.after) };
   });
+
+  return trimHistory(changes);
 }

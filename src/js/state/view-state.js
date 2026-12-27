@@ -431,58 +431,122 @@ const actionTitles = {
   schedule: { added: () => 'Schedule added', edited: () => 'Schedule edited', deleted: () => 'Schedule deleted' }
 };
 
-/** Tags added and taken off, in words: "Tags: added #Work, removed #Dining". A change of spelling reads as both. */
-function tagChange(before, after) {
-  const keys = tags => new Set(tags.map(tagKey));
-  const list = tags => tags.map(tag => `#${tag}`).join(' ');
-  const added = after.filter(tag => !keys(before).has(tagKey(tag)));
-  const removed = before.filter(tag => !keys(after).has(tagKey(tag)));
-  const parts = [added.length ? `added ${list(added)}` : '', removed.length ? `removed ${list(removed)}` : ''].filter(Boolean);
+const actionTones = { added: 'positive', paid: 'positive', deleted: 'negative', skipped: 'negative' };
 
-  return parts.length ? `Tags: ${parts.join(', ')}` : `Tags: ${list(after)}`;
-}
+/** The order fields read in, the same in every change, and what each is called. */
+const transactionRows = [['amount', 'Amount'], ['status', 'Status'], ['date', 'Date'], ['description', 'Description'], ['tags', 'Tags']];
+const scheduleRows = [
+  ['amount', 'Amount'], ['repeat', 'Repeats'], ['anchor', 'First date'], ['endsOn', 'Repeats through'], ['autopay', 'Autopay'],
+  ['paused', 'Status'], ['description', 'Description'], ['tags', 'Tags']
+];
 
-/** One field's change in words, or '' for a field that needs none (the action says it). */
-function fieldLine({ field, before, after }, kind, money, today) {
-  const date = value => value ? dateLabel(value, today) : 'none';
+/** Each field of a saved record as text, keyed by row: the same words wherever a change shows it. */
+function shownFields(record, kind, schedule, currency, today) {
+  const date = value => value ? dateLabel(value, today) : 'None';
+  const text = {
+    amount: formatMoney(record.amount, currency),
+    description: record.description || 'None',
+    tags: record.tags?.length ? record.tags.map(tag => `#${tag}`).join(' ') : 'None'
+  };
 
-  switch (field) {
-    case 'amount': return `Amount ${money(before)} → ${money(after)}`;
-    case 'description': return `Description "${before}" → "${after}"`;
-    case 'tags': return tagChange(before, after);
-    case 'date': return `Due ${date(before)} → ${date(after)}`;
-    case 'settledOn': return after ? `${kind === 'income' ? 'Received' : 'Paid'} on ${date(after)}` : '';
-    case 'anchor': return `First date ${date(before)} → ${date(after)}`;
-    case 'endsOn': return `Repeats through ${date(before)} → ${date(after)}`;
-    case 'paused': return after ? 'Paused' : 'Resumed';
-    case 'autopay': return after ? 'Autopay on' : 'Autopay off';
-    default: return '';
+  if (schedule) {
+    return {
+      ...text, repeat: frequencyLabel(record), anchor: date(record.anchor), endsOn: date(record.endsOn),
+      autopay: record.autopay ? 'On' : 'Off', paused: record.paused ? 'Paused' : 'Running'
+    };
   }
+
+  const paid = kind === 'income' ? 'Received' : 'Paid';
+  const status = { posted: `${paid} ${date(record.settledOn)}`, pending: 'Unpaid', skipped: 'Removed' }[record.status] ?? '';
+
+  return { ...text, status, date: date(record.date) };
 }
 
 /**
- * A change in words: what happened, and what it changed. "Edited" with "Amount $5.00 → $6.50"; an added record says
- * its amount and date, a deleted one what it was.
+ * A change in words, the same shape for every kind of change: what happened, then a row for each field it touched
+ * with the value before and after. An added or deleted record lists every field it has, with one value.
  * @param {import('../domain/history.js').Change} change
  * @param {string} currency
  * @param {string} today
- * @returns {{title: string, lines: string[]}}
+ * @returns {{title: string, tone: string, fields: {label: string, before: string|null, after: string|null}[]}}
  */
 export function describeChange(change, currency, today) {
   const record = change.after ?? change.before;
-  const money = amount => formatMoney(amount, currency);
+  const schedule = change.record === 'schedule';
   const title = actionTitles[change.record][change.action]?.(record.kind) ?? 'Changed';
-  const fields = changedFields(change);
-  const repeat = fields.some(({ field }) => field === 'frequency' || field === 'every');
-  const lines = fields.filter(({ field }) => field !== 'frequency' && field !== 'every')
-    .map(item => fieldLine(item, record.kind, money, today)).filter(Boolean);
+  const before = change.before && shownFields(change.before, record.kind, schedule, currency, today);
+  const after = change.after && shownFields(change.after, record.kind, schedule, currency, today);
+  const rows = schedule ? scheduleRows : transactionRows;
+  // A paid date says when in its status, so its own date only shows while it is unpaid.
+  const hidden = key => !schedule && key === 'date' && record.status === 'posted' && (!change.before || !change.after);
+  // An added or deleted record leaves out fields it never set.
+  const unset = { description: 'None', tags: 'None', endsOn: 'None', autopay: 'Off', paused: 'Running' };
+  const empty = key => (before ?? after)[key] === unset[key];
 
-  if (repeat) lines.unshift(`Repeat ${frequencyLabel(change.before)} → ${frequencyLabel(change.after)}`);
-  if (!change.before || !change.after) {
-    const on = record.settledOn ?? record.date ?? record.anchor;
+  if (!before || !after) {
+    const one = before ?? after;
 
-    lines.push([money(record.amount), record.frequency ? frequencyLabel(record) : '', on ? dateLabel(on, today) : ''].filter(Boolean).join(' · '));
+    return { title, tone: actionTones[change.action] ?? 'neutral', fields: rows.filter(([key]) => !hidden(key) && !empty(key)).map(([key, label]) => ({ label, before: null, after: one[key] })) };
   }
 
-  return { title, lines };
+  const fields = rows.filter(([key]) => before[key] !== after[key]).map(([key, label]) => ({ label, before: before[key], after: after[key] }));
+
+  return { title, tone: actionTones[change.action] ?? 'neutral', fields };
+}
+
+/** What a Changes row says of an added or deleted record: its amount and when; the sheet lists the rest. */
+const summaryLabels = new Set(['Amount', 'Status', 'Date', 'Repeats']);
+
+/**
+ * A change's fields on one line, as a Changes row shows them: "Amount $5.00 → $6.50 · Tags #Dining → #Work". An added or
+ * deleted record says only its amount and when.
+ * @param {{fields: {label: string, before: string|null, after: string|null}[]}} described
+ * @returns {string}
+ */
+export function fieldsLine({ fields }) {
+  const oneSided = fields.every(field => field.before === null);
+
+  return fields.filter(field => !oneSided || summaryLabels.has(field.label))
+    .map(({ label, before, after }) => before === null ? `${label} ${after}` : `${label} ${before} → ${after}`).join(' · ');
+}
+
+const dayTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const yearDayTime = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/**
+ * When a change was made, as its history entry heads it: "Today, 9:34 AM", "Yesterday, 6:10 PM", "Thu, Dec 24, 9:33 AM",
+ * with the year for an earlier year.
+ * @param {{at: string}} change
+ * @param {string} today
+ * @returns {string}
+ */
+export function changeWhen(change, today) {
+  const date = changeDate(change);
+  const named = ({ 0: 'Today', [-1]: 'Yesterday' })[daysBetween(today, date)];
+
+  if (named) return `${named}, ${changeTime(change)}`;
+
+  return (date.slice(0, 4) === today.slice(0, 4) ? dayTime : yearDayTime).format(new Date(change.at));
+}
+
+/**
+ * The history a record's sheet shows, newest first: each change, then, when the record was saved before history was
+ * kept, its values as the oldest tracked change found them (for a date, its schedule's when that changed first), so the
+ * list starts from how the record began.
+ * @param {import('../domain/history.js').Change[]} changes The record's changes, newest first.
+ * @param {string} currency
+ * @param {string} today
+ * @returns {{key: string, when: string, title: string, tone: string, fields: {label: string, before: string|null, after: string|null}[]}[]}
+ */
+export function historyEntries(changes, currency, today) {
+  const entries = changes.map(change => ({ key: change.id, when: changeWhen(change, today), ...describeChange(change, currency, today) }));
+  const first = changes.at(-1);
+
+  if (first && first.action !== 'added' && first.before) {
+    const start = describeChange({ ...first, action: 'added', after: first.before, before: null }, currency, today);
+
+    entries.push({ key: 'start', when: 'Before history started', ...start, title: 'Saved as', tone: 'neutral' });
+  }
+
+  return entries;
 }

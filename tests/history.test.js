@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, parseBackup, replaceBook } from '../src/js/domain/backup.js';
 import { deleteTransaction, renameTag, saveTransaction, settleTransaction, skipTransaction, undoSettle } from '../src/js/domain/book.js';
-import { changedFields, HISTORY_LIMIT, recordChanges, recordHistory } from '../src/js/domain/history.js';
+import { changedFields, RECORD_HISTORY_LIMIT, recordChanges, recordHistory } from '../src/js/domain/history.js';
 import { emptyBook } from '../src/js/domain/records.js';
 import { changeSchedule, deleteSchedule, findTransaction } from '../src/js/domain/recurrence.js';
 
@@ -103,26 +103,31 @@ test('deleting a schedule keeps its recorded payments as one-time ones, with the
   assert.deepEqual(recordChanges(book, kept).map(change => change.action), ['paid']);
 });
 
-test('renaming a tag renames it in the history and adds no change', () => {
+test('renaming a tag is an edit of every record that carries it, and earlier changes keep the old name', () => {
   let book = apply(emptyBook(), current => saveTransaction(current, coffee, today));
 
-  book = renameTag(book, { from: 'Dining', to: 'Cafes' });
+  book = apply(book, current => renameTag(current, { from: 'Dining', to: 'Cafes' }));
 
-  assert.equal(book.changes.length, 1);
-  assert.deepEqual(book.changes[0].after.tags, ['Cafes']);
+  assert.deepEqual(book.changes.map(change => change.action), ['added', 'edited']);
+  assert.deepEqual(book.changes[0].after.tags, ['Dining']);
+  assert.deepEqual(changedFields(book.changes[1]), [{ field: 'tags', before: ['Dining'], after: ['Cafes'] }]);
 });
 
-test('the history keeps the newest changes up to its limit', () => {
-  let book = { ...emptyBook(), changes: Array.from({ length: HISTORY_LIMIT }, (_, index) => ({
-    id: `old-${index}`, at: '2026-01-01T00:00:00.000Z', record: 'transaction', recordId: `x${index}`, action: 'added', before: null,
-    after: { kind: 'expense', amount: 1, description: '', tags: [], date: '2026-01-01', status: 'posted', settledOn: '2026-01-01', seriesId: null }
-  })) };
+test('each record keeps its newest changes up to its limit, so many changes to one never push out another', () => {
+  const after = { kind: 'expense', amount: 1, description: '', tags: [], date: '2026-01-01', status: 'posted', settledOn: '2026-01-01', seriesId: null };
+  let book = { ...emptyBook(), changes: [
+    { id: 'other', at: '2025-01-01T00:00:00.000Z', record: 'transaction', recordId: 'other', action: 'added', before: null, after },
+    ...Array.from({ length: RECORD_HISTORY_LIMIT }, (_, index) => ({
+      id: `old-${index}`, at: '2026-01-01T00:00:00.000Z', record: 'transaction', recordId: 'coffee', action: 'edited', before: after, after
+    }))
+  ] };
 
   book = apply(book, current => saveTransaction(current, coffee, today));
 
-  assert.equal(book.changes.length, HISTORY_LIMIT);
-  assert.equal(book.changes[0].id, 'old-1');
-  assert.equal(book.changes.at(-1).recordId, 'coffee');
+  assert.equal(book.changes.length, RECORD_HISTORY_LIMIT + 1);
+  assert.equal(book.changes[0].id, 'other');
+  assert.equal(book.changes[1].id, 'old-1');
+  assert.equal(book.changes.at(-1).action, 'added');
 });
 
 test('backups carry the history, and older backups import with none', () => {
@@ -154,13 +159,19 @@ test('a change reads as what happened and what it changed', async () => {
 
   const [added, edited] = book.changes;
 
-  assert.equal(describeChange(added, 'USD', today).title, 'Added');
-  assert.match(describeChange(added, 'USD', today).lines[0], /^\$5\.00 · Dec 20$/);
-  assert.deepEqual(describeChange(edited, 'USD', today), { title: 'Edited', lines: ['Amount $5.00 → $6.50', 'Tags: added #Work, removed #Dining'] });
+  assert.deepEqual(describeChange(added, 'USD', today), { title: 'Added', tone: 'positive', fields: [
+    { label: 'Amount', before: null, after: '$5.00' }, { label: 'Status', before: null, after: 'Paid Dec 20' },
+    { label: 'Description', before: null, after: 'Coffee' }, { label: 'Tags', before: null, after: '#Dining' }
+  ] });
+  assert.deepEqual(describeChange(edited, 'USD', today), { title: 'Edited', tone: 'neutral', fields: [
+    { label: 'Amount', before: '$5.00', after: '$6.50' }, { label: 'Tags', before: '#Dining', after: '#Work' }
+  ] });
 
   book = apply(emptyBook(), current => changeSchedule(current, rent, today));
   book = apply(book, current => changeSchedule(current, { ...rent, frequency: 'months', every: 3, autopay: true, expectedVersion: current.schedules[0].version }, today));
-  assert.deepEqual(describeChange(book.changes.at(-1), 'USD', today), { title: 'Schedule edited', lines: ['Repeat Monthly → Every 3 months', 'Autopay on'] });
+  assert.deepEqual(describeChange(book.changes.at(-1), 'USD', today).fields, [
+    { label: 'Repeats', before: 'Monthly', after: 'Every 3 months' }, { label: 'Autopay', before: 'Off', after: 'On' }
+  ]);
 });
 
 test('Changes lists the history newest first by day, searches the saved record and opens nothing once it is gone', async () => {
@@ -181,4 +192,14 @@ test('Changes lists the history newest first by day, searches the saved record a
   assert.equal(transactionListing(book, view, { today, filter: 'changes', search: 'lunch', kind: 'all' }).count, 1);
   assert.equal(transactionListing(book, view, { today, filter: 'changes', search: '', kind: 'all', period: '2026-11' }).empty.title, 'No matching transactions');
   assert.equal(transactionListing(emptyBook(), view, { today, filter: 'changes', search: '', kind: 'all' }).empty.title, 'No changes yet');
+});
+
+test('a sheet\'s history heads each change with when it happened and starts from how an older record was saved', async () => {
+  const { historyEntries } = await import('../src/js/state/view-state.js');
+  const old = { ...emptyBook(), transactions: [{ ...coffee, status: 'posted', settledOn: '2026-12-01', seriesId: null, occurrenceOn: null, date: '2026-12-01', version: 1 }] };
+  const book = apply(old, current => saveTransaction(current, { ...coffee, amount: 700, date: '2026-12-01', expectedVersion: 1 }, today), '2026-12-20T09:34:00');
+  const entries = historyEntries(recordChanges(book, { id: 'coffee' }), 'USD', today);
+
+  assert.deepEqual(entries.map(entry => [entry.when, entry.title]), [['Today, 9:34 AM', 'Edited'], ['Before history started', 'Saved as']]);
+  assert.deepEqual(entries[1].fields.map(field => `${field.label} ${field.after}`), ['Amount $5.00', 'Status Paid Dec 1', 'Description Coffee', 'Tags #Dining']);
 });

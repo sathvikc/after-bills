@@ -300,8 +300,8 @@ function requestPersistence() {
 
 /**
  * Apply an operation to the stored book and publish the result. Each change to a transaction or schedule goes into the
- * book's history in the same write, unless `track` is false: an import or restore brings the backup's own history, and
- * a tag rename renames the tag inside the history instead of adding a change for every record that carries it.
+ * book's history in the same write, a tag rename's too, unless `track` is false: an import or restore brings the backup's
+ * own history.
  */
 async function write(operation, { track = true, ...options } = {}) {
   const snapshot = await database.write(book => {
@@ -351,7 +351,7 @@ export const actions = {
   deleteChart: id => write(book => deleteChart(book, id)),
   reorderCharts: (ids, expected) => write(book => reorderCharts(book, ids, expected)),
   reorderChartTags: input => write(book => reorderChartTags(book, input)),
-  renameTag: input => write(book => renameTag(book, input), { track: false }),
+  renameTag: input => write(book => renameTag(book, input)),
   /**
    * Replace this device's book with backup text, keeping the replaced one so it can be restored.
    * @returns {Promise<{replaced: boolean, transactions: number, schedules: number, charts: number}>}

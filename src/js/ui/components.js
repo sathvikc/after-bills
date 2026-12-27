@@ -4,7 +4,7 @@ import { formatMoney, pastedMoney, typedMoney } from '../domain/money.js';
 import { remotes } from '../state/remotes.js';
 import { actions, data, ui } from '../state/store.js';
 import { frequencyLabel, tagKey } from '../domain/records.js';
-import { changeTime, dateLabel, describeChange, lateLabel, tagDetail, transactionName } from '../state/view-state.js';
+import { changeTime, dateLabel, describeChange, fieldsLine, lateLabel, tagDetail, transactionName } from '../state/view-state.js';
 
 export { dateLabel, transactionName, tagDetail };
 
@@ -561,17 +561,19 @@ function balanceStatus(balance) {
 }
 
 /**
- * A row of the Changes list: the record as the change left it (as it was, for a deletion), what happened and when on
- * the date line, and what changed on the detail line. It opens the record as it is now; once that is gone the row only reads.
+ * A row of the Changes list, the same shape for every change: the record as it is now (as it was, once deleted), then
+ * the time and what happened, then each field the change touched with its value before and after. It opens the
+ * record; once that is gone the row only reads.
  */
 function changeRow(row, element) {
   const { record: change, target, today } = row;
   const parts = element.parts;
-  const shown = change.after ?? change.before;
-  const { title, lines } = describeChange(change, currency(), today);
+  const shown = target?.status === 'skipped' || !target ? change.after ?? change.before : target;
+  const described = describeChange(change, currency(), today);
+  const title = described.title;
   const name = transactionName(shown);
   const time = changeTime(change);
-  const detail = lines.join(' · ');
+  const detail = fieldsLine(described);
 
   element.row = row;
   recordTile(parts.tile, shown);

@@ -7,7 +7,7 @@ import { matchTagSpelling, MAX_TAGS, repeatUnits, tagKey } from '../domain/recor
 import { recordChanges } from '../domain/history.js';
 import { contextualTags, descriptionSuggestions, descriptionTags, suggestedTags } from '../domain/suggestions.js';
 import { actions, data } from '../state/store.js';
-import { changeDate, changeTime, dateLabel, describeChange } from '../state/view-state.js';
+import { dateLabel, historyEntries } from '../state/view-state.js';
 import { bankAmount, button, closeOnBackdrop, field, icon, node, repeatDetail, segmentedChoice, selection, showSheet, transactionName } from './components.js';
 
 const handlers = [
@@ -156,35 +156,33 @@ function descriptionField() {
       node('ul', { id: 'description-options', className: 'combo-list', role: 'listbox', 'aria-label': 'Descriptions you have used', 'data-hidden': 'descriptionClosed' })));
 }
 
-/** The most changes a sheet lists; Changes in Transactions has the rest. */
-const SHEET_CHANGES = 30;
-
 /**
- * What happened to the record, newest first, folded at the foot of the sheet: when, what, and what changed. A date of a
- * schedule lists its schedule's changes too. Nothing shows before the first change.
+ * A record's history at the foot of its sheet, newest first, each change in the same shape: when (the strongest line),
+ * what happened, then a row for each field it touched, the old value struck through beside the new one. A date of a
+ * schedule lists its schedule's changes too. A record saved before history was kept ends with how it was then.
  * @param {{id: string, seriesId?: string|null}|null} record
  */
 function historyField(record) {
-  const changes = record ? recordChanges(data.book, record) : [];
+  if (!record) return [];
 
-  if (!changes.length) return [];
+  const entries = historyEntries(recordChanges(data.book, record), data.book.settings.currency, localToday());
+  const items = entries.map(entry => {
+    const when = node('p', { className: 'history-when', text: entry.when });
+    const what = node('p', { className: 'history-what', text: entry.title });
+    const fields = entry.fields.map(({ label, before, after }) => {
+      const value = before === null ? [node('span', { className: 'history-new', text: after })]
+        : [node('s', { className: 'history-old', text: before }), node('span', { className: 'history-arrow', 'aria-hidden': 'true', text: '→' }), node('span', { className: 'visually-hidden', text: ' changed to ' }), node('span', { className: 'history-new', text: after })];
 
-  const today = localToday();
-  const currency = data.book.settings.currency;
-  const items = changes.slice(0, SHEET_CHANGES).map(change => {
-    const { title, lines } = describeChange(change, currency, today);
-    const when = node('span', { className: 'muted history-when', text: `${dateLabel(changeDate(change), today)}, ${changeTime(change)}` });
-    const what = node('strong', { text: title });
-    const details = lines.map(line => node('span', { className: 'history-line', text: line }));
+      return node('div', {}, node('dt', { text: label }), node('dd', {}, ...value));
+    });
 
-    return node('li', {}, when, what, ...details);
+    return node('li', { className: `history-entry ${entry.tone}` }, when, what, ...fields.length ? [node('dl', { className: 'history-fields' }, ...fields)] : []);
   });
-  const more = changes.length > SHEET_CHANGES ? [node('p', { className: 'muted', text: 'Older changes are in Transactions, under Changes.' })] : [];
-  const count = changes.length === 1 ? '1 change' : `${changes.length} changes`;
+  const body = items.length ? node('ol', { className: 'history-list' }, ...items)
+    : node('p', { className: 'muted history-empty', text: 'No edits yet. Changes you make from now on show here.' });
 
-  return [node('details', { className: 'history-field' },
-    node('summary', {}, icon('history'), node('span', { text: 'History' }), node('span', { className: 'muted', text: count })),
-    node('ol', { className: 'history-list' }, ...items), ...more)];
+  return [node('section', { className: 'history-field', 'aria-labelledby': 'history-title' },
+    node('h3', { id: 'history-title', className: 'history-title' }, icon('history'), node('span', { text: 'History' })), body)];
 }
 
 /** Fill the description from the list and close it. */
