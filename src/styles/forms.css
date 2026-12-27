@@ -184,7 +184,6 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-inline-start: aut
 .history-entry.positive::before { background: var(--income-ink); }
 .history-entry.negative::before { background: var(--danger); }
 .history-when { color: var(--ink); font-size: .9rem; font-weight: 700; }
-.history-what { color: var(--ink); font-size: .84rem; font-weight: 550; }
 .history-fields { display: grid; gap: .25rem; margin: .3rem 0 0; padding: .55rem .7rem; border-radius: .6rem; background: var(--subtle); }
 .history-fields > div { display: grid; grid-template-columns: 5.9rem minmax(0, 1fr); gap: .5rem; align-items: baseline; font-size: .82rem; }
 .history-fields dt { color: var(--muted); font-weight: 500; }

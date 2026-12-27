@@ -157,9 +157,9 @@ function descriptionField() {
 }
 
 /**
- * A record's history at the foot of its sheet, newest first, each change in the same shape: when (the strongest line),
- * what happened, then a row for each field it touched, the old value struck through beside the new one. A date of a
- * schedule lists its schedule's changes too. A record saved before history was kept ends with how it was then.
+ * A record's history at the foot of its sheet, newest first, each change in the same shape: when, then a card with a
+ * row for each field it touched, the old value struck through beside the new one. A date of a schedule lists its
+ * schedule's changes too.
  * @param {{id: string, seriesId?: string|null}|null} record
  */
 function historyField(record) {
@@ -168,7 +168,6 @@ function historyField(record) {
   const entries = historyEntries(recordChanges(data.book, record), data.book.settings.currency, localToday());
   const items = entries.map(entry => {
     const when = node('p', { className: 'history-when', text: entry.when });
-    const what = node('p', { className: 'history-what', text: entry.title });
     const fields = entry.fields.map(({ label, before, after }) => {
       const value = before === null ? [node('span', { className: 'history-new', text: after })]
         : [node('s', { className: 'history-old', text: before }), node('span', { className: 'history-arrow', 'aria-hidden': 'true', text: '→' }), node('span', { className: 'visually-hidden', text: ' changed to ' }), node('span', { className: 'history-new', text: after })];
@@ -176,7 +175,7 @@ function historyField(record) {
       return node('div', {}, node('dt', { text: label }), node('dd', {}, ...value));
     });
 
-    return node('li', { className: `history-entry ${entry.tone}` }, when, what, ...fields.length ? [node('dl', { className: 'history-fields' }, ...fields)] : []);
+    return node('li', { className: `history-entry ${entry.tone}` }, when, ...fields.length ? [node('dl', { className: 'history-fields' }, ...fields)] : []);
   });
   const body = items.length ? node('ol', { className: 'history-list' }, ...items)
     : node('p', { className: 'muted history-empty', text: 'No edits yet. Changes you make from now on show here.' });

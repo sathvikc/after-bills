@@ -562,7 +562,7 @@ function balanceStatus(balance) {
 
 /**
  * A row of the Changes list, the same shape for every change: the record as it is now (as it was, once deleted), then
- * the time and what happened, then each field the change touched with its value before and after. It opens the
+ * the time, then each field the change touched with its value before and after. It opens the
  * record; once that is gone the row only reads.
  */
 function changeRow(row, element) {
@@ -571,6 +571,7 @@ function changeRow(row, element) {
   const shown = target?.status === 'skipped' || !target ? change.after ?? change.before : target;
   const described = describeChange(change, currency(), today);
   const title = described.title;
+  // A deleted record is struck through, so the row needs no word for what happened; the screen reader still hears it.
   const name = transactionName(shown);
   const time = changeTime(change);
   const detail = fieldsLine(described);
@@ -580,7 +581,7 @@ function changeRow(row, element) {
   parts.name.textContent = name;
   parts.amount.textContent = signedMoney(shown);
   parts.amount.classList.toggle('positive', shown.kind === 'income');
-  parts.date.textContent = `${time} · ${title}`;
+  parts.date.textContent = time;
   parts.date.classList.remove('late');
   parts.repeat.textContent = '';
   parts.side.textContent = '';

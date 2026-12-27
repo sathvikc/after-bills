@@ -530,23 +530,16 @@ export function changeWhen(change, today) {
 }
 
 /**
- * The history a record's sheet shows, newest first: each change, then, when the record was saved before history was
- * kept, its values as the oldest tracked change found them (for a date, its schedule's when that changed first), so the
- * list starts from how the record began.
+ * The history a record's sheet shows, newest first: when each change was made and the fields it touched.
  * @param {import('../domain/history.js').Change[]} changes The record's changes, newest first.
  * @param {string} currency
  * @param {string} today
- * @returns {{key: string, when: string, title: string, tone: string, fields: {label: string, before: string|null, after: string|null}[]}[]}
+ * @returns {{key: string, when: string, tone: string, fields: {label: string, before: string|null, after: string|null}[]}[]}
  */
 export function historyEntries(changes, currency, today) {
-  const entries = changes.map(change => ({ key: change.id, when: changeWhen(change, today), ...describeChange(change, currency, today) }));
-  const first = changes.at(-1);
+  return changes.map(change => {
+    const { tone, fields } = describeChange(change, currency, today);
 
-  if (first && first.action !== 'added' && first.before) {
-    const start = describeChange({ ...first, action: 'added', after: first.before, before: null }, currency, today);
-
-    entries.push({ key: 'start', when: 'Before history started', ...start, title: 'Saved as', tone: 'neutral' });
-  }
-
-  return entries;
+    return { key: change.id, when: changeWhen(change, today), tone, fields };
+  });
 }

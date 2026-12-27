@@ -194,12 +194,11 @@ test('Changes lists the history newest first by day, searches the saved record a
   assert.equal(transactionListing(emptyBook(), view, { today, filter: 'changes', search: '', kind: 'all' }).empty.title, 'No changes yet');
 });
 
-test('a sheet\'s history heads each change with when it happened and starts from how an older record was saved', async () => {
+test('a sheet\'s history heads each change with when it happened and lists only what it changed', async () => {
   const { historyEntries } = await import('../src/js/state/view-state.js');
   const old = { ...emptyBook(), transactions: [{ ...coffee, status: 'posted', settledOn: '2026-12-01', seriesId: null, occurrenceOn: null, date: '2026-12-01', version: 1 }] };
   const book = apply(old, current => saveTransaction(current, { ...coffee, amount: 700, date: '2026-12-01', expectedVersion: 1 }, today), '2026-12-20T09:34:00');
   const entries = historyEntries(recordChanges(book, { id: 'coffee' }), 'USD', today);
 
-  assert.deepEqual(entries.map(entry => [entry.when, entry.title]), [['Today, 9:34 AM', 'Edited'], ['Before history started', 'Saved as']]);
-  assert.deepEqual(entries[1].fields.map(field => `${field.label} ${field.after}`), ['Amount $5.00', 'Status Paid Dec 1', 'Description Coffee', 'Tags #Dining']);
+  assert.deepEqual(entries.map(entry => [entry.when, entry.fields]), [['Today, 9:34 AM', [{ label: 'Amount', before: '$5.00', after: '$7.00' }]]]);
 });
