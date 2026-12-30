@@ -73,7 +73,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .tag-filter input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); }
 .tag-filter label:has(:checked) { border-color: var(--accent); background: var(--subtle); color: var(--ink); }
 .tag-filter label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
-.filter-sheet .sheet-actions { justify-content: space-between; }
+.filter-sheet .sheet-actions { justify-content: space-between; align-items: center; }
 
 @media (max-width: 640px) {
   .sheet {
@@ -214,7 +214,7 @@ html.sheet-open body { position: fixed; top: var(--sheet-page-top); left: var(--
 .filter-fold-action { flex: none; color: var(--accent); font-weight: 650; }
 .filter-fold:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* The footer previews what Done will show. */
-.draft-preview { display: grid; flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.2; }
+.draft-preview { display: grid; flex: 1 1 auto; min-width: 0; margin: 0; line-height: 1.2; text-align: center; }
 .draft-preview strong { font-size: .92rem; }
 .draft-preview span { font-size: .8rem; }
 

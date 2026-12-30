@@ -217,8 +217,9 @@
   font-size: .7rem;
   font-weight: 750;
 }
-.filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; margin: 0; font-size: .86rem; font-weight: 650; }
-.filter-summary .button { margin-left: auto; min-height: 36px; }
+.filter-summary { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .86rem; font-weight: 650; }
+.filter-summary span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.filter-summary .button { flex: none; min-height: 36px; }
 .search-box { position: relative; display: flex; align-items: center; width: 100%; }
 .search-box .icon {
   position: absolute;

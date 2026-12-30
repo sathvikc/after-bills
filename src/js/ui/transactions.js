@@ -139,9 +139,8 @@ export function createTransactionsView(editor, selectFilter) {
         node('input', { type: 'search', placeholder: 'Search transactions', 'aria-label': 'Search transactions', 'data-bind': 'search' })),
       filterButton),
     node('p', { className: 'filter-summary', 'data-hidden': 'noFilters' },
-      node('span', { className: 'muted', text: 'Showing ' }), node('span', { 'data-bind': 'filterSummary' }),
-      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })),
-);
+      node('span', { 'data-bind': 'filterSummary' }),
+      node('button', { type: 'button', className: 'button ghost small', 'data-onclick': 'clearFilters', text: 'Clear' })));
 
   const listing = node('section', { className: 'panel transactions-panel', 'aria-label': 'Transactions' },
     tools, node('p', { className: 'muted', 'data-hidden': 'noMixedHint', text: 'These expenses match multiple chart tags. Edit a transaction to adjust its tags, or return to Charts to edit the chart.' }),
